@@ -24,6 +24,7 @@ interface PaymentButtonProps {
     onSuccess?: (payment: any) => void;
     onError?: (error: any) => void;
     className?: string;
+    children?: React.ReactNode;
 }
 
 export function PaymentButton({
@@ -36,7 +37,8 @@ export function PaymentButton({
     user,
     onSuccess,
     onError,
-    className
+    className,
+    children
 }: PaymentButtonProps) {
     const [loading, setLoading] = useState(false);
     const [verificationData, setVerificationData] = useState<{
@@ -64,7 +66,7 @@ export function PaymentButton({
             };
 
             console.log('[Payment] Creating order with payload:', orderPayload);
-            
+
             let orderResponse;
             try {
                 orderResponse = await apiClient.post('/payments/create-order', orderPayload);
@@ -73,17 +75,17 @@ export function PaymentButton({
                 const errorMsg = apiError.response?.data?.message || apiError.message || 'Failed to create payment order';
                 throw new Error(errorMsg);
             }
-            
+
             console.log('[Payment] Full response:', orderResponse);
-            
+
             // Handle both response structures
             const orderData = orderResponse.data?.data || orderResponse.data;
             console.log('[Payment] Order created:', orderData);
-            
+
             if (!orderData) {
                 throw new Error('No order data received from server');
             }
-            
+
             if (!orderData.keyId || !orderData.razorpayOrderId || !orderData.amountPaise) {
                 console.error('[Payment] Invalid order data:', orderData);
                 throw new Error('Invalid order response: missing required fields');
@@ -136,7 +138,7 @@ export function PaymentButton({
         <>
             <Button onClick={handlePayment} disabled={loading} className={className}>
                 {loading && <FiLoader className="mr-2 h-4 w-4 animate-spin" />}
-                {loading ? 'Processing...' : 'Pay Now'}
+                {loading ? 'Processing...' : (children || 'Pay Now')}
             </Button>
 
             {/* Verification Flow Modal */}

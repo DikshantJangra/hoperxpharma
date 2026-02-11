@@ -172,12 +172,17 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
     }
 
     // 3. Check current state allows this transition
-    if (!isValidTransition(payment.status, PAYMENT_STATUS.PROCESSING)) {
-        throw new ApiError(
-            httpStatus.BAD_REQUEST,
-            PAYMENT_ERROR_CODE.INVALID_STATE_TRANSITION,
-            `Cannot verify payment in ${payment.status} state`
-        );
+    // If already in dynamic or terminal state due to webhook race condition
+    if (payment.status === PAYMENT_STATUS.PROCESSING || payment.status === PAYMENT_STATUS.SUCCESS) {
+        return {
+            status: payment.status,
+            paymentId: payment.id,
+            message: `Payment already ${payment.status === PAYMENT_STATUS.SUCCESS ? 'confirmed' : 'being processed'}`
+        };
+    }
+
+    if (payment.status === PAYMENT_STATUS.FAILED) {
+        throw new ApiError(httpStatus.BAD_REQUEST, PAYMENT_ERROR_CODE.INVALID_STATE_TRANSITION, 'Payment has already failed');
     }
 
     // 4. Verify signature using HMAC-SHA256 (TIMING-SAFE)
@@ -293,6 +298,10 @@ const transitionPaymentState = async (params) => {
         }
 
         // Validate state transition
+        if (payment.status === newStatus) {
+            return payment; // Idempotent: already in desired state
+        }
+
         if (!isValidTransition(payment.status, newStatus)) {
             throw new ApiError(
                 httpStatus.BAD_REQUEST,
@@ -438,8 +447,8 @@ const reconcilePayment = async (paymentId) => {
                     tx
                 );
 
-                return { 
-                    resolved: true, 
+                return {
+                    resolved: true,
                     newStatus: PAYMENT_STATUS.SUCCESS,
                     subscriptionId: subscriptionResult.subscriptionId
                 };

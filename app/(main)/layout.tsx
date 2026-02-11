@@ -7,6 +7,8 @@ import MobileNav from "@/components/dashboard/sidebar/MobileNav"
 import Navbar from "@/components/dashboard/navbar/Navbar"
 import DemoModeBanner from "@/components/layout/DemoModeBanner"
 import { TrialBanner, PaymentOverdueBanner } from "@/components/billing/TrialBanner"
+import BillingAlerts from "@/components/billing/BillingAlerts"
+import SubscriptionExpiryModal from "@/components/billing/SubscriptionExpiryModal"
 import ProductTour from "@/components/tour/ProductTour"
 import TourButton from "@/components/tour/TourButton"
 import { PermissionProvider } from "@/contexts/PermissionContext"
@@ -17,6 +19,7 @@ import { useWelcomeExperience } from "@/lib/hooks/useWelcomeExperience"
 import { PremiumWelcome } from "@/components/welcome"
 import { KeyboardProvider } from "@/components/keyboard/KeyboardProvider"
 import KeyboardDebugger from "@/components/keyboard/KeyboardDebugger"
+import { useBillingState } from "@/lib/hooks/useBillingState"
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -27,6 +30,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     const [expandedItems, setExpandedItems] = useState<string[]>([])
     const { permissions, isAuthenticated, hasStore, isLoading, isLoggingOut, primaryStore } = useAuthStore()
     const { shouldShow, subscriptionData, markAsShown } = useWelcomeExperience();
+    const { daysRemaining } = useBillingState();
+
+    const isExpired = daysRemaining <= 0;
+    const isNotOnBillingPage = pathname ? !pathname.includes('/store/billing') : true;
+    const showExpiryModal = isExpired && isNotOnBillingPage && !isLoading;
 
     // Detect mobile viewport and set initial sidebar state
     useEffect(() => {
@@ -117,9 +125,15 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                         {/* Demo Banner - Fixed Full Width Above Everything */}
                         <DemoModeBanner isDemo={!!primaryStore?.isDemo} />
 
-                        {/* Billing Banners - Shows below demo banner */}
-                        <TrialBanner />
-                        <PaymentOverdueBanner />
+                        {/* Billing UI - Only show banners if not blocked by expiry modal */}
+                        {!showExpiryModal && (
+                            <>
+                                <TrialBanner />
+                                <PaymentOverdueBanner />
+                                <BillingAlerts />
+                            </>
+                        )}
+                        <SubscriptionExpiryModal />
 
                         {/* Product Tour - Only active in demo mode */}
                         {primaryStore?.isDemo && <ProductTour />}

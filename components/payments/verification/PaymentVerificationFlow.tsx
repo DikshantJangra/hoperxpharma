@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
 import { paymentVerificationService } from '@/lib/services/payment-verification.service';
+import { apiClient } from '@/lib/api/client';
 import type {
     PaymentVerificationFlowProps,
     VerificationState,
@@ -16,6 +17,7 @@ import { ActivatingAccess } from './ActivatingAccess';
 import { VerificationFailed } from './VerificationFailed';
 import { VerificationTimeout } from './VerificationTimeout';
 import { FiX } from 'react-icons/fi';
+import { createPortal } from 'react-dom';
 
 export function PaymentVerificationFlow({
     paymentId,
@@ -37,11 +39,6 @@ export function PaymentVerificationFlow({
         elapsed: 0,
     });
     const [isVerifying, setIsVerifying] = useState(true);
-
-    // Start verification on mount
-    useEffect(() => {
-        startVerification();
-    }, []);
 
     const startVerification = useCallback(async () => {
         setIsVerifying(true);
@@ -82,6 +79,20 @@ export function PaymentVerificationFlow({
             unsubscribe();
         }
     }, [paymentId, razorpayOrderId, razorpayPaymentId, razorpaySignature]);
+
+    // Start verification on mount
+    useEffect(() => {
+        startVerification();
+
+        // Lock scroll if modal
+        if (displayMode === 'modal') {
+            const originalStyle = window.getComputedStyle(document.body).overflow;
+            document.body.style.overflow = 'hidden';
+            return () => {
+                document.body.style.overflow = originalStyle;
+            };
+        }
+    }, [displayMode, startVerification]);
 
     const handleVerificationComplete = (result: VerificationResult) => {
         if (result.success) {
@@ -219,14 +230,14 @@ export function PaymentVerificationFlow({
 
     // Container styles based on display mode
     const containerClasses = displayMode === 'modal'
-        ? 'fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm'
+        ? 'fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-md'
         : 'min-h-screen bg-gradient-to-br from-gray-50 to-white';
 
     const contentClasses = displayMode === 'modal'
         ? `${isPremium ? 'bg-white/90 backdrop-blur-xl border-white/20' : 'bg-white'} rounded-3xl shadow-2xl border max-w-2xl w-full mx-4 relative`
         : 'w-full';
 
-    return (
+    const content = (
         <div className={`${containerClasses} ${className}`}>
             <div className={contentClasses}>
                 {/* Close button (only in modal mode) */}
@@ -245,4 +256,11 @@ export function PaymentVerificationFlow({
             </div>
         </div>
     );
+
+    // If modal mode, use portal to ensure it's outside layout boundaries and stagnant
+    if (displayMode === 'modal' && typeof document !== 'undefined') {
+        return createPortal(content, document.body);
+    }
+
+    return content;
 }

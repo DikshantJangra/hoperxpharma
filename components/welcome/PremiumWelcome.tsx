@@ -52,15 +52,58 @@ export function PremiumWelcome({
                 setCurrentSection('direction');
                 break;
             case 'direction':
-                // Final section - complete welcome
-                try {
-                    await markAsShown();
-                    if (onComplete) onComplete();
-                } catch (error) {
-                    console.error('Failed to complete welcome flow:', error);
-                    // Force complete anyway
-                    if (onComplete) onComplete();
-                }
+                // Party popper effect!
+                const confetti = (await import('canvas-confetti')).default;
+
+                // Multiple bursts for "blast" effect - extended to 6s
+                const duration = 6 * 1000;
+                const end = Date.now() + duration;
+
+                const frame = () => {
+                    // Left cannon
+                    confetti({
+                        particleCount: 3,
+                        angle: 60,
+                        spread: 60,
+                        origin: { x: 0, y: 0.8 },
+                        colors: ['#10b981', '#059669', '#34d399', '#ffffff', '#fcd34d'],
+                        zIndex: 10000 // Ensure it's above everything
+                    });
+                    // Right cannon
+                    confetti({
+                        particleCount: 3,
+                        angle: 120,
+                        spread: 60,
+                        origin: { x: 1, y: 0.8 },
+                        colors: ['#10b981', '#059669', '#34d399', '#ffffff', '#fcd34d'],
+                        zIndex: 10000
+                    });
+
+                    if (Date.now() < end) {
+                        requestAnimationFrame(frame);
+                    }
+                };
+                frame();
+
+                // Extra central blast!
+                confetti({
+                    particleCount: 150,
+                    spread: 70,
+                    origin: { y: 0.6 },
+                    colors: ['#10b981', '#ffffff', '#fcd34d'],
+                    zIndex: 10000
+                });
+
+                // Small delay to let the party start before closing (extended to 1s)
+                setTimeout(async () => {
+                    try {
+                        await markAsShown();
+                        if (onComplete) onComplete();
+                    } catch (error) {
+                        console.error('Failed to complete welcome flow:', error);
+                        if (onComplete) onComplete();
+                    }
+                }, 1000);
                 break;
         }
     }, [currentSection, onComplete, markAsShown, router]);

@@ -21,6 +21,7 @@ import { ComboBundleSection } from "@/components/pricing/ComboBundle";
 import { useBillingState } from "@/lib/hooks/useBillingState";
 import { BillingState } from "@/lib/constants/billing-states";
 import { HiCheckBadge } from "react-icons/hi2";
+import { RetailPricingGrid } from "@/components/pricing/RetailPricingGrid";
 
 export default function PlanAndBilling() {
     const { user } = useAuthStore();
@@ -93,351 +94,148 @@ export default function PlanAndBilling() {
     }
 
     return (
-        <div className="space-y-8">
-
-            {/* 1. Status Banner - Different for Trial vs Paid */}
-            {isPaid ? (
-                /* Paid User Banner */
-                <div className="bg-white rounded-3xl shadow-sm border-2 border-emerald-200 p-6 relative overflow-hidden">
-                    <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center gap-6">
-                        <div className="w-14 h-14 rounded-2xl bg-emerald-50 flex items-center justify-center flex-shrink-0 text-emerald-500 border border-emerald-100">
-                            <FiCheck className="w-7 h-7" />
-                        </div>
-                        <div className="flex-1 w-full">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between mb-2">
-                                <div>
-                                    <h2 className="text-lg font-bold text-gray-900 tracking-tight">Subscription Active</h2>
-                                    <p className="text-gray-500 text-sm">
-                                        {activeVerticals.map((v: any) => v.displayName).join(' + ')} • {billingCycle === 'yearly' ? 'Annual' : 'Monthly'} billing
-                                    </p>
-                                </div>
-                                <div className="mt-2 md:mt-0 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-full text-sm font-bold border border-emerald-100 inline-flex items-center gap-1">
-                                    <FiCheck className="w-4 h-4" />
-                                    {daysRemaining > 0 ? `${daysRemaining} Days Left` : 'Active'}
-                                </div>
-                            </div>
-                            {monthlyAmount > 0 && (
-                                <p className="text-sm text-gray-600">
-                                    Next billing: <span className="font-semibold">{formatPrice(monthlyAmount)}</span> on {store?.subscription?.currentPeriodEnd ? new Date(store.subscription.currentPeriodEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
-                                </p>
-                            )}
-                        </div>
-                    </div>
-                    <div className="absolute top-0 right-0 w-48 h-48 bg-gradient-to-br from-emerald-50/50 to-transparent rounded-bl-full pointer-events-none -z-0 opacity-60" />
-                </div>
-            ) : (
-                /* Trial/Expired User Banner */
-                <div className={`bg-white rounded-3xl shadow-sm border ${isTrialExpired || isPaymentOverdue ? 'border-red-200 bg-red-50/5' : 'border-gray-200'} p-6 relative overflow-hidden`}>
-                    <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center gap-6">
-                        <div className={`w-14 h-14 rounded-2xl ${isTrialExpired || isPaymentOverdue ? 'bg-red-50 text-red-500 border-red-100' : 'bg-amber-50 text-amber-500 border-amber-100'} flex items-center justify-center flex-shrink-0 border`}>
-                            <FiClock className="w-7 h-7" />
-                        </div>
-                        <div className="flex-1 w-full">
-                            <div className="flex flex-col md:flex-row md:items-center justify-between mb-2">
-                                <div>
-                                    <h2 className="text-lg font-bold text-gray-900 tracking-tight">
-                                        {isTrialExpired || isPaymentOverdue ? 'Trial Ended' : 'Free Trial Active'}
-                                    </h2>
-                                    <p className="text-gray-500 text-sm">
-                                        {isTrialExpired || isPaymentOverdue ? 'Upgrade now to restore access to HopeRx' : 'Experience the full power of HopeRx Retail.'}
-                                    </p>
-                                </div>
-                                <div className={`mt-2 md:mt-0 px-3 py-1.5 ${isTrialExpired || isPaymentOverdue ? 'bg-red-50 text-red-700 border-red-100' : 'bg-amber-50 text-amber-700 border-amber-100'} rounded-full text-sm font-bold border inline-block`}>
-                                    {isTrialExpired || isPaymentOverdue ? 'Ended' : `${daysRemaining} Days Remaining`}
-                                </div>
-                            </div>
-                            {!isTrialExpired && !isPaymentOverdue && (
-                                <div className="mt-3 w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-full transition-all duration-500 ease-out"
-                                        style={{ width: `${Math.max(5, 100 - (daysRemaining / 14) * 100)}%` }}
-                                    />
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                    <div className={`absolute top-0 right-0 w-48 h-48 bg-gradient-to-br ${isTrialExpired || isPaymentOverdue ? 'from-red-50/50' : 'from-amber-50/50'} to-transparent rounded-bl-full pointer-events-none -z-0 opacity-60`} />
-                </div>
-            )}
-
-            {/* 2. Active Business Modules */}
-            <div className="space-y-4">
+        <div className="space-y-10 max-w-5xl mx-auto">
+            {/* 1. Unified Subscription Management */}
+            <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3">
-                        <div>
-                            <h3 className="font-bold text-gray-900">Your Active Business Modules</h3>
-                            <p className="text-xs text-gray-500">Modules currently running your operations</p>
-                        </div>
-                        {!isPaid && billingCycle === 'yearly' && (
-                            <span className="text-xs font-semibold bg-emerald-100 text-emerald-700 px-2.5 py-1 rounded-full">
-                                Save up to 40%
-                            </span>
-                        )}
+                    <div>
+                        <h2 className="text-2xl font-black text-gray-900 tracking-tight">Current Plan</h2>
+                        <p className="text-sm text-gray-500">Manage your active subscription and service tiers</p>
                     </div>
                     {!isPaid && (
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs text-gray-500">Billing:</span>
+                        <div className="flex items-center gap-4 bg-gray-100/50 p-1.5 rounded-2xl border border-gray-200">
                             <button
-                                onClick={() => setBillingCycle(billingCycle === 'monthly' ? 'yearly' : 'monthly')}
-                                className={`relative w-14 h-7 rounded-full transition-colors ${billingCycle === 'yearly' ? 'bg-emerald-600' : 'bg-gray-300'
-                                    }`}
+                                onClick={() => setBillingCycle('monthly')}
+                                className={`px-4 py-1.5 text-xs font-bold rounded-xl transition-all ${billingCycle === 'monthly' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
                             >
-                                <span
-                                    className={`absolute top-1 left-1 w-5 h-5 bg-white rounded-full transition-transform ${billingCycle === 'yearly' ? 'translate-x-7' : ''
-                                        }`}
-                                />
+                                Monthly
                             </button>
-                            <div className="flex flex-col items-start">
-                                <span className={`text-xs font-medium ${billingCycle === 'monthly' ? 'text-gray-900' : 'text-gray-500'
-                                    }`}>Monthly</span>
-                                <span className={`text-xs font-medium ${billingCycle === 'yearly' ? 'text-gray-900' : 'text-gray-500'
-                                    }`}>Yearly</span>
-                            </div>
+                            <button
+                                onClick={() => setBillingCycle('yearly')}
+                                className={`px-4 py-1.5 text-xs font-bold rounded-xl transition-all ${billingCycle === 'yearly' ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-200' : 'text-gray-500 hover:text-gray-700'}`}
+                            >
+                                Yearly <span className="opacity-70 ml-1">(-20%)</span>
+                            </button>
                         </div>
                     )}
                 </div>
 
-                {/* Active Modules */}
+                {/* Subscribed Module Display */}
                 {activeVerticals.map((vertical: typeof BUSINESS_VERTICALS.RETAIL) => {
-                    const colorClasses: Record<string, { bg: string; text: string; badge: string }> = {
-                        emerald: { bg: 'bg-emerald-50', text: 'text-emerald-600', badge: 'bg-emerald-100 text-emerald-700' },
-                        blue: { bg: 'bg-blue-50', text: 'text-blue-600', badge: 'bg-blue-100 text-blue-700' },
-                        purple: { bg: 'bg-purple-50', text: 'text-purple-600', badge: 'bg-purple-100 text-purple-700' },
-                        orange: { bg: 'bg-orange-50', text: 'text-orange-600', badge: 'bg-orange-100 text-orange-700' },
-                    };
-                    const colors = colorClasses[vertical.color] || colorClasses.emerald;
-
-                    // Get retail plans for this billing cycle - remove duplicates by ID
-                    const seenIds = new Set();
+                    // Filter plans for this billing cycle and remove duplicates by display name + price
+                    const seenPlans = new Set();
                     const retailPlans = plans
                         .filter(p => {
-                            if (!p.name?.toLowerCase().includes('retail') || p.billingCycle !== billingCycle) return false;
-                            if (seenIds.has(p.id)) return false;
-                            seenIds.add(p.id);
+                            const isRetail = p.name?.toLowerCase().includes('retail');
+                            const isCorrectCycle = p.billingCycle === billingCycle;
+                            if (!isRetail || !isCorrectCycle) return false;
+
+                            const uniqueKey = `${p.displayName}-${p.price}`;
+                            if (seenPlans.has(uniqueKey)) return false;
+                            seenPlans.add(uniqueKey);
                             return true;
                         })
                         .sort((a, b) => parseFloat(a.price) - parseFloat(b.price));
 
                     return (
-                        <div key={vertical.id} className={`bg-white rounded-2xl shadow-sm border-2 ${isPaid ? 'border-emerald-200' : 'border-amber-200'} p-6 relative overflow-hidden`}>
-                            <div className="absolute top-4 right-4">
-                                <span className={`inline-flex items-center gap-1 text-xs font-bold ${isPaid ? 'bg-emerald-100 text-emerald-700' : colors.badge} px-2 py-1 rounded-full`}>
-                                    <FiCheck className="w-3 h-3" />
-                                    {isPaid ? 'Active' : 'Active Trial'}
-                                </span>
-                            </div>
-
-                            <div className="flex items-start gap-5">
-                                <div className={`w-14 h-14 rounded-2xl ${colors.bg} flex items-center justify-center flex-shrink-0 border ${vertical.borderColor}`}>
-                                    <FaCrown className={`w-6 h-6 ${colors.text}`} />
+                        <div key={vertical.id} className="relative">
+                            <div className={`bg-white rounded-[2.5rem] border-2 ${isPaid ? 'border-emerald-500/20 shadow-xl shadow-emerald-500/5' : 'border-amber-200'} p-8 md:p-10 transition-all`}>
+                                {/* Elite Status Badge */}
+                                <div className="absolute -top-3 left-10 px-4 py-1.5 bg-gray-900 text-white rounded-full text-[10px] font-black uppercase tracking-widest flex items-center gap-2 shadow-lg">
+                                    <div className={`w-1.5 h-1.5 rounded-full ${isPaid ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                                    {isPaid ? 'Account Standing: Active' : 'Trial Period: Action Required'}
                                 </div>
-                                <div className="flex-1">
-                                    <h4 className="text-lg font-bold text-gray-900 mb-1">{vertical.displayName}</h4>
-                                    <p className="text-sm text-gray-500 mb-4">{vertical.description}</p>
 
-                                    {/* Show plan options for trial users */}
-                                    {!isPaid && retailPlans.length > 0 ? (
-                                        <div className="space-y-3">
-                                            <p className="text-sm font-medium text-gray-700 mb-1">Choose your plan:</p>
-                                            <div className="grid gap-3">
-                                                {retailPlans.map((plan) => (
-                                                    <div key={plan.id} className="border-2 border-gray-200 rounded-xl p-4 hover:border-emerald-300 transition-all">
-                                                        <div className="flex items-start justify-between mb-3">
-                                                            <div className="flex-1">
-                                                                <h5 className="font-bold text-gray-900">{plan.displayName}</h5>
-                                                                <p className="text-xs text-gray-500 mt-0.5">{plan.description}</p>
-                                                            </div>
-                                                            <div className="text-right ml-4">
-                                                                <div className="text-2xl font-bold text-gray-900">
-                                                                    {formatPrice(parseFloat(plan.price))}
-                                                                </div>
-                                                                <div className="text-xs text-gray-400">/{billingCycle === 'yearly' ? 'year' : 'month'}</div>
-                                                            </div>
-                                                        </div>
-                                                        <PaymentButton
-                                                            planId={plan.id}
-                                                            storeId={store?.id || user?.storeUsers?.[0]?.storeId || ''}
-                                                            amount={parseFloat(plan.price)}
-                                                            planName={plan.displayName}
-                                                            user={{
-                                                                firstName: user?.firstName,
-                                                                lastName: user?.lastName,
-                                                                email: user?.email,
-                                                                phoneNumber: user?.phoneNumber,
-                                                            }}
-                                                            onSuccess={async () => {
-                                                                // Refresh user data to get updated subscription without page reload
-                                                                const { refreshUserData } = await import('@/lib/store/auth-store').then(m => m.useAuthStore.getState());
-                                                                await refreshUserData();
-                                                            }}
-                                                            onError={(error) => alert(`Payment failed: ${error.message}`)}
-                                                            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-4 rounded-lg transition-all flex items-center justify-center gap-2 text-sm"
-                                                        />
-                                                    </div>
-                                                ))}
-                                            </div>
-                                            <p className="text-xs text-gray-400 flex items-center gap-1.5 mt-3">
-                                                <FiShield className="w-3.5 h-3.5" />
-                                                Secured by Razorpay • {billingCycle === 'yearly' ? 'Save with annual billing' : 'Flexible monthly billing'}
-                                            </p>
+                                <div className="flex flex-col lg:flex-row gap-10">
+                                    {/* Brand / Vertical Identity */}
+                                    <div className="lg:w-1/3 space-y-4">
+                                        <div className="w-20 h-20 rounded-3xl bg-emerald-50 border border-emerald-100 flex items-center justify-center">
+                                            <FaCrown className="w-10 h-10 text-emerald-600" />
                                         </div>
-                                    ) : isPaid ? (
-                                        <div className="grid sm:grid-cols-2 gap-4">
-                                            <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                                                <span className="text-xs text-gray-500 block mb-1">Your Plan</span>
-                                                <span className="text-lg font-bold text-gray-900">
+                                        <div>
+                                            <h3 className="text-3xl font-black text-gray-900 tracking-tight leading-none mb-2">{vertical.displayName}</h3>
+                                            <p className="text-gray-500 text-sm leading-relaxed">{vertical.description}</p>
+                                        </div>
+                                        {isPaid && monthlyAmount > 0 && (
+                                            <div className="pt-4 space-y-2">
+                                                <div className="flex items-center justify-between text-xs font-bold text-gray-400 uppercase tracking-widest">
+                                                    <span>Next Invoice</span>
+                                                    <span>{store?.subscription?.currentPeriodEnd ? new Date(store.subscription.currentPeriodEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '-'}</span>
+                                                </div>
+                                                <div className="text-2xl font-black text-gray-900">
                                                     {formatPrice(monthlyAmount)}
-                                                    <span className="text-sm font-normal text-gray-400">/{billingCycle === 'yearly' ? 'yr' : 'mo'}</span>
-                                                </span>
+                                                    <span className="text-sm font-normal text-gray-400 ml-1">/ {billingCycle === 'yearly' ? 'year' : 'month'}</span>
+                                                </div>
                                             </div>
-                                            <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
-                                                <span className="text-xs text-gray-500 block mb-1">Renews In</span>
-                                                <span className="text-lg font-bold text-gray-900">{daysRemaining} days</span>
+                                        )}
+                                    </div>
+
+                                    {/* Pricing Options or Active Details */}
+                                    <div className="lg:w-2/3">
+                                        {!isPaid && retailPlans.length > 0 ? (
+                                            <div className="space-y-8">
+                                                <RetailPricingGrid
+                                                    plans={retailPlans}
+                                                    storeId={store?.id || user?.storeUsers?.[0]?.storeId || ''}
+                                                    billingCycle={billingCycle}
+                                                    user={{
+                                                        firstName: user?.firstName,
+                                                        lastName: user?.lastName,
+                                                        email: user?.email,
+                                                        phoneNumber: user?.phoneNumber,
+                                                    }}
+                                                    onSuccess={async () => {
+                                                        const { refreshUserData } = await import('@/lib/store/auth-store').then(m => m.useAuthStore.getState());
+                                                        await refreshUserData();
+                                                    }}
+                                                />
                                             </div>
-                                        </div>
-                                    ) : (
-                                        <div className="text-sm text-gray-500 italic">No plans available</div>
-                                    )}
+                                        ) : isPaid ? (
+                                            <div className="h-full flex flex-col justify-center gap-6 bg-gray-50/50 rounded-[2rem] p-8 border border-gray-100">
+                                                <div className="grid grid-cols-2 gap-8">
+                                                    <div className="space-y-1">
+                                                        <span className="text-[10px] uppercase font-black tracking-widest text-gray-400">Billing Cycle</span>
+                                                        <p className="text-lg font-bold text-gray-900 capitalize">{billingCycle}</p>
+                                                    </div>
+                                                    <div className="space-y-1 text-right">
+                                                        <span className="text-[10px] uppercase font-black tracking-widest text-gray-400">Renewal In</span>
+                                                        <p className="text-lg font-bold text-emerald-600">{daysRemaining} Days</p>
+                                                    </div>
+                                                </div>
+                                                <div className="pt-6 border-t border-gray-200 flex items-center gap-3 text-sm text-gray-500">
+                                                    <FiShield size={18} className="text-emerald-500" />
+                                                    <span>Subscription is protected and active. All premium features are unlocked.</span>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="h-full flex items-center justify-center text-gray-400 italic font-medium p-10 bg-gray-50 rounded-[2rem] border border-dashed border-gray-200">
+                                                No plans currently available for selection.
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     );
                 })}
             </div>
-            <div className="space-y-4">
-                <div className="flex items-center justify-between">
+
+            {/* 2. Unified Billing History Section */}
+            <div className="pt-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
                     <div>
-                        <h3 className="font-bold text-gray-900">Available Business Modules</h3>
-                        <p className="text-xs text-gray-500">Expand your operations with additional verticals</p>
+                        <h3 className="text-2xl font-black text-gray-900 tracking-tight">Billing History</h3>
+                        <p className="text-sm text-gray-500">View and download your transaction history</p>
                     </div>
-                    <span className="text-xs font-medium bg-amber-50 text-amber-600 px-2 py-1 rounded-full border border-amber-100">
-                        Coming Soon
-                    </span>
                 </div>
-
-                <div className="grid sm:grid-cols-3 gap-4">
-                    {availableVerticals.map((vertical) => {
-                        const colorClasses: Record<string, { bg: string; text: string }> = {
-                            blue: { bg: 'bg-blue-50', text: 'text-blue-600' },
-                            purple: { bg: 'bg-purple-50', text: 'text-purple-600' },
-                            orange: { bg: 'bg-orange-50', text: 'text-orange-600' },
-                        };
-                        const colors = colorClasses[vertical.color] || { bg: 'bg-gray-50', text: 'text-gray-600' };
-
-                        const price = getVerticalPrice(vertical, false, false);
-                        const isCustomPricing = vertical.pricing.model === 'custom' || vertical.pricing.model === 'usage';
-
-                        return (
-                            <div
-                                key={vertical.id}
-                                className="relative bg-white rounded-2xl border border-gray-200 p-6 opacity-75 hover:opacity-100 transition-all hover:border-gray-300"
-                            >
-                                {/* Coming Soon Badge */}
-                                <div className="absolute top-4 right-4">
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-medium bg-gray-100 text-gray-500 px-2 py-0.5 rounded">
-                                        <FiLock className="w-2.5 h-2.5" />
-                                        Soon
-                                    </span>
-                                </div>
-
-                                {/* Icon */}
-                                <div className={`w-12 h-12 rounded-xl ${colors.bg} flex items-center justify-center mb-4 border ${vertical.borderColor}`}>
-                                    <div className={`w-6 h-6 ${colors.text}`}>
-                                        {/* Icon placeholder */}
-                                        <FaCrown className="w-full h-full" />
-                                    </div>
-                                </div>
-
-                                {/* Content */}
-                                <h4 className="font-bold text-gray-900 mb-1">{vertical.displayName}</h4>
-                                <p className="text-xs text-gray-500 mb-3 line-clamp-2">{vertical.tagline}</p>
-
-                                {/* Pricing */}
-                                <div className="mb-3">
-                                    <div className="flex items-baseline gap-1">
-                                        <span className="text-lg font-bold text-gray-400">{formatPrice(price)}</span>
-                                        <span className="text-xs text-gray-400">/mo</span>
-                                    </div>
-                                    {isCustomPricing && (
-                                        <div className="text-xs text-gray-500 mt-1">
-                                            {vertical.pricing.display}
-                                        </div>
-                                    )}
-                                </div>
-
-                                {/* Add Button (disabled) */}
-                                <button
-                                    disabled
-                                    className="w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-gray-200 text-gray-400 text-sm font-medium cursor-not-allowed"
-                                >
-                                    <FiPlus className="w-4 h-4" />
-                                    Add Module
-                                </button>
-
-                                {vertical.canBeStandalone && (
-                                    <p className="text-[10px] text-gray-400 mt-2 text-center">
-                                        Works standalone or combined
-                                    </p>
-                                )}
-                            </div>
-                        );
-                    })}
+                <div className="bg-white rounded-[2.5rem] p-4 border-2 border-gray-100 shadow-sm">
+                    {store?.id && <PaymentHistory storeId={store.id} />}
                 </div>
             </div>
 
-            {/* 4. Smart Combos */}
-            <div className="bg-gradient-to-br from-gray-50 to-white rounded-2xl border border-gray-200 p-6">
-                <div className="mb-4">
-                    <h3 className="font-bold text-gray-900">Based on Your Setup</h3>
-                    <p className="text-xs text-gray-500">
-                        Popular combinations for businesses like yours
-                    </p>
-                </div>
-                <ComboBundleSection bundles={COMBO_BUNDLES.slice(0, 3)} showTitle={false} />
-            </div>
-
-            {/* 5. Value Props */}
-            <div className="grid md:grid-cols-3 gap-4">
-                {[
-                    {
-                        icon: <FiTrendingUp className="w-5 h-5 text-blue-600" />,
-                        bg: "bg-blue-50",
-                        title: "Insights",
-                        desc: "Track daily sales & profit margins"
-                    },
-                    {
-                        icon: <FiUsers className="w-5 h-5 text-purple-600" />,
-                        bg: "bg-purple-50",
-                        title: "Loyalty",
-                        desc: "Retain customers with points & rewards"
-                    },
-                    {
-                        icon: <FiZap className="w-5 h-5 text-orange-600" />,
-                        bg: "bg-orange-50",
-                        title: "Speed",
-                        desc: "Process billing 3x faster"
-                    }
-                ].map((item, i) => (
-                    <div key={i} className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-4 hover:border-gray-300 transition-colors">
-                        <div className={`w-10 h-10 ${item.bg} rounded-xl flex items-center justify-center flex-shrink-0`}>
-                            {item.icon}
-                        </div>
-                        <div>
-                            <h4 className="font-bold text-gray-900 text-sm">{item.title}</h4>
-                            <p className="text-gray-500 text-xs">{item.desc}</p>
-                        </div>
-                    </div>
-                ))}
-            </div>
-
-            {/* 6. Billing History */}
-            <div className="pt-6 border-t border-gray-100">
-                <div className="flex items-center justify-between mb-4">
-                    <h3 className="font-bold text-gray-900">Billing History</h3>
-                </div>
-                {store?.id && <PaymentHistory storeId={store.id} />}
-            </div>
-
+            <p className="text-center text-[10px] text-gray-400 uppercase tracking-[0.2em] font-black pb-10">
+                HopeRx Pharma Elite Billing System • Secure Tier 1 Infrastructure
+            </p>
         </div>
     );
 }

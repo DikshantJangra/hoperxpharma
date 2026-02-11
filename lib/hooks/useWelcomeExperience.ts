@@ -64,6 +64,8 @@ export function useWelcomeExperience() {
                     status: subscription.status,
                     activatedAt: subscription.currentPeriodStart || new Date().toISOString(),
                     billingCycle: subscription.billingCycle || 'monthly',
+                    amount: subscription.plan?.price || subscription.amount || subscription.monthlyAmount,
+                    currency: subscription.currency || 'INR',
                 };
 
                 setWelcomeState({

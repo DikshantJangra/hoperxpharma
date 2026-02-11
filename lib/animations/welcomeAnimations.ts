@@ -40,6 +40,22 @@ export const fadeInUp = `
 `;
 
 /**
+ * Gentle downward fade-in
+ */
+export const fadeInDown = `
+  @keyframes fadeInDown {
+    from {
+      opacity: 0;
+      transform: translateY(-20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+`;
+
+/**
  * Simple fade-in
  * Used for: Secondary text, subtle elements
  */
@@ -84,15 +100,53 @@ export const sequentialReveal = `
   }
 `;
 
+/**
+ * Terminal-style scan line
+ */
+export const scan = `
+  @keyframes scan {
+    0% { transform: translateY(-100%); }
+    100% { transform: translateY(100%); }
+  }
+`;
+
+/**
+ * Linear progress bar filling
+ */
+export const progress = `
+  @keyframes progress {
+    from { width: 0%; }
+    to { width: 100%; }
+  }
+`;
+
+/**
+ * Slide animations for section transitions
+ */
+export const slideInFromLeft = `
+  @keyframes slideInFromLeft {
+    from { opacity: 0; transform: translateX(-50px); }
+    to { opacity: 0.2; transform: translateX(0); }
+  }
+`;
+
+export const slideInFromRight = `
+  @keyframes slideInFromRight {
+    from { opacity: 0; transform: translateX(50px); }
+    to { opacity: 0.2; transform: translateX(0); }
+  }
+`;
+
 // ============================================================================
 // Animation Classes
 // ============================================================================
 
 export const animationClasses = {
-    fadeInUp: `animate-[fadeInUp_600ms_${PREMIUM_EASING}_forwards]`,
-    fadeIn: `animate-[fadeIn_400ms_${PREMIUM_EASING}_forwards]`,
-    fadeOut: `animate-[fadeOut_300ms_${PREMIUM_EASING}_forwards]`,
-    sequentialReveal: `animate-[sequentialReveal_500ms_${REVEAL_EASING}_forwards]`,
+  fadeInUp: `animate-[fadeInUp_600ms_${PREMIUM_EASING}_forwards]`,
+  fadeInDown: `animate-[fadeInDown_600ms_${PREMIUM_EASING}_forwards]`,
+  fadeIn: `animate-[fadeIn_400ms_${PREMIUM_EASING}_forwards]`,
+  fadeOut: `animate-[fadeOut_300ms_${PREMIUM_EASING}_forwards]`,
+  sequentialReveal: `animate-[sequentialReveal_500ms_${REVEAL_EASING}_forwards]`,
 };
 
 // ============================================================================
@@ -103,25 +157,25 @@ export const animationClasses = {
  * Check if user prefers reduced motion
  */
 export const prefersReducedMotion = (): boolean => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof window === 'undefined') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 };
 
 /**
  * Get animation class with reduced motion fallback
  */
 export const getAnimationClass = (animationClass: string): string => {
-    if (prefersReducedMotion()) {
-        return 'transition-opacity duration-200';
-    }
-    return animationClass;
+  if (prefersReducedMotion()) {
+    return 'transition-opacity duration-200';
+  }
+  return animationClass;
 };
 
 /**
  * Sleep utility for sequential animations
  */
 export const sleep = (ms: number): Promise<void> => {
-    return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise(resolve => setTimeout(resolve, ms));
 };
 
 // ============================================================================
@@ -133,21 +187,26 @@ export const sleep = (ms: number): Promise<void> => {
  * Call once on app initialization
  */
 export const injectWelcomeAnimations = () => {
-    if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') return;
 
-    const styleId = 'welcome-animations';
+  const styleId = 'welcome-animations';
 
-    // Avoid duplicate injection
-    if (document.getElementById(styleId)) return;
+  // Avoid duplicate injection
+  if (document.getElementById(styleId)) return;
 
-    const style = document.createElement('style');
-    style.id = styleId;
-    style.textContent = `
+  const style = document.createElement('style');
+  style.id = styleId;
+  style.textContent = `
     ${fadeInUp}
+    ${fadeInDown}
     ${fadeIn}
     ${fadeOut}
     ${sequentialReveal}
+    ${scan}
+    ${progress}
+    ${slideInFromLeft}
+    ${slideInFromRight}
   `;
 
-    document.head.appendChild(style);
+  document.head.appendChild(style);
 };

@@ -36,6 +36,8 @@ export interface SubscriptionData {
     status: string;
     activatedAt: string;
     billingCycle: 'monthly' | 'yearly';
+    amount?: number;
+    currency?: string;
 }
 
 // ============================================================================

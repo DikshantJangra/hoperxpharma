@@ -99,6 +99,19 @@ export function ConfirmationSection({
                         <span className="text-white font-bold text-xl md:text-2xl break-words w-full tracking-tight">{planDisplay.toUpperCase()}</span>
                     </div>
 
+                    <div
+                        className={`flex justify-between items-center border-b border-white/20 pb-4 border-dashed ${getAnimationClass(animationClasses.fadeInUp)}`}
+                        style={{ animationDelay: '800ms' }}
+                    >
+                        <div className="flex items-center gap-3 text-emerald-100/90">
+                            <FaCreditCard className="text-xl" />
+                            <span>PRICE_PAID</span>
+                        </div>
+                        <span className="text-white font-bold text-lg">
+                            {subscriptionData?.amount ? `${subscriptionData.currency === 'INR' ? '₹' : subscriptionData.currency}${parseFloat(subscriptionData.amount.toString()).toLocaleString()}` : '--'}
+                        </span>
+                    </div>
+
                     <div className="grid grid-cols-2 gap-8">
                         <div
                             className={`flex flex-col gap-1 ${getAnimationClass(animationClasses.fadeInUp)}`}

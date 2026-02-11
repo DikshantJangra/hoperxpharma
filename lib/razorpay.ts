@@ -27,7 +27,7 @@ export const createRazorpayOptions = (order: any, user: any, handler: any) => {
             contact: user?.phoneNumber || '',
         },
         notes: {
-            address: "HopeRxPharma Corporate Office",
+            purpose: "Subscription Payment",
         },
         theme: {
             color: "#3399cc",

@@ -145,7 +145,11 @@ export class PaymentVerificationService {
                 const response = await apiClient.get(`/payments/${paymentId}/status`);
 
                 // response is the body, response.data is the payload
-                const paymentData = response.data as PaymentData;
+                const rawData = response.data;
+                const paymentData: PaymentData = {
+                    ...rawData,
+                    amount: rawData.amountPaise || rawData.amount || 0 // Ensure we have paise
+                };
                 const status = paymentData?.status;
 
                 this.log(`Poll attempt ${attempt + 1}: Status=${status}, Elapsed=${elapsed}ms`);
