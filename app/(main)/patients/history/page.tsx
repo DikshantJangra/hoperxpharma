@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react";
 import { FiDownload, FiCalendar, FiFilter } from "react-icons/fi";
 import { patientsApi } from "@/lib/api/patients";
 import { useAuthStore } from "@/lib/store/auth-store";
 import { useSearchParams } from "next/navigation";
 
-export default function PatientHistoryPage() {
+function PatientHistoryPageContent() {
   const searchParams = useSearchParams();
-  const patientId = searchParams.get("patientId") || ""; // Get from URL params
+  const patientId = searchParams?.get("patientId") || ""; // Get from URL params
   const { primaryStore } = useAuthStore();
 
   const [patient, setPatient] = useState<any>(null);
@@ -248,5 +248,17 @@ export default function PatientHistoryPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function PatientHistoryPage() {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600 mx-auto mb-4"></div>
+      </div>
+    }>
+      <PatientHistoryPageContent />
+    </Suspense>
   );
 }

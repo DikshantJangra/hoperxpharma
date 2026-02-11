@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { useQuery } from '@tanstack/react-query';
 import { behavioralApi } from '@/lib/api/behavioral';
-import { AlertTriangle, TrendingUp, TrendingDown, Activity, BarChart3 } from 'react-icons/fi';
+import { FiAlertTriangle, FiTrendingUp, FiTrendingDown, FiActivity, FiBarChart } from 'react-icons/fi';
 import { Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import dayjs from 'dayjs';
 
@@ -87,7 +87,7 @@ export function EmployeePerformanceCard({ employeeId, days = 30 }: EmployeePerfo
         <Card>
             <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2">
-                    <Activity className="h-5 w-5" />
+                    <FiActivity className="h-5 w-5" />
                     Performance Score ({days} days)
                 </CardTitle>
             </CardHeader>
@@ -159,7 +159,7 @@ export function EmployeePerformanceCard({ employeeId, days = 30 }: EmployeePerfo
                 {chartData.length > 0 && (
                     <div>
                         <div className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-2">
-                            <BarChart3 className="h-4 w-4" />
+                            <FiBarChart className="h-4 w-4" />
                             Anomaly Score Trend
                         </div>
                         <ResponsiveContainer width="100%" height={150}>
@@ -198,7 +198,7 @@ export function EmployeePerformanceCard({ employeeId, days = 30 }: EmployeePerfo
                 {/* Alert if high risk */}
                 {summary.averageAnomalyScore >= 70 && (
                     <Alert variant="destructive">
-                        <AlertTriangle className="h-4 w-4" />
+                        <FiAlertTriangle className="h-4 w-4" />
                         <AlertDescription className="text-sm">
                             <strong>High-risk employee detected!</strong> Requires immediate management review and investigation.
                         </AlertDescription>

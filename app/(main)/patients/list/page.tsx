@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import PatientsHeader from "@/components/patients/PatientsHeader";
 import FiltersPanel from "@/components/patients/FiltersPanel";
@@ -19,7 +19,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { motion, AnimatePresence } from "framer-motion";
 import { FiChevronLeft, FiChevronRight, FiInbox } from "react-icons/fi";
 
-export default function PatientsListPage() {
+function PatientsListPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { primaryStore } = useAuthStore();
@@ -342,5 +342,17 @@ export default function PatientsListPage() {
         )}
       </div>
     </ErrorBoundary>
+  );
+}
+
+export default function PatientsListPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-screen flex items-center justify-center bg-gray-50">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+      </div>
+    }>
+      <PatientsListPageContent />
+    </Suspense>
   );
 }

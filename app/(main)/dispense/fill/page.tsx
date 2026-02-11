@@ -1,16 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FiCheck, FiX, FiAlertTriangle, FiPackage } from "react-icons/fi";
 import { BsUpcScan } from "react-icons/bs";
 import { dispenseApi, prescriptionApi } from "@/lib/api/prescriptions";
-// import { drugApi } from "@/lib/api/drugs";
 
-export default function FillPage() {
+function FillPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const prescriptionId = searchParams.get('prescriptionId');
+    const prescriptionId = searchParams?.get('prescriptionId');
     const scanInputRef = useRef<HTMLInputElement>(null);
 
     const [prescription, setPrescription] = useState<any>(null);
@@ -350,5 +349,20 @@ export default function FillPage() {
                 )}
             </div>
         </div>
+    );
+}
+
+export default function FillPage() {
+    return (
+        <Suspense fallback={
+            <div className="h-screen flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#0ea5a3] mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading dispense fill...</p>
+                </div>
+            </div>
+        }>
+            <FillPageContent />
+        </Suspense>
     );
 }

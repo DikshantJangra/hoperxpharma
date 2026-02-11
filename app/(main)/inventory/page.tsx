@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { FiRefreshCw, FiArrowLeft, FiPlus, FiCamera, FiUpload, FiEdit, FiAlertCircle } from 'react-icons/fi';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { format } from 'date-fns';
 
-export default function InventoryPage() {
+function InventoryPageContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const filter = searchParams?.get('filter');
@@ -420,5 +420,18 @@ export default function InventoryPage() {
                 )}
             </div>
         </div>
-    )
+    );
+}
+
+export default function InventoryPage() {
+    return (
+        <Suspense fallback={
+            <div className="p-12 flex flex-col items-center justify-center h-full">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0ea5a3] mb-4"></div>
+                <p className="text-gray-500">Loading inventory...</p>
+            </div>
+        }>
+            <InventoryPageContent />
+        </Suspense>
+    );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import ProductSearch from '@/components/pos/ProductSearch';
@@ -34,7 +34,7 @@ import dynamic from 'next/dynamic';
 import { useAuthStore } from '@/lib/store/auth-store';
 const BarcodeScannerModal = dynamic(() => import('@/components/pos/BarcodeScannerModal'), { ssr: false });
 
-export default function NewSalePage() {
+function NewSalePageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const [basketItems, setBasketItems] = useState<any[]>([]);
@@ -1612,5 +1612,20 @@ export default function NewSalePage() {
                 />
             </div>
         </div>
+    );
+}
+
+export default function NewSalePage() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#0ea5a3] mx-auto mb-4"></div>
+                    <p className="text-gray-500 font-medium">Initializing POS system...</p>
+                </div>
+            </div>
+        }>
+            <NewSalePageContent />
+        </Suspense>
     );
 }

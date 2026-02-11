@@ -4,14 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { StoreBehavioralDashboard } from '@/components/dashboard/StoreBehavioralDashboard';
 import { EmployeePerformanceCard } from '@/components/dashboard/EmployeePerformanceCard';
-import { Activity, Shield, TrendingUp } from 'react-icons/fi';
+import { FiActivity, FiShield, FiTrendingUp } from 'react-icons/fi';
 
 export default function BehavioralAnalyticsPage() {
     return (
         <div className="p-6 space-y-6">
             <div>
                 <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-                    <Shield className="h-8 w-8 text-emerald-600" />
+                    <FiShield className="h-8 w-8 text-emerald-600" />
                     Behavioral Analytics
                 </h1>
                 <p className="text-gray-500 mt-2">
@@ -22,11 +22,11 @@ export default function BehavioralAnalyticsPage() {
             <Tabs defaultValue="store" className="space-y-6">
                 <TabsList className="grid w-full max-w-md grid-cols-2">
                     <TabsTrigger value="store" className="flex items-center gap-2">
-                        <TrendingUp className="h-4 w-4" />
+                        <FiTrendingUp className="h-4 w-4" />
                         Store Overview
                     </TabsTrigger>
                     <TabsTrigger value="employee" className="flex items-center gap-2">
-                        <Activity className="h-4 w-4" />
+                        <FiActivity className="h-4 w-4" />
                         My Performance
                     </TabsTrigger>
                 </TabsList>

@@ -1,15 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import NewPOPage from '@/components/orders/NewPOPage';
 import { useAuthStore } from '@/lib/store/auth-store';
 import { redirect, useSearchParams } from 'next/navigation';
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 
-export default function NewPurchaseOrderPage() {
+function NewPurchaseOrderPageContent() {
   const { user, primaryStore, isAuthenticated } = useAuthStore();
   const searchParams = useSearchParams();
-  const poId = searchParams.get('id');
+  const poId = searchParams?.get('id');
 
   if (!isAuthenticated || !user) {
     redirect('/login');
@@ -37,5 +37,17 @@ export default function NewPurchaseOrderPage() {
     <div onKeyDown={handleKeyDown}>
       <NewPOPage storeId={primaryStore.id} poId={poId || undefined} />
     </div>
+  );
+}
+
+export default function NewPurchaseOrderPage() {
+  return (
+    <Suspense fallback={
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600 mb-4"></div>
+      </div>
+    }>
+      <NewPurchaseOrderPageContent />
+    </Suspense>
   );
 }

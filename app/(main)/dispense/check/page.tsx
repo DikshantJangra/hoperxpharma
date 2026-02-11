@@ -1,16 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FiCheck, FiAlertTriangle, FiPackage, FiUser } from "react-icons/fi";
 import { toast } from 'react-hot-toast';
 import { dispenseApi, prescriptionApi } from "@/lib/api/prescriptions";
 import { useAuthStore } from "@/lib/store/auth-store";
 
-export default function CheckPage() {
+function CheckPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const dispenseEventId = searchParams.get('dispenseEventId');
+    const dispenseEventId = searchParams?.get('dispenseEventId');
     const { user } = useAuthStore();
 
     const [dispenseEvent, setDispenseEvent] = useState<any>(null);
@@ -260,3 +260,19 @@ export default function CheckPage() {
         </div>
     );
 }
+
+export default function CheckPage() {
+    return (
+        <Suspense fallback={
+            <div className="h-screen flex items-center justify-center">
+                <div className="text-center">
+                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#0ea5a3] mx-auto mb-4"></div>
+                    <p className="text-gray-600">Loading dispense check...</p>
+                </div>
+            </div>
+        }>
+            <CheckPageContent />
+        </Suspense>
+    );
+}
+

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FiPlus, FiUsers, FiShield } from "react-icons/fi";
 import StaffDirectory from "@/components/users/StaffDirectory";
@@ -8,13 +8,13 @@ import CreateUserDrawer from "@/components/users/CreateUserDrawer";
 
 type Tab = "staff" | "roles";
 
-export default function TeamPage() {
+function TeamPageContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const [activeTab, setActiveTab] = useState<Tab>("staff");
 
     useEffect(() => {
-        const tab = searchParams.get("tab");
+        const tab = searchParams?.get("tab");
         if (tab === "roles") {
             setActiveTab("roles");
         } else {
@@ -109,5 +109,18 @@ export default function TeamPage() {
                 />
             )}
         </div>
+    );
+}
+
+export default function TeamPage() {
+    return (
+        <Suspense fallback={
+            <div className="h-full flex flex-col bg-[#f8fafc] items-center justify-center p-12">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-600 mb-4"></div>
+                <p className="text-gray-500">Loading team settings...</p>
+            </div>
+        }>
+            <TeamPageContent />
+        </Suspense>
     );
 }

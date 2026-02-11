@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { FiPlus, FiSearch, FiAlertCircle, FiUser } from 'react-icons/fi';
 import { MdLocalHospital } from 'react-icons/md';
@@ -10,7 +10,7 @@ import PrescriberFormDrawer from '@/components/prescribers/PrescriberFormDrawer'
 import PrescriberRow from '@/components/prescribers/PrescriberRow';
 import toast from 'react-hot-toast';
 
-export default function PrescribersPage() {
+function PrescribersPageContent() {
     const searchParams = useSearchParams();
     const router = useRouter();
     const { primaryStore } = useAuthStore();
@@ -193,5 +193,18 @@ export default function PrescribersPage() {
                 onSaved={handleSaved}
             />
         </div>
+    );
+}
+
+export default function PrescribersPage() {
+    return (
+        <Suspense fallback={
+            <div className="h-full flex flex-col bg-gray-50 items-center justify-center p-12">
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-emerald-600 mb-4"></div>
+                <p className="text-gray-500">Loading prescribers...</p>
+            </div>
+        }>
+            <PrescribersPageContent />
+        </Suspense>
     );
 }

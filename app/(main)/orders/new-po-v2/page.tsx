@@ -1,14 +1,14 @@
 'use client';
 
-import React from 'react';
+import React, { Suspense } from 'react';
 import EfficientPOComposer from '@/components/orders/EfficientPOComposer';
 import { useAuthStore } from '@/lib/store/auth-store';
 import { redirect, useSearchParams } from 'next/navigation';
 
-export default function NewPOV2Page() {
+function NewPOV2PageContent() {
     const { user, primaryStore, isAuthenticated } = useAuthStore();
     const searchParams = useSearchParams();
-    const poId = searchParams.get('id');
+    const poId = searchParams?.get('id');
 
     if (!isAuthenticated || !user) {
         redirect('/login');
@@ -40,5 +40,17 @@ export default function NewPOV2Page() {
 
             <EfficientPOComposer storeId={primaryStore.id} poId={poId || undefined} />
         </div>
+    );
+}
+
+export default function NewPOV2Page() {
+    return (
+        <Suspense fallback={
+            <div className="flex items-center justify-center min-h-screen">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600"></div>
+            </div>
+        }>
+            <NewPOV2PageContent />
+        </Suspense>
     );
 }

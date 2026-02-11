@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { FiSearch, FiUpload, FiDownload, FiPlus } from 'react-icons/fi';
 import { BsQrCodeScan } from 'react-icons/bs';
 import BatchFilters from '@/components/inventory/batches/BatchFilters';
@@ -8,7 +8,7 @@ import BatchTable from '@/components/inventory/batches/BatchTable';
 import BatchDetailDrawer from '@/components/inventory/batches/BatchDetailDrawer';
 import IngestModal from '@/components/inventory/IngestModal';
 
-export default function BatchesPage() {
+function BatchesPageContent() {
   const [selectedBatch, setSelectedBatch] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [batches, setBatches] = useState<any[]>([]);
@@ -192,5 +192,18 @@ export default function BatchesPage() {
         }}
       />
     </div>
+  );
+}
+
+export default function BatchesPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-full flex flex-col bg-[#f8fafc] items-center justify-center p-12">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0ea5a3] mb-4"></div>
+        <p className="text-gray-500 font-medium">Loading batches...</p>
+      </div>
+    }>
+      <BatchesPageContent />
+    </Suspense>
   );
 }

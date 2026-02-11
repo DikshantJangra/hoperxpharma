@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, use } from "react";
+import { useState, useEffect, use, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "react-hot-toast";
 import { HiOutlineMail, HiOutlineKey, HiCheck, HiX, HiExternalLink, HiLockClosed } from "react-icons/hi";
@@ -15,7 +15,7 @@ interface PageProps {
     params: Promise<{ secret: string }>;
 }
 
-export default function SetupPage({ params }: PageProps) {
+function SetupPageContent({ params }: PageProps) {
     const { secret } = use(params);
     const searchParams = useSearchParams();
 
@@ -444,5 +444,17 @@ export default function SetupPage({ params }: PageProps) {
                 </p>
             </div>
         </div>
+    );
+}
+
+export default function SetupPage({ params }: PageProps) {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+                <FiLoader className="w-8 h-8 animate-spin text-emerald-500" />
+            </div>
+        }>
+            <SetupPageContent params={params} />
+        </Suspense>
     );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { toast } from 'sonner';
 import { FiSearch, FiPlus, FiRefreshCw, FiUpload, FiTool, FiAlertCircle, FiTrendingUp } from 'react-icons/fi';
 import StockFilters from '@/components/inventory/StockFilters';
@@ -24,7 +24,7 @@ const StatCard = ({ label, value, loading, colorClass = 'bg-[#f1f5f9]' }: any) =
   </div>
 )
 
-export default function StockPage() {
+function StockPageContent() {
   const [selectedItem, setSelectedItem] = useState<any>(null);
   const [selectedStock, setSelectedStock] = useState<any | null>(null); // Assuming InventoryStock is 'any' for now
   const [detailPanelOpen, setDetailPanelOpen] = useState(false);
@@ -380,5 +380,18 @@ export default function StockPage() {
         }}
       />
     </div>
+  );
+}
+
+export default function StockPage() {
+  return (
+    <Suspense fallback={
+      <div className="h-full flex flex-col bg-[#f8fafc] items-center justify-center p-12">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#0ea5a3] mb-4"></div>
+        <p className="text-gray-500 font-medium">Loading catalog...</p>
+      </div>
+    }>
+      <StockPageContent />
+    </Suspense>
   );
 }

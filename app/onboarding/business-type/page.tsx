@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { FiArrowRight, FiLock, FiCheck } from "react-icons/fi";
@@ -69,7 +69,7 @@ const BUSINESS_TYPES = [
     }
 ];
 
-export default function BusinessTypeSelectionPage() {
+function BusinessTypeSelectionPageContent() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const mode = searchParams?.get("mode") as "demo" | "real" | null;
@@ -251,7 +251,7 @@ export default function BusinessTypeSelectionPage() {
 
                                             {/* Features */}
                                             <div className="flex flex-wrap gap-2">
-                                                {type.features.slice(0, 3).map((feature, idx) => (
+                                                {type.features.slice(0, 3).map((feature: any, idx: number) => (
                                                     <span
                                                         key={idx}
                                                         className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${type.available ? colorClasses.badge : "bg-gray-100 text-gray-400"
@@ -319,5 +319,17 @@ export default function BusinessTypeSelectionPage() {
                 </p>
             </div>
         </div>
+    );
+}
+
+export default function BusinessTypeSelectionPage() {
+    return (
+        <Suspense fallback={
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500"></div>
+            </div>
+        }>
+            <BusinessTypeSelectionPageContent />
+        </Suspense>
     );
 }
