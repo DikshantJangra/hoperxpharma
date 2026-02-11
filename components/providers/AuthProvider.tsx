@@ -1,125 +1,101 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useAuthStore } from '@/lib/store/auth-store';
 import { useRouter, usePathname } from 'next/navigation';
-import { onboardingApi } from '@/lib/api/onboarding';
 import { LoadingScreen } from '@/components/LoadingScreen';
 
+/**
+ * AuthProvider - Manages authentication state and route protection
+ * 
+ * CRITICAL FIX: To prevent "Rendered more hooks than during previous render" in Next.js 15,
+ * we must ALWAYS render {children} in the layout tree. Replacing {children} with 
+ * <LoadingScreen /> unmounts Next.js's internal router providers, leading to fiber corruption.
+ */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { checkAuth, isAuthenticated, isLoading, hasStore, user } = useAuthStore();
     const router = useRouter();
     const pathname = usePathname();
-    const [onboardingComplete, setOnboardingComplete] = useState<boolean | null>(null);
 
     // Initial Auth Check on Mount
     useEffect(() => {
         checkAuth();
-    }, []); // Run once on mount
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Route Protection
+    // Derived onboarding status - replaces unstable local state
+    const onboardingComplete = isAuthenticated && hasStore;
+
+    // Monitor authentication state and handle redirects
     useEffect(() => {
-        if (!pathname) return;
+        if (isLoading || !pathname) return;
+
+        const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback'];
+        const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
+        const isOnboardingRoute = pathname.startsWith('/onboarding');
+        const isDashboardRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/(main)');
+        const isAdmin = user?.role === 'ADMIN';
+
+        // 1. Redirect unauthenticated users away from private routes
+        if (!isAuthenticated && !isPublicRoute) {
+            console.log('🔒 Unauthenticated access to private route -> Redirecting to login');
+            router.replace('/login');
+            return;
+        }
+
+        // 2. Handle authenticated users
+        if (isAuthenticated) {
+            // A. If on a public route, redirect to dashboard or onboarding
+            if (isPublicRoute) {
+                if (hasStore) {
+                    console.log('✅ Auth + Store detected -> Redirecting to dashboard');
+                    router.replace('/dashboard/overview');
+                } else if (isAdmin) {
+                    console.log('⏳ Auth but NO store (Admin) -> Redirecting to onboarding');
+                    router.replace('/onboarding');
+                }
+            }
+            // B. If an Admin is on dashboard but has no store (orphaned), force onboarding
+            else if (isDashboardRoute && isAdmin && !hasStore) {
+                console.log('⚠️ Admin without store on dashboard -> Redirecting to onboarding');
+                router.replace('/onboarding');
+            }
+            // C. If onboarding is complete but user is on onboarding route, move to dashboard
+            else if (isOnboardingRoute && hasStore) {
+                console.log('✨ Onboarding already complete -> Moving to dashboard');
+                router.replace('/dashboard/overview');
+            }
+        }
+    }, [isAuthenticated, isLoading, hasStore, user, pathname, router]);
+
+    // Determine if we should show the loading screen overlay
+    const showLoadingOverlay = useMemo(() => {
+        if (!pathname) return true;
 
         const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback'];
         const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
 
-        // If trying to access private route while unauthenticated, redirect to login
-        // Don't call checkAuth here - it's already called on mount and will cause infinite loop
-        if (!isPublicRoute && !isAuthenticated && !isLoading) {
-            console.log('Accessing private route while unauthenticated, redirecting to login...');
-            router.push('/login');
-        }
-    }, [pathname, isAuthenticated, isLoading, router]);
+        // Skip loading screen for public landing pages to ensure fast SEO/First Paint
+        if (isPublicRoute) return false;
 
-    // Check onboarding completion status
-    useEffect(() => {
-        const checkOnboardingStatus = () => {
-            if (isAuthenticated && !isLoading) {
-                // Anyone without a store must go through onboarding (or be invited)
-                // If they have no store association, they cannot access the dashboard
-                if (!hasStore) {
-                    console.log('User has NO store, setting onboarding INCOMPLETE');
-                    setOnboardingComplete(false);
-                } else {
-                    console.log('User has store, setting onboarding COMPLETE');
-                    setOnboardingComplete(true);
-                }
-            }
-        };
+        // Show loading if auth is still processing
+        // OR if authenticated but store association (crucial for dashboard) is still being determined
+        return isLoading;
+    }, [isLoading, pathname]);
 
-        if (isAuthenticated && !isLoading) {
-            checkOnboardingStatus();
-        }
-    }, [isAuthenticated, isLoading, hasStore, user]);
+    return (
+        <>
+            {/* 
+                STABILITY FIX: We ALWAYS render children to keep the React Context for the router alive.
+                Unmounting children in Root Layout causes Next.js 15 App Router to throw 
+                "Rendered more hooks than during the previous render".
+            */}
+            {children}
 
-    // Monitor authentication state and redirect to login when logged out
-    useEffect(() => {
-        if (!isLoading && !isAuthenticated && pathname) {
-            const publicRoutes = ['/login', '/signup', '/', '/verify-magic-link', '/auth/callback'];
-            const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
-
-            // If user is not authenticated and not on a public route, redirect to login
-            if (!isPublicRoute) {
-                console.log('User not authenticated -> Redirecting to login');
-                router.push('/login');
-            }
-        }
-    }, [isAuthenticated, isLoading, pathname, router]);
-
-    useEffect(() => {
-        console.log('AuthProvider Effect:', {
-            isAuthenticated,
-            hasStore,
-            onboardingComplete,
-            isLoading,
-            pathname,
-            userRole: user?.role
-        });
-
-        if (!isLoading && onboardingComplete !== null && pathname) {
-            if (isAuthenticated) {
-                const isPublicRoute = ['/login', '/signup', '/', '/verify-magic-link', '/auth/callback'].includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
-                const isOnboardingRoute = pathname.startsWith('/onboarding');
-                const isDashboardRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/(main)');
-                const isAdmin = user?.role === 'ADMIN';
-
-                // CRITICAL: For ADMIN users (store owners), if they don't have a store, they MUST go to onboarding
-                // Staff members (PHARMACIST, TECHNICIAN, etc.) can access dashboard even without hasStore
-                // because they're added to existing stores by admins
-                if (isAdmin && !hasStore && isDashboardRoute) {
-                    console.log('ADMIN without store on dashboard -> Forcing redirect to onboarding');
-                    router.replace('/onboarding');
-                    return;
-                }
-
-                if (isPublicRoute) {
-                    // Redirect authenticated users from public routes
-                    if (onboardingComplete) {
-                        router.push('/dashboard/overview');
-                    } else {
-                        router.push('/onboarding');
-                    }
-                } else if (isDashboardRoute && !onboardingComplete) {
-                    // Block dashboard access if onboarding is not complete
-                    console.log('Onboarding not complete -> Redirecting to onboarding');
-                    router.push('/onboarding');
-                } else if (isOnboardingRoute && onboardingComplete) {
-                    // If onboarding is complete, redirect to dashboard
-                    console.log('Onboarding complete -> Redirecting to dashboard');
-                    router.push('/dashboard/overview');
-                }
-            }
-        }
-    }, [isAuthenticated, hasStore, onboardingComplete, isLoading, pathname, router, user]);
-
-    // Skip loading screen for public routes
-    const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback'];
-    const isPublicRoute = publicRoutes.includes(pathname || '') || (pathname?.startsWith('/setup') ?? false) || (pathname?.startsWith('/magic-link') ?? false);
-
-    if (!isPublicRoute && (isLoading || (isAuthenticated && onboardingComplete === null))) {
-        return <LoadingScreen />;
-    }
-
-    return <>{children}</>;
+            {showLoadingOverlay && (
+                <div className="fixed inset-0 z-[99999] bg-white">
+                    <LoadingScreen />
+                </div>
+            )}
+        </>
+    );
 }

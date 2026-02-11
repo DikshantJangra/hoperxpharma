@@ -49,7 +49,8 @@ export default function QuickGroupSelector({ onRecipientsSelected }: QuickGroupS
             }
 
             const data = await response.json();
-            setGroups(data.data || []);
+            const groupsData = data.data?.groups || data.data || [];
+            setGroups(Array.isArray(groupsData) ? groupsData : []);
         } catch (err) {
             console.error('[QuickGroupSelector] Error fetching email groups:', err);
         } finally {
@@ -66,7 +67,8 @@ export default function QuickGroupSelector({ onRecipientsSelected }: QuickGroupS
 
             if (response.ok) {
                 const data = await response.json();
-                const recipients = data.data?.recipients || [];
+                const recipientsData = data.data?.recipients || data.data || [];
+                const recipients = Array.isArray(recipientsData) ? recipientsData : [];
 
                 // Pass recipients to parent to add to To field
                 if (recipients.length > 0 && onRecipientsSelected) {

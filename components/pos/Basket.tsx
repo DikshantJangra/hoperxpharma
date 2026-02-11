@@ -236,17 +236,22 @@ export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onE
                               {renderStockQuantity({
                                 baseUnitQuantity: item.totalStock || item.stock || item.baseUnitQuantity || 0,
                                 baseUnit: item.baseUnit,
-                                displayUnit: detailedStock[index] ? (item.displayUnit || item.unit) : item.baseUnit,
+                                displayUnit: item.displayUnit || item.unit,
                                 drug: {
                                   baseUnit: item.baseUnit,
-                                  displayUnit: detailedStock[index] ? (item.displayUnit || item.unit) : item.baseUnit,
-                                  unitConfigurations: item.unitConfigurations
+                                  displayUnit: item.displayUnit || item.unit,
+                                  unitConfigurations: item.unitConfigurations,
+                                  tabletsPerStrip: item.conversionFactor || item.tabletsPerStrip
                                 },
-                                // When showing base unit, we force conversion factor to 1
-                                tabletsPerStrip: detailedStock[index] ? (item.tabletsPerStrip || item.conversionFactor) : 1,
-                                conversionFactor: detailedStock[index] ? (item.conversionFactor || item.tabletsPerStrip) : 1,
-                                conversion: detailedStock[index] ? item.conversionFactor : 1
-                              }, { forceBoth: !!detailedStock[index] })}
+                                conversionFactor: item.conversionFactor || item.tabletsPerStrip,
+                                tabletsPerStrip: item.conversionFactor || item.tabletsPerStrip
+                              }, {
+                                forceBoth: !!detailedStock[index],
+                                // If NOT detailed view, we want to see simple Tablets count
+                                // The utility uses displayUnit !== baseUnit to trigger conversion.
+                                // We override displayUnit to baseUnit when NOT detailed to force simple 1:1 display.
+                                ...(!detailedStock[index] ? { preferDisplayUnit: false } : {})
+                              })}
                             </span>
                           </div>
 

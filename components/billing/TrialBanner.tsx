@@ -111,7 +111,7 @@ export function PaymentOverdueBanner() {
                     </div>
 
                     <button
-                        onClick={() => router.push('/profile')}
+                        onClick={() => router.push('/store/billing')}
                         className="text-sm font-medium text-orange-900 hover:text-orange-800 px-4 py-1.5 bg-orange-100 hover:bg-orange-200 rounded-lg transition-colors whitespace-nowrap"
                     >
                         Update Payment

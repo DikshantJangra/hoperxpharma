@@ -8,7 +8,7 @@ import { PaymentButton } from "@/components/payments/PaymentButton";
 import { PaymentHistory } from "@/components/payments/PaymentHistory";
 import {
     FiCheck, FiShield, FiClock, FiPlus, FiLock,
-    FiTrendingUp, FiUsers, FiZap
+    FiTrendingUp, FiUsers, FiZap, FiAlertOctagon
 } from "react-icons/fi";
 import { FaCrown } from "react-icons/fa";
 import {
@@ -18,6 +18,9 @@ import {
     getVerticalPrice,
 } from "@/lib/constants/pricing-constants";
 import { ComboBundleSection } from "@/components/pricing/ComboBundle";
+import { useBillingState } from "@/lib/hooks/useBillingState";
+import { BillingState } from "@/lib/constants/billing-states";
+import { HiCheckBadge } from "react-icons/hi2";
 
 export default function PlanAndBilling() {
     const { user } = useAuthStore();
@@ -55,21 +58,10 @@ export default function PlanAndBilling() {
         }
     }, [user]);
 
-    // Get subscription data
-    const subscription = store?.subscription;
-    const isPaid = subscription?.status === 'ACTIVE';
-    const isTrial = subscription?.status === 'TRIAL' || !subscription?.status;
-    const isExpired = subscription?.status === 'EXPIRED';
+    const { state: billingState, daysRemaining, isPaid, isTrialExpired, isPaymentOverdue } = useBillingState();
 
-    // Calculate days remaining
-    const expiryDate = subscription?.trialEndsAt
-        ? new Date(subscription.trialEndsAt)
-        : subscription?.currentPeriodEnd
-            ? new Date(subscription.currentPeriodEnd)
-            : null;
-    const daysLeft = expiryDate
-        ? Math.max(0, Math.ceil((expiryDate.getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)))
-        : 0;
+    // Get active verticals from subscription (new schema) or fallback
+    const subscription = store?.subscription;
 
     // Get active verticals from subscription (new schema) or fallback
     const activeVerticalIds = subscription?.activeVerticals?.length > 0
@@ -121,12 +113,12 @@ export default function PlanAndBilling() {
                                 </div>
                                 <div className="mt-2 md:mt-0 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-full text-sm font-bold border border-emerald-100 inline-flex items-center gap-1">
                                     <FiCheck className="w-4 h-4" />
-                                    {daysLeft > 0 ? `${daysLeft} Days Left` : 'Active'}
+                                    {daysRemaining > 0 ? `${daysRemaining} Days Left` : 'Active'}
                                 </div>
                             </div>
                             {monthlyAmount > 0 && (
                                 <p className="text-sm text-gray-600">
-                                    Next billing: <span className="font-semibold">{formatPrice(monthlyAmount)}</span> on {expiryDate?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                    Next billing: <span className="font-semibold">{formatPrice(monthlyAmount)}</span> on {store?.subscription?.currentPeriodEnd ? new Date(store.subscription.currentPeriodEnd).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}
                                 </p>
                             )}
                         </div>
@@ -135,36 +127,36 @@ export default function PlanAndBilling() {
                 </div>
             ) : (
                 /* Trial/Expired User Banner */
-                <div className={`bg-white rounded-3xl shadow-sm border ${isExpired ? 'border-red-200' : 'border-gray-200'} p-6 relative overflow-hidden`}>
+                <div className={`bg-white rounded-3xl shadow-sm border ${isTrialExpired || isPaymentOverdue ? 'border-red-200 bg-red-50/5' : 'border-gray-200'} p-6 relative overflow-hidden`}>
                     <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center gap-6">
-                        <div className={`w-14 h-14 rounded-2xl ${isExpired ? 'bg-red-50 text-red-500 border-red-100' : 'bg-amber-50 text-amber-500 border-amber-100'} flex items-center justify-center flex-shrink-0 border`}>
+                        <div className={`w-14 h-14 rounded-2xl ${isTrialExpired || isPaymentOverdue ? 'bg-red-50 text-red-500 border-red-100' : 'bg-amber-50 text-amber-500 border-amber-100'} flex items-center justify-center flex-shrink-0 border`}>
                             <FiClock className="w-7 h-7" />
                         </div>
                         <div className="flex-1 w-full">
                             <div className="flex flex-col md:flex-row md:items-center justify-between mb-2">
                                 <div>
                                     <h2 className="text-lg font-bold text-gray-900 tracking-tight">
-                                        {isExpired ? 'Trial Expired' : 'Free Trial Active'}
+                                        {isTrialExpired || isPaymentOverdue ? 'Trial Ended' : 'Free Trial Active'}
                                     </h2>
                                     <p className="text-gray-500 text-sm">
-                                        {isExpired ? 'Upgrade to continue using HopeRx' : 'Experience the full power of HopeRx Retail.'}
+                                        {isTrialExpired || isPaymentOverdue ? 'Upgrade now to restore access to HopeRx' : 'Experience the full power of HopeRx Retail.'}
                                     </p>
                                 </div>
-                                <div className={`mt-2 md:mt-0 px-3 py-1.5 ${isExpired ? 'bg-red-50 text-red-700 border-red-100' : 'bg-amber-50 text-amber-700 border-amber-100'} rounded-full text-sm font-bold border inline-block`}>
-                                    {isExpired ? 'Expired' : `${daysLeft} Days Remaining`}
+                                <div className={`mt-2 md:mt-0 px-3 py-1.5 ${isTrialExpired || isPaymentOverdue ? 'bg-red-50 text-red-700 border-red-100' : 'bg-amber-50 text-amber-700 border-amber-100'} rounded-full text-sm font-bold border inline-block`}>
+                                    {isTrialExpired || isPaymentOverdue ? 'Ended' : `${daysRemaining} Days Remaining`}
                                 </div>
                             </div>
-                            {!isExpired && (
+                            {!isTrialExpired && !isPaymentOverdue && (
                                 <div className="mt-3 w-full h-2.5 bg-gray-100 rounded-full overflow-hidden">
                                     <div
                                         className="h-full bg-gradient-to-r from-amber-400 to-orange-400 rounded-full transition-all duration-500 ease-out"
-                                        style={{ width: `${Math.max(5, 100 - (daysLeft / 14) * 100)}%` }}
+                                        style={{ width: `${Math.max(5, 100 - (daysRemaining / 14) * 100)}%` }}
                                     />
                                 </div>
                             )}
                         </div>
                     </div>
-                    <div className={`absolute top-0 right-0 w-48 h-48 bg-gradient-to-br ${isExpired ? 'from-red-50/50' : 'from-amber-50/50'} to-transparent rounded-bl-full pointer-events-none -z-0 opacity-60`} />
+                    <div className={`absolute top-0 right-0 w-48 h-48 bg-gradient-to-br ${isTrialExpired || isPaymentOverdue ? 'from-red-50/50' : 'from-amber-50/50'} to-transparent rounded-bl-full pointer-events-none -z-0 opacity-60`} />
                 </div>
             )}
 
@@ -300,7 +292,7 @@ export default function PlanAndBilling() {
                                             </div>
                                             <div className="bg-gray-50 rounded-xl p-3 border border-gray-100">
                                                 <span className="text-xs text-gray-500 block mb-1">Renews In</span>
-                                                <span className="text-lg font-bold text-gray-900">{daysLeft} days</span>
+                                                <span className="text-lg font-bold text-gray-900">{daysRemaining} days</span>
                                             </div>
                                         </div>
                                     ) : (

@@ -1,15 +1,21 @@
 'use client';
 
 import React, { useState, useCallback, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  FiLoader, FiUpload, FiCamera, FiPlus,
+  FiTrash2, FiCheckCircle, FiX, FiZap,
+  FiAlertCircle, FiImage
+} from 'react-icons/fi';
+import { toast } from 'sonner';
+
 import { SaltOCRService } from '@/lib/salt-intelligence/ocr-service';
 import { SuggestedSalt } from '@/lib/salt-intelligence/salt-suggestion-service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FiLoader, FiUpload, FiCamera, FiPlus, FiTrash2, FiCheckCircle, FiX, FiZap, FiAlertCircle } from 'react-icons/fi';
 import AdvancedCamera from '@/components/camera/AdvancedCamera';
 import ImageCropper from '@/components/camera/ImageCropper';
 import SaltSuggestions from './SaltSuggestions';
-import { toast } from 'sonner';
 
 interface SaltEntry {
   id: string;
@@ -51,7 +57,6 @@ export default function CompositionEditModal({
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Initialize with existing salts
   useEffect(() => {
     if (existingSalts && existingSalts.length > 0) {
       setSalts(existingSalts);
@@ -62,28 +67,7 @@ export default function CompositionEditModal({
     }
   }, [existingSalts, isOpen]);
 
-  // Validate a single salt entry
-  const validateSalt = (salt: SaltEntry): string[] => {
-    const errors: string[] = [];
-    if (!salt.name || salt.name.trim().length < 2) {
-      errors.push('Name must be at least 2 characters');
-    }
-    if (salt.strengthValue === null || salt.strengthValue <= 0) {
-      errors.push('Strength must be greater than 0');
-    }
-    if (!salt.strengthUnit || salt.strengthUnit.trim().length === 0) {
-      errors.push('Unit is required');
-    }
-    return errors;
-  };
-
-  // Handle image upload - show cropper first
   const handleImageSelect = useCallback(async (file: File) => {
-    if (file.size > 10 * 1024 * 1024) {
-      toast.error('Image file is too large. Please use an image under 10MB.');
-      return;
-    }
-
     const reader = new FileReader();
     reader.onload = (e) => {
       setRawImage(e.target?.result as string);
@@ -92,411 +76,263 @@ export default function CompositionEditModal({
     reader.readAsDataURL(file);
   }, []);
 
-  // Process cropped image with OCR
   const handleCroppedImage = useCallback(async (croppedBlob: Blob) => {
     setShowCropper(false);
     setProcessing(true);
 
     const reader = new FileReader();
-    reader.onload = (e) => {
-      setImage(e.target?.result as string);
-    };
+    reader.onload = (e) => setImage(e.target?.result as string);
     reader.readAsDataURL(croppedBlob);
 
     try {
-      const file = new File([croppedBlob], 'cropped-image.jpg', { type: 'image/jpeg' });
+      const file = new File([croppedBlob], 'scan.jpg', { type: 'image/jpeg' });
       const result = await SaltOCRService.processImage(file);
 
-      if (result.error) {
-        toast.error('Could not extract composition. Please add salts manually.');
+      if (result.extractedSalts?.length > 0) {
+        setSalts(result.extractedSalts.map((s, i) => ({
+          id: `ocr-${i}-${Date.now()}`,
+          name: s.name,
+          strengthValue: s.strengthValue,
+          strengthUnit: s.strengthUnit,
+          confidence: s.confidence,
+        })));
+        setShowSuggestions(false);
+        toast.success('Scanner extracted composition');
       } else {
-        const saltEntries: SaltEntry[] = result.extractedSalts.map((salt, index) => ({
-          id: `ocr-${index}-${Date.now()}`,
-          name: salt.name,
-          strengthValue: salt.strengthValue,
-          strengthUnit: salt.strengthUnit,
-          confidence: salt.confidence,
-        }));
-
-        if (saltEntries.length > 0) {
-          // Merge with existing salts (upsert logic)
-          setSalts(prev => {
-            const merged = [...prev];
-            saltEntries.forEach(newSalt => {
-              const existingIndex = merged.findIndex(
-                s => s.name.toLowerCase() === newSalt.name.toLowerCase()
-              );
-              if (existingIndex >= 0) {
-                // Update existing
-                merged[existingIndex] = { ...merged[existingIndex], ...newSalt, id: merged[existingIndex].id };
-              } else {
-                // Add new
-                merged.push(newSalt);
-              }
-            });
-            return merged;
-          });
-          setShowSuggestions(false);
-          toast.success(`Extracted ${saltEntries.length} salt(s) from image`);
-        } else {
-          toast.warning('No composition detected. Please add salts manually.');
-        }
+        toast.error('No text detected. Try manual entry.');
       }
-    } catch (ocrError) {
-      toast.error('OCR failed. Please add salts manually.');
+    } catch (e) {
+      toast.error('Scan failed');
     } finally {
       setProcessing(false);
     }
   }, []);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      handleImageSelect(file);
-    }
-  };
-
-  const handleCameraPhoto = (photoDataUrl: string) => {
-    setShowCamera(false);
-    setRawImage(photoDataUrl);
-    setShowCropper(true);
-  };
-
   const addSaltRow = () => {
-    setSalts([
-      ...salts,
-      {
-        id: `salt-${Date.now()}`,
-        name: '',
-        strengthValue: null,
-        strengthUnit: 'mg',
-        confidence: 'LOW',
-      },
-    ]);
+    setSalts([...salts, { id: `s-${Date.now()}`, name: '', strengthValue: null, strengthUnit: 'mg', confidence: 'LOW' }]);
     setShowSuggestions(false);
   };
 
-  const removeSaltRow = (id: string) => {
-    setSalts(salts.filter((s) => s.id !== id));
-  };
-
   const updateSalt = (id: string, field: keyof SaltEntry, value: any) => {
-    setSalts(
-      salts.map((s) =>
-        s.id === id ? { ...s, [field]: value, confidence: 'HIGH' } : s
-      )
-    );
-  };
-
-  const handleSuggestionSelect = (suggestion: SuggestedSalt) => {
-    // Check if salt already exists
-    const existingIndex = salts.findIndex(
-      s => s.name.toLowerCase() === suggestion.name.toLowerCase()
-    );
-
-    if (existingIndex >= 0) {
-      // Update existing
-      setSalts(prev => prev.map((s, i) => 
-        i === existingIndex 
-          ? { ...s, strengthValue: suggestion.strength || s.strengthValue, strengthUnit: suggestion.unit || s.strengthUnit }
-          : s
-      ));
-      toast.info(`Updated ${suggestion.name}`);
-    } else {
-      // Add new
-      setSalts([
-        ...salts,
-        {
-          id: `suggestion-${Date.now()}`,
-          name: suggestion.name,
-          strengthValue: suggestion.strength || null,
-          strengthUnit: suggestion.unit || 'mg',
-          confidence: suggestion.confidence,
-        },
-      ]);
-    }
+    setSalts(salts.map((s) => (s.id === id ? { ...s, [field]: value } : s)));
   };
 
   const handleSave = async () => {
-    // Only validate if there are salts - empty is allowed (clearing composition)
-    if (salts.length > 0) {
-      const allErrors: string[] = [];
-      salts.forEach((salt, index) => {
-        const errors = validateSalt(salt);
-        if (errors.length > 0) {
-          allErrors.push(`Salt ${index + 1} (${salt.name || 'unnamed'}): ${errors.join(', ')}`);
-        }
-      });
-
-      if (allErrors.length > 0) {
-        toast.error(
-          <div>
-            <p className="font-medium mb-1">Please fix the following:</p>
-            <ul className="text-sm list-disc list-inside">
-              {allErrors.slice(0, 3).map((err, i) => <li key={i}>{err}</li>)}
-              {allErrors.length > 3 && <li>...and {allErrors.length - 3} more</li>}
-            </ul>
-          </div>
-        );
-        return;
-      }
+    if (salts.length === 0) {
+      toast.error('Add at least one salt component');
+      return;
     }
 
     setSaving(true);
     try {
       await onSave(drug.id, salts);
-      toast.success('Composition saved successfully');
       onClose();
-    } catch (error) {
-      // Error handled by parent
+    } catch (e) {
+      toast.error('Failed to save composition');
     } finally {
       setSaving(false);
     }
   };
 
-  const getSaltStatus = (salt: SaltEntry) => {
-    const errors = validateSalt(salt);
-    if (errors.length === 0) return 'valid';
-    if (salt.name && salt.strengthValue) return 'partial';
-    return 'invalid';
-  };
-
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-        {/* Header */}
-        <div className="px-6 py-4 border-b flex justify-between items-start">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">Edit Composition</h2>
-            <p className="text-sm text-gray-500 mt-0.5">{drug.name}</p>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-lg transition-colors">
-            <FiX className="h-5 w-5 text-gray-500" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Scan Section - Compact */}
-          <div className="flex gap-3">
-            <input
-              id="edit-file-upload"
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => document.getElementById('edit-file-upload')?.click()}
-              disabled={processing}
-              className="flex-1"
-            >
-              <FiUpload className="mr-2 h-4 w-4" />
-              Upload Image
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowCamera(true)}
-              disabled={processing}
-              className="flex-1"
-            >
-              <FiCamera className="mr-2 h-4 w-4" />
-              Take Photo
-            </Button>
-          </div>
-
-          {/* Processing indicator */}
-          {processing && (
-            <div className="flex items-center justify-center py-4 bg-blue-50 rounded-lg">
-              <FiLoader className="h-5 w-5 animate-spin text-blue-600 mr-2" />
-              <span className="text-sm text-blue-700">Processing image...</span>
-            </div>
-          )}
-
-          {/* Image preview */}
-          {image && !processing && (
-            <div className="flex items-center gap-3 p-3 bg-green-50 rounded-lg">
-              <img src={image} alt="Scanned" className="w-16 h-16 object-contain rounded border" />
-              <div className="flex-1">
-                <p className="text-sm text-green-700 flex items-center gap-1">
-                  <FiCheckCircle className="w-4 h-4" />
-                  Image processed
-                </p>
+    <AnimatePresence>
+      <div className="fixed inset-0 bg-[#0f172a]/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.95 }}
+          className="bg-white rounded-[24px] max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl border border-[#e2e8f0]"
+        >
+          {/* Header */}
+          <div className="px-8 py-6 border-b border-[#f1f5f9] flex justify-between items-center bg-white">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-[#0ea5a3]/10 rounded-2xl flex items-center justify-center text-[#0ea5a3]">
+                <FiZap className="w-6 h-6" />
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setImage(null)}
-                className="text-gray-500"
+              <div>
+                <h2 className="text-sm font-bold text-[#64748b] uppercase tracking-widest">Composition Editor</h2>
+                <h3 className="text-xl font-bold text-[#0f172a] tracking-tight">{drug.name}</h3>
+              </div>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-2.5 hover:bg-[#f8fafc] rounded-xl transition-all text-[#94a3b8] hover:text-[#475569] border border-transparent hover:border-[#e2e8f0]"
+            >
+              <FiX className="w-6 h-6" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-8 space-y-8 scrollbar-hide">
+            {/* Input Options Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <button
+                onClick={() => setShowCamera(true)}
+                className="flex flex-col items-center justify-center py-6 gap-3 bg-white border-2 border-[#e2e8f0] rounded-2xl hover:border-[#0ea5a3] hover:bg-[#0ea5a3]/5 transition-all group shadow-sm active:scale-[0.98]"
               >
-                Clear
-              </Button>
+                <div className="w-12 h-12 bg-[#0ea5a3] text-white rounded-full flex items-center justify-center shadow-lg shadow-[#0ea5a3]/20 group-hover:scale-110 transition-transform">
+                  <FiCamera className="w-6 h-6" />
+                </div>
+                <span className="text-sm font-bold text-[#0f172a] uppercase tracking-wide">Live Scanner</span>
+              </button>
+
+              <label className="flex flex-col items-center justify-center py-6 gap-3 bg-white border-2 border-[#e2e8f0] border-dashed rounded-2xl hover:border-[#0ea5a3] hover:bg-[#f8fafc] transition-all cursor-pointer group shadow-sm active:scale-[0.98]">
+                <input type="file" className="hidden" onChange={(e) => e.target.files?.[0] && handleImageSelect(e.target.files[0])} />
+                <div className="w-12 h-12 bg-[#f1f5f9] text-[#64748b] rounded-full flex items-center justify-center group-hover:bg-[#0ea5a3]/10 group-hover:text-[#0ea5a3] transition-colors">
+                  <FiUpload className="w-6 h-6" />
+                </div>
+                <span className="text-sm font-bold text-[#64748b] uppercase tracking-wide group-hover:text-[#0ea5a3]">Upload Photo</span>
+              </label>
             </div>
-          )}
 
-          {/* Suggestions */}
-          {showSuggestions && salts.length === 0 && (
-            <SaltSuggestions
-              medicineName={drug.name}
-              onSelect={handleSuggestionSelect}
-              onManualEntry={() => {
-                setShowSuggestions(false);
-                addSaltRow();
-              }}
-              storeId={storeId}
-            />
-          )}
+            {processing && (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
+                className="py-10 text-center bg-[#f8fafc] rounded-3xl border border-[#e2e8f0]"
+              >
+                <FiLoader className="w-8 h-8 animate-spin mx-auto text-[#0ea5a3]" />
+                <h4 className="text-[#0f172a] font-bold mt-4">Analyzing Strip Image</h4>
+                <p className="text-xs text-[#64748b] mt-1 font-medium italic">Our AI is extracting salt and strength details...</p>
+              </motion.div>
+            )}
 
-          {/* Salt List */}
-          <div>
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-medium text-gray-900">
-                Salt Composition
-                {salts.length > 0 && <span className="text-gray-400 font-normal ml-2">({salts.length})</span>}
-              </h3>
-              <div className="flex gap-2">
-                {salts.length > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowSuggestions(!showSuggestions)}
-                    className="text-[#0ea5a3]"
-                  >
-                    <FiZap className="w-4 h-4 mr-1" />
-                    Suggest
-                  </Button>
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
+            {image && !processing && (
+              <div className="relative group rounded-2xl overflow-hidden border border-[#e2e8f0] aspect-video max-h-48 bg-[#f8fafc] flex items-center justify-center">
+                <img src={image} className="h-full w-full object-contain" alt="Scanned drug" />
+                <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/60 to-transparent flex justify-between items-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <span className="text-white text-[10px] font-bold uppercase tracking-widest flex items-center gap-2">
+                    <FiImage /> Image Captured
+                  </span>
+                  <button onClick={() => setImage(null)} className="text-white hover:text-red-400 p-1">
+                    <FiTrash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Salt Management Area */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between px-1">
+                <div className="flex items-center gap-2">
+                  <h4 className="text-xs font-bold text-[#64748b] uppercase tracking-widest">Active Components</h4>
+                  <span className="w-5 h-5 bg-[#f1f5f9] text-[#64748b] rounded-full flex items-center justify-center text-[10px] font-bold">{salts.length}</span>
+                </div>
+                <button
                   onClick={addSaltRow}
+                  className="px-4 py-1.5 bg-[#0ea5a3]/10 text-[#0ea5a3] text-[11px] font-bold uppercase tracking-widest rounded-lg hover:bg-[#0ea5a3] hover:text-white transition-all flex items-center gap-1.5"
                 >
-                  <FiPlus className="w-4 h-4 mr-1" />
-                  Add
-                </Button>
+                  <FiPlus /> Add Manual Salt
+                </button>
               </div>
-            </div>
 
-            {salts.length === 0 ? (
-              <div className="text-center py-8 bg-gray-50 rounded-xl border-2 border-dashed border-gray-200">
-                <p className="text-gray-500 mb-1">No salts added yet</p>
-                <p className="text-sm text-gray-400">Scan an image, use suggestions, or add manually</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {salts.map((salt, index) => {
-                  const status = getSaltStatus(salt);
-                  return (
-                    <div
-                      key={salt.id}
-                      className={`p-3 rounded-lg border transition-colors ${
-                        status === 'valid' 
-                          ? 'bg-green-50 border-green-200' 
-                          : status === 'partial'
-                          ? 'bg-yellow-50 border-yellow-200'
-                          : 'bg-white border-gray-200'
-                      }`}
-                    >
-                      <div className="flex gap-2 items-start">
-                        <div className="flex-1 grid grid-cols-6 gap-2">
-                          <div className="col-span-3">
-                            <Input
+              <div className="space-y-3">
+                <AnimatePresence initial={false}>
+                  {salts.length === 0 ? (
+                    <div className="py-16 text-center border-2 border-dashed border-[#f1f5f9] rounded-[2rem]">
+                      <p className="text-sm font-medium text-[#94a3b8]">No salts added yet.<br />Use the scanner or add manually above.</p>
+                    </div>
+                  ) : (
+                    salts.map((salt, i) => (
+                      <motion.div
+                        key={salt.id}
+                        layout
+                        initial={{ opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        className="group flex gap-3 p-4 bg-white border border-[#e2e8f0] rounded-2xl hover:border-[#0ea5a3]/50 hover:shadow-md transition-all relative overflow-hidden"
+                      >
+                        <div className="w-1.5 self-stretch bg-[#f1f5f9] group-hover:bg-[#0ea5a3] transition-colors rounded-full" />
+
+                        <div className="flex-1 grid grid-cols-12 gap-3 items-end">
+                          <div className="col-span-12 sm:col-span-6">
+                            <label className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-widest mb-1.5 block">Scientific Name</label>
+                            <input
                               value={salt.name}
                               onChange={(e) => updateSalt(salt.id, 'name', e.target.value)}
-                              placeholder="Salt name"
-                              className={`h-9 ${!salt.name ? 'border-red-300' : ''}`}
+                              placeholder="e.g. Paracetamol"
+                              className="w-full h-10 px-4 text-sm font-bold bg-[#f8fafc] border border-transparent focus:border-[#0ea5a3] focus:bg-white rounded-xl outline-none transition-all placeholder:text-[#cbd5e1]"
                             />
                           </div>
-                          <div className="col-span-2">
-                            <Input
+                          <div className="col-span-12 sm:col-span-3">
+                            <label className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-widest mb-1.5 block">Strength</label>
+                            <input
                               type="number"
                               value={salt.strengthValue || ''}
                               onChange={(e) => updateSalt(salt.id, 'strengthValue', e.target.value ? parseFloat(e.target.value) : null)}
-                              placeholder="Strength"
-                              className={`h-9 ${!salt.strengthValue ? 'border-red-300' : ''}`}
+                              placeholder="500"
+                              className="w-full h-10 px-2 text-sm font-bold bg-[#f8fafc] border border-transparent focus:border-[#0ea5a3] focus:bg-white rounded-xl outline-none transition-all text-center placeholder:text-[#cbd5e1]"
                             />
                           </div>
-                          <div className="col-span-1">
-                            <Input
+                          <div className="col-span-12 sm:col-span-3">
+                            <label className="text-[10px] font-bold text-[#94a3b8] uppercase tracking-widest mb-1.5 block">Unit</label>
+                            <input
                               value={salt.strengthUnit || ''}
                               onChange={(e) => updateSalt(salt.id, 'strengthUnit', e.target.value)}
-                              placeholder="Unit"
-                              className={`h-9 ${!salt.strengthUnit ? 'border-red-300' : ''}`}
+                              placeholder="mg"
+                              className="w-full h-10 px-2 text-sm font-bold bg-[#f8fafc] border border-transparent focus:border-[#0ea5a3] focus:bg-white rounded-xl outline-none transition-all text-center placeholder:text-[#cbd5e1]"
                             />
                           </div>
                         </div>
                         <button
-                          onClick={() => removeSaltRow(salt.id)}
-                          className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          onClick={() => setSalts(salts.filter(s => s.id !== salt.id))}
+                          className="self-end p-2.5 text-[#cbd5e1] hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
                         >
-                          <FiTrash2 className="w-4 h-4" />
+                          <FiTrash2 className="w-5 h-5" />
                         </button>
-                      </div>
-                      {status !== 'valid' && (
-                        <p className="text-xs text-amber-600 mt-2 flex items-center gap-1">
-                          <FiAlertCircle className="w-3 h-3" />
-                          Fill all fields: name, strength, and unit
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
+                      </motion.div>
+                    ))
+                  )}
+                </AnimatePresence>
+              </div>
+            </div>
+
+            {showSuggestions && (
+              <div className="bg-[#f8fafc] rounded-3xl p-6 border border-[#e2e8f0] shadow-inner">
+                <SaltSuggestions
+                  medicineName={drug.name}
+                  onSelect={(s) => {
+                    setSalts([...salts, { id: `s-${Date.now()}`, name: s.name, strengthValue: s.strength || null, strengthUnit: s.unit || 'mg', confidence: 'HIGH' }]);
+                    setShowSuggestions(false);
+                  }}
+                  onManualEntry={() => { setShowSuggestions(false); addSaltRow(); }}
+                  storeId={storeId}
+                />
               </div>
             )}
           </div>
-        </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t bg-gray-50 flex justify-end gap-3">
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSave}
-            disabled={saving}
-            className="bg-[#0ea5a3] hover:bg-[#0d9491] min-w-[120px]"
-          >
-            {saving ? (
-              <>
-                <FiLoader className="mr-2 h-4 w-4 animate-spin" />
-                Saving...
-              </>
-            ) : (
-              <>
-                <FiCheckCircle className="mr-2 h-4 w-4" />
-                Save Medicine
-              </>
-            )}
-          </Button>
-        </div>
+          {/* Footer */}
+          <div className="px-8 py-6 bg-white border-t border-[#f1f5f9] flex items-center justify-between">
+            <div className="flex items-center gap-2 text-[#64748b]">
+              <FiAlertCircle className="w-4 h-4 text-orange-400" />
+              <span className="text-[11px] font-bold uppercase tracking-wider">Review data accuracy meticulously</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={onClose}
+                className="px-6 h-11 text-sm font-bold text-[#64748b] hover:bg-[#f1f5f9] rounded-xl transition-all"
+              >
+                Discard
+              </button>
+              <button
+                onClick={handleSave}
+                disabled={saving || salts.length === 0}
+                className="px-8 h-11 bg-[#0ea5a3] text-white text-sm font-bold rounded-xl hover:bg-[#0d9488] transition-all shadow-lg shadow-[#0ea5a3]/20 flex items-center gap-2 disabled:opacity-50 active:scale-[0.98]"
+              >
+                {saving ? <FiLoader className="animate-spin w-5 h-5" /> : <FiCheckCircle className="w-5 h-5" />}
+                {saving ? 'Saving...' : 'Verify & Save'}
+              </button>
+            </div>
+          </div>
+        </motion.div>
+
+        {showCamera && (
+          <AdvancedCamera onClose={() => setShowCamera(false)} onCapture={(u) => { setShowCamera(false); setRawImage(u); setShowCropper(true); }} />
+        )}
+        {showCropper && rawImage && (
+          <ImageCropper imageSrc={rawImage} onCancel={() => setShowCropper(false)} onCropComplete={handleCroppedImage} autoProcess={true} />
+        )}
       </div>
-
-      {/* Camera Modal */}
-      {showCamera && (
-        <AdvancedCamera
-          onCapture={handleCameraPhoto}
-          onClose={() => setShowCamera(false)}
-          title="Capture Medicine Strip"
-        />
-      )}
-
-      {/* Image Cropper Modal */}
-      {showCropper && rawImage && (
-        <ImageCropper
-          imageSrc={rawImage}
-          onCropComplete={handleCroppedImage}
-          onCancel={() => {
-            setShowCropper(false);
-            setRawImage(null);
-          }}
-          autoProcess={true}
-        />
-      )}
-    </div>
+    </AnimatePresence>
   );
 }

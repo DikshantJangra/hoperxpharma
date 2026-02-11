@@ -17,7 +17,7 @@ function CallbackContent() {
         const error = searchParams.get('error');
         if (error) {
             toast.error('Authentication failed. Please try again.');
-            router.push('/login');
+            router.replace('/login');
             return;
         }
 
@@ -43,7 +43,7 @@ function CallbackContent() {
                     const { tokenManager } = await import('@/lib/api/client');
                     tokenManager.saveTokens(accessToken);
 
-                    // Clear tokens from URL
+                    // Clear tokens from URL (replace entry)
                     window.history.replaceState({}, '', '/auth/callback');
                 }
                 // Magic link flow: single token in URL (cookies already set by backend)
@@ -51,7 +51,7 @@ function CallbackContent() {
                     const { tokenManager } = await import('@/lib/api/client');
                     tokenManager.saveTokens(token);
                 } else {
-                    router.push('/login');
+                    router.replace('/login');
                     return;
                 }
 
@@ -61,14 +61,14 @@ function CallbackContent() {
 
                 const needsOnboarding = searchParams.get('onboarding');
                 if (needsOnboarding === 'true') {
-                    router.push('/onboarding/welcome');
+                    router.replace('/onboarding/welcome');
                 } else {
-                    router.push('/dashboard/overview');
+                    router.replace('/dashboard/overview');
                 }
             } catch (err) {
                 console.error('Callback error:', err);
                 toast.error('Login processing failed');
-                router.push('/login');
+                router.replace('/login');
             }
         };
 

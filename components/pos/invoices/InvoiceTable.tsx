@@ -121,60 +121,76 @@ export default function InvoiceTable({ searchQuery, onSelectInvoice, onInitiateR
     return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
   };
 
-  const mapApiToInvoice = (invoice: any) => ({
-    saleId: invoice.id,
-    id: invoice.invoiceNumber,
-    date: formatDate(invoice.createdAt),
-    time: formatTime(invoice.createdAt),
-    itemCount: invoice.items?.length || 0,
-    status: invoice.paymentStatus === 'UNPAID' ? 'PAY LATER' : invoice.paymentStatus === 'PARTIAL' ? 'PARTIAL' : invoice.paymentStatus === 'PAID' ? 'PAID' : invoice.status,
-    paymentStatus: invoice.paymentStatus,
-    hasRefunds: invoice.refunds && invoice.refunds.length > 0,
-    refunds: invoice.refunds || [],
-    totalRefunded: invoice.refunds?.reduce((sum: number, r: any) => sum + Number(r.refundAmount || 0), 0) || 0,
-    hasRx: !!invoice.prescriptionId && invoice.prescription?.notes !== 'Quick Sale',
-    prescriptionId: invoice.prescriptionId,
-    customer: {
-      name: invoice.patient ? `${invoice.patient.firstName} ${invoice.patient.lastName || ''}`.trim() : 'Walk-in Customer',
-      phone: invoice.patient?.phoneNumber || '-',
-      email: invoice.patient?.email || '',
-      gstin: invoice.patient?.gstin
-    },
-    dispenseFor: invoice.dispenseForPatient ? {
-      name: `${invoice.dispenseForPatient.firstName} ${invoice.dispenseForPatient.lastName || ''}`.trim(),
-      phone: invoice.dispenseForPatient.phoneNumber
-    } : null,
-    paymentModes: invoice.paymentSplits?.map((split: any) => ({
-      mode: split.paymentMethod === 'CREDIT' ? 'Pay Later' : split.paymentMethod,
-      amount: split.amount
-    })) || [],
-    items: invoice.items?.map((item: any) => ({
-      id: item.id,
-      name: item.drug?.name || 'Unknown Item',
-      strength: item.drug?.strength || '',
-      pack: item.drug?.packSize || '1s',
-      batch: item.batch?.batchNumber || (item.batchId ? item.batchId.slice(-6).toUpperCase() : '-'),
-      expiry: item.batch?.expiryDate ? new Date(item.batch.expiryDate).toLocaleDateString('en-IN', { month: '2-digit', year: 'numeric' }).replace('/', '/20').slice(0, 5) : '-',
-      gst: item.gstRate,
-      qty: item.quantity,
-      mrp: item.mrp, // Preserve original MRP for refund capping
-      price: item.mrp,
-      discount: item.discountAmount || 0,
-      total: item.lineTotal,
-      isRx: item.drug?.requiresPrescription
-    })) || [],
-    amount: Number(invoice.total || 0),
-    roundedAmount: Math.round(Number(invoice.total || 0)),
-    createdAt: invoice.createdAt,
-    summary: {
-      subtotal: Number(invoice.subtotal || 0),
-      discount: Number(invoice.discountAmount || 0),
-      gst: Number(invoice.taxAmount || 0),
-      roundOff: Number(invoice.roundOff || 0)
-    },
-    attachments: invoice.attachments || [],
-    auditLog: []
-  });
+  const mapApiToInvoice = (invoice: any) => {
+    // Current payment status determines the primary display status
+    let displayStatus = invoice.status;
+
+    if (invoice.paymentStatus === 'UNPAID') {
+      displayStatus = 'PAY LATER';
+    } else if (invoice.paymentStatus === 'PARTIAL') {
+      displayStatus = 'PARTIAL';
+    } else if (invoice.paymentStatus === 'PAID') {
+      // If fully paid, we can show COMPLETED if the order itself is completed
+      displayStatus = invoice.status === 'COMPLETED' ? 'COMPLETED' : invoice.status;
+    }
+
+    return {
+      saleId: invoice.id,
+      id: invoice.invoiceNumber,
+      date: formatDate(invoice.createdAt),
+      time: formatTime(invoice.createdAt),
+      itemCount: invoice.items?.length || 0,
+      status: displayStatus,
+      paymentStatus: invoice.paymentStatus,
+      hasRefunds: invoice.refunds && invoice.refunds.length > 0,
+      refunds: invoice.refunds || [],
+      totalRefunded: invoice.refunds?.reduce((sum: number, r: any) => sum + Number(r.refundAmount || 0), 0) || 0,
+      hasRx: !!invoice.prescriptionId && invoice.prescription?.notes !== 'Quick Sale',
+      prescriptionId: invoice.prescriptionId,
+      customer: {
+        name: invoice.patient ? `${invoice.patient.firstName} ${invoice.patient.lastName || ''}`.trim() : 'Walk-in Customer',
+        phone: invoice.patient?.phoneNumber || '-',
+        email: invoice.patient?.email || '',
+        gstin: invoice.patient?.gstin,
+        totalDebt: Number(invoice.patient?.currentBalance || 0)
+      },
+      dispenseFor: invoice.dispenseForPatient ? {
+        name: `${invoice.dispenseForPatient.firstName} ${invoice.dispenseForPatient.lastName || ''}`.trim(),
+        phone: invoice.dispenseForPatient.phoneNumber
+      } : null,
+      paymentModes: invoice.paymentSplits?.map((split: any) => ({
+        mode: split.paymentMethod === 'CREDIT' ? 'Pay Later' : split.paymentMethod,
+        amount: split.amount
+      })) || [],
+      items: invoice.items?.map((item: any) => ({
+        id: item.id,
+        name: item.drug?.name || 'Unknown Item',
+        strength: item.drug?.strength || '',
+        pack: item.drug?.packSize || '1s',
+        batch: item.batch?.batchNumber || (item.batchId ? item.batchId.slice(-6).toUpperCase() : '-'),
+        expiry: item.batch?.expiryDate ? new Date(item.batch.expiryDate).toLocaleDateString('en-IN', { month: '2-digit', year: 'numeric' }).replace('/', '/20').slice(0, 5) : '-',
+        gst: item.gstRate,
+        qty: item.quantity,
+        mrp: item.mrp, // Preserve original MRP for refund capping
+        price: item.mrp,
+        discount: item.discountAmount || 0,
+        total: item.lineTotal,
+        isRx: item.drug?.requiresPrescription
+      })) || [],
+      amount: Number(invoice.total || 0),
+      balance: Number(invoice.balance || 0),
+      roundedAmount: Math.round(Number(invoice.total || 0)),
+      createdAt: invoice.createdAt,
+      summary: {
+        subtotal: Number(invoice.subtotal || 0),
+        discount: Number(invoice.discountAmount || 0),
+        gst: Number(invoice.taxAmount || 0),
+        roundOff: Number(invoice.roundOff || 0)
+      },
+      attachments: invoice.attachments || [],
+      auditLog: []
+    };
+  };
 
   const filtered = invoices.filter(inv =>
     inv.invoiceNumber?.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -253,20 +269,29 @@ export default function InvoiceTable({ searchQuery, onSelectInvoice, onInitiateR
                   </div>
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`px-2 py-1 text-xs font-medium rounded-full ${invoice.status === 'REFUNDED'
-                    ? 'bg-red-100 text-red-700'
-                    : invoice.status === 'PARTIALLY_REFUNDED'
-                      ? 'bg-amber-100 text-amber-700'
-                      : invoice.status === 'PAY LATER'
-                        ? 'bg-blue-100 text-blue-700'
-                        : invoice.status === 'PENDING'
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : invoice.status === 'PAID'
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-emerald-100 text-emerald-700'
-                    }`}>
-                    {invoice.status.replace('_', ' ')}
-                  </span>
+                  {(() => {
+                    const mapped = mapApiToInvoice(invoice);
+                    const status = mapped.status;
+
+                    return (
+                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${status === 'REFUNDED'
+                        ? 'bg-red-100 text-red-700'
+                        : status === 'PARTIALLY_REFUNDED'
+                          ? 'bg-amber-100 text-amber-700'
+                          : status === 'PAY LATER'
+                            ? 'bg-blue-100 text-blue-700'
+                            : status === 'PARTIAL'
+                              ? 'bg-indigo-100 text-indigo-700'
+                              : status === 'PENDING'
+                                ? 'bg-yellow-100 text-yellow-700'
+                                : status === 'PAID' || status === 'COMPLETED'
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-emerald-100 text-emerald-700'
+                        }`}>
+                        {status.replace('_', ' ')}
+                      </span>
+                    );
+                  })()}
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">

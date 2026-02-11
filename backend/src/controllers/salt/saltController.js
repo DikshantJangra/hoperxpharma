@@ -653,6 +653,7 @@ exports.getAlternatives = async (req, res, next) => {
         const originalDrug = await prisma.drug.findUnique({
             where: { id: drugId },
             include: {
+                unitConfigurations: true,
                 saltLinks: {
                     include: {
                         salt: true
@@ -734,6 +735,7 @@ exports.getAlternatives = async (req, res, next) => {
                 ingestionStatus: { in: ['ACTIVE', 'SALT_PENDING'] }
             },
             include: {
+                unitConfigurations: true,
                 saltLinks: {
                     include: {
                         salt: true
@@ -815,6 +817,15 @@ exports.getAlternatives = async (req, res, next) => {
                 ? ((priceDifference / originalPrice) * 100).toFixed(1)
                 : 0;
 
+            // Calculate conversion factor from unit configurations
+            let conversionFactor = 1;
+            if (drug.displayUnit && drug.baseUnit && drug.displayUnit !== drug.baseUnit) {
+                const config = drug.unitConfigurations.find(
+                    c => c.parentUnit === drug.displayUnit && c.childUnit === drug.baseUnit
+                );
+                if (config) conversionFactor = Number(config.conversion) || 1;
+            }
+
             alternatives.push({
                 drugId: drug.id,
                 name: drug.name,
@@ -829,6 +840,8 @@ exports.getAlternatives = async (req, res, next) => {
                 totalStock: drugTotalStock,
                 displayUnit: drug.displayUnit || 'Unit',
                 baseUnit: drug.baseUnit || 'Tablet',
+                unitConfigurations: drug.unitConfigurations,
+                conversionFactor: conversionFactor,
                 batches: drug.inventory.map(batch => ({
                     id: batch.id,
                     batchNumber: batch.batchNumber,

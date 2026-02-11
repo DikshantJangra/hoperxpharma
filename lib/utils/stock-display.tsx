@@ -120,7 +120,8 @@ export function renderStockQuantity(
     const {
         className = "font-medium text-gray-900",
         unitClassName = "text-[10px] sm:text-xs text-gray-400 font-normal ml-0.5 uppercase tracking-tight",
-        forceBoth = true
+        forceBoth = true,
+        preferDisplayUnit = true
     } = options;
 
     const baseQuantity = Number(batch.baseUnitQuantity ?? batch.totalStock ?? batch.stock ?? 0);
@@ -129,7 +130,8 @@ export function renderStockQuantity(
 
     let conversionFactor = 1;
 
-    if (baseUnit !== displayUnit) {
+    // Only apply conversion if preferDisplayUnit is true and units differ
+    if (preferDisplayUnit && baseUnit !== displayUnit) {
         conversionFactor = batch.tabletsPerStrip || batch.drug?.tabletsPerStrip || batch.conversionFactor || batch.conversion || 1;
 
         if (batch.drug?.unitConfigurations) {
@@ -148,8 +150,8 @@ export function renderStockQuantity(
     const formattedBaseUnit = formatUnitName(baseUnit);
     const formattedDisplayUnit = formatUnitName(displayUnit);
 
-    // If units differ but no conversion factor, show base unit only
-    if (baseUnit !== displayUnit && conversionFactor === 1) {
+    // If units differ but no conversion factor (or conversion disabled), show base unit only
+    if (!preferDisplayUnit || (baseUnit !== displayUnit && conversionFactor === 1)) {
         const unitLabel = baseQuantity === 1 ? formattedBaseUnit : `${formattedBaseUnit}s`;
         return (
             <span className={`inline-flex items-baseline ${className}`}>

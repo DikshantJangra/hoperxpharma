@@ -389,9 +389,12 @@ export default function PaymentPanel({
       // Use isPayLaterMode instead of checking paymentMethod === 'credit'
       // because Pay Later sets both isPayLaterMode AND paymentMethod
       if (isPayLaterMode || paymentMethod === 'credit') {
-        const date = new Date();
-        date.setDate(date.getDate() + parseInt(expectedPaymentDays || '0'));
-        expectedDate = date.toISOString();
+        const days = parseInt(expectedPaymentDays || '0');
+        if (!isNaN(days)) {
+          const date = new Date();
+          date.setDate(date.getDate() + days);
+          expectedDate = date.toISOString();
+        }
       }
 
       await onFinalize(paymentMethod.toUpperCase(), undefined, invoiceType, expectedDate);
@@ -913,50 +916,63 @@ export default function PaymentPanel({
               ].map((method) => {
                 const isWallet = method.id === 'wallet';
                 const balanceNum = Number(method.balance || 0);
-                const hasBalance = isWallet ? (balanceNum > 0) : true;
-                const isDisabled = isWallet && !hasBalance;
+                const hasCustomer = !!customer;
+                const isInsufficientBalance = isWallet && hasCustomer && balanceNum < safeTotals.total;
+                const isDisabled = isWallet ? (!hasCustomer || balanceNum <= 0) : false;
 
                 if (isWallet) {
-                  console.log(`[PaymentPanel] Wallet Balance for ${customer?.firstName}: ₹${balanceNum}`);
+                  console.log(`[PaymentPanel] Wallet Balance for ${customer?.firstName}: ₹${balanceNum}, Total: ₹${safeTotals.total}`);
                 }
 
                 return (
-                  <button
-                    key={method.id}
-                    disabled={isDisabled}
-                    onClick={() => {
-                      setPaymentMethod(method.id as any);
-                      setIsPayLaterMode(false);
-                    }}
-                    className={`p-3 rounded-lg border-2 flex flex-col items-center justify-center gap-1 transition-all duration-300 ${paymentMethod === method.id
-                      ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-md'
-                      : isDisabled
-                        ? 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed opacity-80'
-                        : 'border-transparent bg-white text-gray-600 hover:bg-gray-50'
-                      } active:scale-95 text-center`}
-                  >
-                    <style jsx>{`
-                      @keyframes pop {
-                        0% { transform: scale(1); }
-                        50% { transform: scale(1.5); }
-                        100% { transform: scale(1); }
-                      }
-                      .animate-pop {
-                        animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-                      }
-                    `}</style>
-                    <div className={paymentMethod === method.id ? 'animate-pop' : ''}>
-                      <method.icon className="w-5 h-5 mx-auto" />
-                    </div>
-                    <div className="flex flex-col items-center">
-                      <span className="text-xs font-semibold">{method.label}</span>
-                      {isWallet && (
-                        <span className={`text-[10px] font-bold ${balanceNum > 0 ? 'text-teal-600' : 'text-gray-400'}`}>
-                          ₹{balanceNum}
-                        </span>
-                      )}
-                    </div>
-                  </button>
+                  <div key={method.id} className="relative group/payment">
+                    <button
+                      disabled={isDisabled}
+                      onClick={() => {
+                        if (isInsufficientBalance) {
+                          toast.info(`Insufficient Wallet Balance (₹${balanceNum}). Please use 'Split Payment' to use partial wallet balance.`);
+                          return;
+                        }
+                        setPaymentMethod(method.id as any);
+                        setIsPayLaterMode(false);
+                      }}
+                      className={`w-full p-3 rounded-lg border-2 flex flex-col items-center justify-center gap-1 transition-all duration-300 ${paymentMethod === method.id
+                        ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-md'
+                        : isDisabled
+                          ? 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed opacity-80'
+                          : isInsufficientBalance
+                            ? 'border-orange-200 bg-orange-50/30 text-orange-600 hover:bg-orange-50'
+                            : 'border-transparent bg-white text-gray-600 hover:bg-gray-50'
+                        } active:scale-95 text-center`}
+                    >
+                      <style jsx>{`
+                        @keyframes pop {
+                          0% { transform: scale(1); }
+                          50% { transform: scale(1.5); }
+                          100% { transform: scale(1); }
+                        }
+                        .animate-pop {
+                          animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+                        }
+                      `}</style>
+                      <div className={paymentMethod === method.id ? 'animate-pop' : ''}>
+                        <method.icon className="w-5 h-5 mx-auto" />
+                      </div>
+                      <div className="flex flex-col items-center">
+                        <span className="text-xs font-semibold">{method.label}</span>
+                        {isWallet && (
+                          <span className={`text-[10px] font-bold ${balanceNum > 0 ? (isInsufficientBalance ? 'text-orange-500' : 'text-teal-600') : 'text-gray-400'}`}>
+                            ₹{balanceNum}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    {isWallet && isInsufficientBalance && (
+                      <div className="absolute -top-2 -right-1 bg-orange-500 text-white text-[8px] font-black px-1.5 py-0.5 rounded-full shadow-sm z-10 animate-pulse">
+                        LOW
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </div>

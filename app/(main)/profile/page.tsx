@@ -10,11 +10,14 @@ import { apiClient } from "@/lib/api/client";
 import { useRouter } from "next/navigation";
 
 import { usePremiumTheme } from "@/lib/hooks/usePremiumTheme";
+import { useBillingState } from "@/lib/hooks/useBillingState";
+import { BillingState } from "@/lib/constants/billing-states";
 
 export default function ProfilePage() {
     const router = useRouter();
     const { isPremium } = usePremiumTheme();
     const { user, primaryStore, isAuthenticated, isLoading, refreshUserData } = useAuthStore();
+    const { state: billingState, daysRemaining } = useBillingState();
     const [isEditing, setIsEditing] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [editedData, setEditedData] = useState({
@@ -64,12 +67,7 @@ export default function ProfilePage() {
 
     // Helper to render subscription badge based on status
     const renderSubscriptionBadge = () => {
-        const subscription = primaryStore?.subscription;
-        const isPro = subscription?.status === 'ACTIVE' || subscription?.status === 'PAID';
-        // Treat as Trial if status is TRIAL OR if no subscription but business type is set (Legacy/Implicit Trial)
-        const isTrial = subscription?.status === 'TRIAL' || (!subscription && primaryStore?.businessType && primaryStore.businessType !== 'Free');
-
-        if (isPro) {
+        if (billingState === BillingState.PAID_ACTIVE) {
             return (
                 <div className="flex items-center gap-1.5 px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full border border-emerald-200">
                     <FiAward className="w-4 h-4 text-emerald-600" />
@@ -78,10 +76,10 @@ export default function ProfilePage() {
             );
         }
 
-        if (isTrial) {
+        if (billingState === BillingState.TRIAL_ACTIVE) {
             return (
                 <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 rounded-full border border-amber-200" title="14 days remaining">
+                    <div className="flex items-center gap-1.5 px-3 py-1 bg-amber-50 text-amber-700 rounded-full border border-amber-200" title={`${daysRemaining} days remaining`}>
                         <FiClock className="w-3.5 h-3.5" />
                         <span className="text-xs font-bold uppercase tracking-wide">Free Trial</span>
                     </div>
@@ -90,6 +88,23 @@ export default function ProfilePage() {
                         className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1"
                     >
                         Upgrade Now &rarr;
+                    </button>
+                </div>
+            );
+        }
+
+        if (billingState === BillingState.TRIAL_EXPIRED || billingState === BillingState.PAYMENT_OVERDUE) {
+            return (
+                <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 px-3 py-1 bg-rose-50 text-rose-700 rounded-full border border-rose-200">
+                        <FiX className="w-3.5 h-3.5" />
+                        <span className="text-xs font-bold uppercase tracking-wide">Plan Ended</span>
+                    </div>
+                    <button
+                        onClick={() => router.push('/store/billing')}
+                        className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1"
+                    >
+                        Renew Now &rarr;
                     </button>
                 </div>
             );

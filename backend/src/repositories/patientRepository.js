@@ -53,6 +53,18 @@ class PatientRepository {
                     currentBalance: true,
                     profileStrength: true,
                     lastVisitAt: true,
+                    creditNotes: {
+                        where: {
+                            status: 'ACTIVE',
+                            OR: [
+                                { expiresAt: null },
+                                { expiresAt: { gt: new Date() } }
+                            ]
+                        },
+                        select: {
+                            balance: true
+                        }
+                    }
                 },
             }),
             prisma.patient.count({ where }),
@@ -91,10 +103,15 @@ class PatientRepository {
 
         const enriched = patients.map(patient => {
             const agg = aggregateMap.get(patient.id) || {};
+            const walletBalance = patient.creditNotes
+                ? patient.creditNotes.reduce((sum, cn) => sum + Number(cn.balance || 0), 0)
+                : 0;
+
             return {
                 ...patient,
                 creditLimit: Number(patient.creditLimit || 0),
                 currentBalance: Number(patient.currentBalance || 0),
+                walletBalance: Number(walletBalance.toFixed(2)),
                 lastVisitAt: patient.lastVisitAt || agg.lastVisitAt || null,
                 firstVisitAt: agg.firstVisitAt || null,
                 visitCount: agg.visitCount || 0,
@@ -295,20 +312,6 @@ class PatientRepository {
                     { lastName: { contains: query, mode: 'insensitive' } },
                     { phoneNumber: { contains: query } },
                 ],
-            },
-            select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                phoneNumber: true,
-                dateOfBirth: true,
-                allergies: true,
-                chronicConditions: true,
-                lifecycleStage: true,
-                manualTrustLevel: true,
-                creditEnabled: true,
-                creditLimit: true,
-                currentBalance: true,
             },
             take: 10, // Limit to 10 results for autocomplete
             orderBy: { createdAt: 'desc' },

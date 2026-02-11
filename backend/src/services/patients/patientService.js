@@ -584,7 +584,10 @@ class PatientService {
         const patient = await patientRepository.create(patientData);
         logger.info(`Patient created: ${patient.firstName} ${patient.lastName} (ID: ${patient.id})`);
 
-        return patient;
+        return {
+            ...patient,
+            walletBalance: 0
+        };
     }
 
     /**

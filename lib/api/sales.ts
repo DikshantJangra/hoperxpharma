@@ -63,6 +63,7 @@ export interface Sale {
     totalAmount: number;
     paymentMethod: string;
     status: string;
+    balance?: number;
     items: SaleItem[];
     createdAt: string;
     prescriptionId?: string;

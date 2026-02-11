@@ -36,6 +36,8 @@ interface SubstituteDrug {
   totalStock: number;
   baseUnit?: string;
   displayUnit?: string;
+  unitConfigurations?: any[];
+  conversionFactor?: number;
   isGeneric: boolean;
   strengthMatch: 'EXACT' | 'PARTIAL';
   formMatch: boolean;

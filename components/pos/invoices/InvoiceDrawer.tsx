@@ -309,11 +309,13 @@ export default function InvoiceDrawer({ invoice, onClose, isLoading, startInRetu
                 ? 'bg-amber-100 text-amber-700'
                 : invoice.status === 'PAY LATER'
                   ? 'bg-blue-100 text-blue-700'
-                  : invoice.status === 'PENDING'
-                    ? 'bg-yellow-100 text-yellow-700'
-                    : invoice.status === 'PAID'
-                      ? 'bg-green-100 text-green-700'
-                      : 'bg-[#d1fae5] text-[#065f46]'
+                  : invoice.status === 'PARTIAL'
+                    ? 'bg-indigo-100 text-indigo-700'
+                    : invoice.status === 'PENDING'
+                      ? 'bg-yellow-100 text-yellow-700'
+                      : invoice.status === 'PAID' || invoice.status === 'COMPLETED'
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-[#d1fae5] text-[#065f46]'
               }`}>
               {invoice.status.replace('_', ' ')}
             </span>
@@ -685,6 +687,8 @@ export default function InvoiceDrawer({ invoice, onClose, isLoading, startInRetu
             isOverlay={true}
             isProcessing={isProcessingReturn}
             customerName={invoice.customer.name}
+            saleBalance={invoice.balance}
+            patientTotalDebt={invoice.customer.totalDebt}
           />
         )}
 

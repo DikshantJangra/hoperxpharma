@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { FiX, FiCheck, FiAlertTriangle } from 'react-icons/fi';
+import { FiX, FiCheck, FiAlertTriangle, FiClock } from 'react-icons/fi';
 import { LiaBoxOpenSolid, LiaCheckCircleSolid } from "react-icons/lia";
 
 // Define enums to match backend
@@ -24,13 +24,27 @@ interface ReturnFormProps {
     isOverlay?: boolean;
     isProcessing?: boolean;
     customerName?: string; // To check if walk-in customer
+    saleBalance?: number; // Outstanding balance on the sale
+    patientTotalDebt?: number; // Total outstanding on patient account
 }
 
-export default function ReturnForm({ saleId, invoiceNumber, saleItems, onSubmit, onCancel, isOverlay = false, isProcessing = false, customerName }: ReturnFormProps) {
+export default function ReturnForm({ saleId, invoiceNumber, saleItems, onSubmit, onCancel, isOverlay = false, isProcessing = false, customerName, saleBalance = 0, patientTotalDebt = 0 }: ReturnFormProps) {
     const [returnItems, setReturnItems] = useState<any[]>([]);
     const [refundAmount, setRefundAmount] = useState(0);
     const [refundType, setRefundType] = useState('CASH');
     const [refundPercentage, setRefundPercentage] = useState(100);
+
+    // Determine the effective debt we must deduct from first
+    // We prioritize THIS sale's balance, but if the patient has global debt, we use that too.
+    const effectiveDebt = Math.max(saleBalance, patientTotalDebt);
+    const hasDebt = effectiveDebt > 0;
+
+    // Auto-switch refund type if debt exists
+    useEffect(() => {
+        if (hasDebt) {
+            setRefundType('STORE_CREDIT');
+        }
+    }, [hasDebt]);
 
     // Check if walk-in customer
     const isWalkInCustomer = customerName === 'Walk-in Customer' || !customerName;
@@ -335,19 +349,52 @@ export default function ReturnForm({ saleId, invoiceNumber, saleItems, onSubmit,
                         <div className="bg-emerald-50 rounded-lg p-4 border border-emerald-100">
                             <div className="flex items-center justify-between mb-3">
                                 <div>
-                                    <h4 className="text-sm font-semibold text-emerald-900">Refund Summary</h4>
-                                    <p className="text-xs text-emerald-700">Estimated refund based on return policy</p>
+                                    <h4 className="text-sm font-semibold text-emerald-900">Total Return Value</h4>
+                                    <p className="text-xs text-emerald-700">Calculated after {refundPercentage}% value</p>
                                 </div>
                                 <div className="text-right">
                                     <span className="block text-2xl font-bold text-emerald-600">
                                         ₹{refundAmount.toFixed(2)}
                                     </span>
-                                    <span className="text-xs text-emerald-800">Actual Refund Amount</span>
                                 </div>
                             </div>
 
+                            {/* Balance Adjustment Notice */}
+                            {saleBalance > 0 && (
+                                <div className="mt-3 pt-3 border-t border-emerald-200">
+                                    <div className="flex items-start gap-2 bg-blue-50 border border-blue-200 rounded-lg p-3">
+                                        <FiAlertTriangle className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+                                        <div className="text-xs text-blue-800 space-y-1">
+                                            <p className="font-bold uppercase tracking-wider text-[10px]">PAY LATER ADJUSTMENT</p>
+                                            <p>This sale has an outstanding balance of <strong>₹{saleBalance.toFixed(2)}</strong>.</p>
+                                            <div className="flex flex-col gap-1 mt-2 p-2 bg-white/50 rounded border border-blue-100 italic">
+                                                <div className="flex justify-between">
+                                                    <span>Debt Reduction:</span>
+                                                    <span className="font-bold">-₹{Math.min(refundAmount, saleBalance).toFixed(2)}</span>
+                                                </div>
+                                                <div className="flex justify-between border-t border-blue-100 pt-1">
+                                                    <span>New Balance:</span>
+                                                    <span className="font-bold text-blue-700">₹{Math.max(0, saleBalance - refundAmount).toFixed(2)}</span>
+                                                </div>
+                                                {refundAmount > saleBalance && (
+                                                    <div className="flex justify-between text-emerald-700 border-t border-blue-100 pt-1">
+                                                        <span>Excess to Refund:</span>
+                                                        <span className="font-bold">₹{(refundAmount - saleBalance).toFixed(2)}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {saleBalance > refundAmount && (
+                                                <p className="mt-2 font-medium text-blue-900 border-t border-blue-100 pt-2 animate-pulse">
+                                                    ⚠️ Ask customer to pay remaining ₹{(saleBalance - refundAmount).toFixed(2)} now?
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Percentage Adjustment */}
-                            <div className="pt-3 border-t border-emerald-200">
+                            <div className="pt-3 border-t border-emerald-200 mt-3">
                                 <div className="flex items-center justify-between mb-2">
                                     <label className="text-xs font-medium text-emerald-900">Refund Percentage</label>
                                     <div className="flex items-center gap-2">
@@ -388,59 +435,123 @@ export default function ReturnForm({ saleId, invoiceNumber, saleItems, onSubmit,
                         </div>
 
                         {/* Refund Method Selection */}
-                        <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">Refund Method</label>
-                            <div className="grid grid-cols-2 gap-4">
-                                <label className={`relative border rounded-lg p-3 cursor-pointer transition-all ${refundType === 'CASH' ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500' : 'border-gray-200 hover:border-gray-300'}`}>
-                                    <input
-                                        type="radio"
-                                        name="refundType"
-                                        value="CASH"
-                                        checked={refundType === 'CASH'}
-                                        onChange={(e) => setRefundType(e.target.value)}
-                                        className="sr-only"
-                                    />
-                                    {refundType === 'CASH' && (
-                                        <div className="absolute top-2 right-2 w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center">
-                                            <FiCheck className="w-3 h-3 text-white" />
-                                        </div>
-                                    )}
-                                    <div className="text-sm font-medium text-gray-900">Cash Refund</div>
-                                    <div className="text-xs text-gray-500 mt-0.5">Return cash to customer</div>
-                                </label>
-
-                                <label className={`relative border rounded-lg p-3 transition-all ${isWalkInCustomer
-                                    ? 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed'
-                                    : refundType === 'STORE_CREDIT'
-                                        ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500 cursor-pointer'
-                                        : 'border-gray-200 hover:border-gray-300 cursor-pointer'
-                                    }`}>
-                                    <input
-                                        type="radio"
-                                        name="refundType"
-                                        value="STORE_CREDIT"
-                                        checked={refundType === 'STORE_CREDIT'}
-                                        onChange={(e) => !isWalkInCustomer && setRefundType(e.target.value)}
-                                        disabled={isWalkInCustomer}
-                                        className="sr-only"
-                                    />
-                                    {refundType === 'STORE_CREDIT' && !isWalkInCustomer && (
-                                        <div className="absolute top-2 right-2 w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center">
-                                            <FiCheck className="w-3 h-3 text-white" />
-                                        </div>
-                                    )}
-                                    <div className="text-sm font-medium text-gray-900">Store Credit</div>
-                                    <div className="text-xs text-gray-500 mt-0.5">
-                                        {isWalkInCustomer ? 'Not available for walk-in' : 'Issue Credit Note'}
-                                    </div>
-                                </label>
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                                <label className="block text-sm font-medium text-gray-700">Refund Method</label>
+                                {hasDebt && (
+                                    <span className="text-[10px] font-black uppercase text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-100">
+                                        Debt Prioritized
+                                    </span>
+                                )}
                             </div>
-                            {refundType === 'STORE_CREDIT' && !isWalkInCustomer && (
-                                <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                                    <p className="text-xs text-blue-800">
-                                        <strong>Note:</strong> A credit note will be issued to the customer for ₹{refundAmount.toFixed(2)}. Valid for 6 months.
-                                    </p>
+
+                            {hasDebt ? (
+                                <div className="space-y-4">
+                                    {/* Breakdown Box */}
+                                    <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
+                                        <div className="bg-slate-100/50 px-3 py-2 border-b border-slate-200 flex justify-between items-center">
+                                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Refund Breakdown</span>
+                                            <FiClock className="w-3 h-3 text-slate-400" />
+                                        </div>
+                                        <div className="p-3 space-y-2">
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-gray-600">Total Refund</span>
+                                                <span className="font-bold text-gray-900">₹{refundAmount.toLocaleString()}</span>
+                                            </div>
+                                            <div className="flex justify-between text-sm text-indigo-700 bg-indigo-50/50 -mx-1 px-1 py-1 rounded">
+                                                <span>Debt Clearance</span>
+                                                <span className="font-bold">- ₹{Math.min(refundAmount, effectiveDebt).toLocaleString()}</span>
+                                            </div>
+                                            {refundAmount > effectiveDebt && (
+                                                <div className="flex justify-between text-sm text-emerald-700 font-bold pt-1 border-t border-slate-100">
+                                                    <span>Surplus Amount</span>
+                                                    <span>₹{(refundAmount - effectiveDebt).toLocaleString()}</span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* Surplus Selection */}
+                                    {refundAmount > effectiveDebt ? (
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-bold text-gray-400 uppercase tracking-widest">Surplus Refund Method</label>
+                                            <div className="grid grid-cols-2 gap-3">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setRefundType('CASH')}
+                                                    className={`py-2 px-3 rounded-lg border text-sm font-medium transition-all ${refundType === 'CASH' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-500/20' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}
+                                                >
+                                                    Give Cash
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setRefundType('STORE_CREDIT')}
+                                                    className={`py-2 px-3 rounded-lg border text-sm font-medium transition-all ${refundType === 'STORE_CREDIT' ? 'border-emerald-500 bg-emerald-50 text-emerald-700 ring-2 ring-emerald-500/20' : 'border-gray-200 text-gray-600 hover:border-gray-300'}`}
+                                                >
+                                                    Add to Wallet
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-xs text-indigo-700 flex items-start gap-2">
+                                            <FiCheck className="w-3.5 h-3.5 mt-0.5" />
+                                            <span>Full amount will be adjusted against the patient's ₹{effectiveDebt.toLocaleString()} debt.</span>
+                                        </div>
+                                    )}
                                 </div>
+                            ) : (
+                                <>
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <label className={`relative border rounded-lg p-3 cursor-pointer transition-all ${refundType === 'CASH' ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500' : 'border-gray-200 hover:border-gray-300'}`}>
+                                            <input
+                                                type="radio"
+                                                name="refundType"
+                                                value="CASH"
+                                                checked={refundType === 'CASH'}
+                                                onChange={(e) => setRefundType(e.target.value)}
+                                                className="sr-only"
+                                            />
+                                            {refundType === 'CASH' && (
+                                                <div className="absolute top-2 right-2 w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center">
+                                                    <FiCheck className="w-3 h-3 text-white" />
+                                                </div>
+                                            )}
+                                            <div className="text-sm font-medium text-gray-900">Cash Refund</div>
+                                            <div className="text-xs text-gray-500 mt-0.5">Return cash to customer</div>
+                                        </label>
+
+                                        <label className={`relative border rounded-lg p-3 transition-all ${isWalkInCustomer
+                                            ? 'border-gray-200 bg-gray-100 opacity-60 cursor-not-allowed'
+                                            : refundType === 'STORE_CREDIT'
+                                                ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500 cursor-pointer'
+                                                : 'border-gray-200 hover:border-gray-300 cursor-pointer'
+                                            }`}>
+                                            <input
+                                                type="radio"
+                                                name="refundType"
+                                                value="STORE_CREDIT"
+                                                checked={refundType === 'STORE_CREDIT'}
+                                                onChange={(e) => !isWalkInCustomer && setRefundType(e.target.value)}
+                                                disabled={isWalkInCustomer}
+                                                className="sr-only"
+                                            />
+                                            {refundType === 'STORE_CREDIT' && (
+                                                <div className="absolute top-2 right-2 w-5 h-5 bg-emerald-600 rounded-full flex items-center justify-center">
+                                                    <FiCheck className="w-3 h-3 text-white" />
+                                                </div>
+                                            )}
+                                            <div className="text-sm font-medium text-gray-900">Store Credit</div>
+                                            <div className="text-xs text-gray-500 mt-0.5">Add to wallet (No Walk-in)</div>
+                                        </label>
+                                    </div>
+                                    {refundType === 'STORE_CREDIT' && !isWalkInCustomer && (
+                                        <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                            <p className="text-xs text-blue-800">
+                                                <strong>Note:</strong> A credit note will be issued to the customer for ₹{refundAmount.toFixed(2)}. Valid for 6 months.
+                                            </p>
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
 

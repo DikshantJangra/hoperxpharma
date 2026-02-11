@@ -363,3 +363,16 @@ export function determineBillingState(subscription: {
     // Default to trial expired for safety
     return BillingState.TRIAL_EXPIRED;
 }
+
+/**
+ * Check if a subscription is actually active (paid and not expired)
+ */
+export function isSubscriptionActuallyActive(subscription: any): boolean {
+    if (!subscription) return false;
+    const state = determineBillingState({
+        status: subscription.status,
+        expiresAt: subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : (subscription.trialEndsAt ? new Date(subscription.trialEndsAt) : null),
+        isTrial: subscription.status?.toLowerCase() === 'trial' || !subscription.status
+    });
+    return state === BillingState.PAID_ACTIVE;
+}

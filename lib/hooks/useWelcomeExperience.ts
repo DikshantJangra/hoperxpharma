@@ -40,11 +40,17 @@ export function useWelcomeExperience() {
             const wasShown = subscription?.welcomeShown === true;
             const isVerified = subscription?.paymentVerified !== false;
 
-            const eligible = isActive && !wasShown && isVerified && !!subscription.id;
+            // Re-show welcome if subscription was activated AFTER it was last shown (Signifies an upgrade/new experience)
+            const activatedAt = subscription.currentPeriodStart;
+            const shownAt = subscription.welcomeShownAt;
+            const isFreshUpgrade = shownAt && activatedAt && new Date(activatedAt) > new Date(shownAt);
+
+            const eligible = isActive && (!wasShown || isFreshUpgrade) && isVerified && !!subscription.id;
 
             console.log('[Welcome] Eligibility:', {
                 isActive,
                 wasShown,
+                isFreshUpgrade,
                 isVerified,
                 hasId: !!subscription?.id,
                 eligible
