@@ -32,8 +32,30 @@ const colors = {
 winston_1.default.addColors(colors);
 // Define format
 const format = winston_1.default.format.combine(winston_1.default.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss:ms' }), winston_1.default.format.errors({ stack: true }), winston_1.default.format.splat(), winston_1.default.format.json());
+
 // Define console format for development
-const consoleFormat = winston_1.default.format.combine(winston_1.default.format.colorize({ all: true }), winston_1.default.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), winston_1.default.format.printf((info) => `${info.timestamp} ${info.level}: ${info.message}${info.stack ? '\n' + info.stack : ''}`));
+const consoleFormat = winston_1.default.format.combine(winston_1.default.format.colorize({ all: true }), winston_1.default.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }), winston_1.default.format.printf((info) => {
+    const { timestamp, level, message, stack, ...meta } = info;
+
+    // Winston 3 spread issue fix: Reconstruct strings that were accidentally spread into indexed objects
+    const keys = Object.keys(meta);
+    const isSpreadableString = keys.length > 0 && keys.every(k => !isNaN(parseInt(k)));
+
+    let metaStr = '';
+    if (isSpreadableString) {
+        metaStr = ' ' + Object.values(meta).join('');
+    } else if (keys.length > 0) {
+        // Clean up internal keys for console display
+        const filteredMeta = { ...meta };
+        ['timestamp', 'level', 'message', 'stack', 'module'].forEach(k => delete filteredMeta[k]);
+        if (Object.keys(filteredMeta).length > 0) {
+            metaStr = ' ' + JSON.stringify(filteredMeta);
+        }
+    }
+
+    return `${timestamp} ${level}: ${info.module ? `[${info.module}] ` : ''}${message}${metaStr}${stack ? '\n' + stack : ''}`;
+}));
+
 // Define transports
 const transports = [
     // Console transport for development

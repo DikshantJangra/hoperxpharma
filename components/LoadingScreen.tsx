@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { FiZap, FiClock, FiShield, FiTrendingUp, FiPackage, FiDollarSign, FiFileText, FiSmartphone, FiUsers, FiSearch, FiBell, FiBarChart2, FiRefreshCw, FiPrinter, FiDatabase, FiKey, FiCheckCircle, FiTruck, FiBook, FiSettings } from 'react-icons/fi';
+import { motion } from 'framer-motion';
 
 const tips = [
     { icon: FiKey, text: "Use Ctrl+K to quickly search for any medicine in your inventory" },
@@ -51,7 +52,7 @@ export function LoadingScreen() {
     if (!isMounted) return null; // Prevent server-client mismatch
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-emerald-50/30 to-white">
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-white via-emerald-50/30 to-white relative overflow-hidden">
             <div className="flex flex-col items-center text-center px-4">
                 {/* Animated Rx Logo */}
                 <div className="relative mb-8 flex justify-center items-center w-[120px] h-[120px]">
@@ -111,6 +112,29 @@ export function LoadingScreen() {
                         </p>
                     </div>
                 </div>
+            </div>
+
+            {/* Status Link */}
+            <div className="absolute bottom-12 left-0 right-0 flex justify-center">
+                <a
+                    href="https://hoperxpharma.instatus.com/history/1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="relative group text-[10px] tracking-[0.2em] text-[#B0B0B0] hover:text-emerald-600 transition-colors uppercase font-medium inline-block"
+                >
+                    Check System Status
+                    <motion.span
+                        className="absolute -bottom-1 left-0 w-full h-[1px] bg-[#D0D0D0] group-hover:bg-emerald-600 origin-left"
+                        initial={{ scaleX: 0 }}
+                        animate={{ scaleX: [0, 1, 0, 1] }}
+                        transition={{
+                            duration: 1.5,
+                            times: [0, 0.4, 0.6, 1],
+                            delay: 0.2, // Small delay for smoother mount entry
+                            ease: "easeInOut"
+                        }}
+                    />
+                </a>
             </div>
         </div>
     );

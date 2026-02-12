@@ -30,6 +30,15 @@ export default function ProfilePage() {
     const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
     const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
+    // User Statistics State
+    const [userStats, setUserStats] = useState({
+        daysSinceJoining: 0,
+        totalSales: 0,
+        prescriptionsVerified: 0,
+        accuracyRate: 0,
+        timeSavedHours: 0
+    });
+
 
     // Redirect if not authenticated
     useEffect(() => {
@@ -57,6 +66,8 @@ export default function ProfilePage() {
         phoneNumber: "",
         gstin: "",
         dlNumber: "",
+        dlNumberForm20: "",
+        dlNumberForm21: "",
         pan: "",
         addressLine1: "",
         addressLine2: "",
@@ -117,12 +128,25 @@ export default function ProfilePage() {
     // Initialize store data when primaryStore loads
     useEffect(() => {
         if (primaryStore) {
+            let f20 = "";
+            let f21 = "";
+            if (primaryStore.dlNumber) {
+                const parts = primaryStore.dlNumber.split(' | ');
+                parts.forEach(part => {
+                    if (part.startsWith('FORM 20: ')) f20 = part.replace('FORM 20: ', '');
+                    if (part.startsWith('FORM 21: ')) f21 = part.replace('FORM 21: ', '');
+                    // Handle old cases where it might be just the number without prefix
+                    else if (!f20 && !f21) f20 = primaryStore.dlNumber || "";
+                });
+            }
             setEditedStoreData({
                 displayName: primaryStore.displayName || "",
                 email: primaryStore.email || "",
                 phoneNumber: primaryStore.phoneNumber || "",
                 gstin: primaryStore.gstin || "",
                 dlNumber: primaryStore.dlNumber || "",
+                dlNumberForm20: f20,
+                dlNumberForm21: f21,
                 pan: primaryStore.pan || "",
                 addressLine1: primaryStore.addressLine1 || "",
                 addressLine2: primaryStore.addressLine2 || "",
@@ -153,12 +177,8 @@ export default function ProfilePage() {
             // Call store update API
             const response = await apiClient.patch(`/stores/${primaryStore?.id}`, editedStoreData);
 
-            if (!response) {
-                throw new Error('Failed to update store');
-            }
-
-            if (!response.ok) {
-                throw new Error('Failed to update store');
+            if (!response || response.success === false) {
+                throw new Error(response?.message || 'Failed to update store');
             }
 
             await refreshUserData();
@@ -184,12 +204,24 @@ export default function ProfilePage() {
 
     const handleCancelStore = () => {
         if (primaryStore) {
+            let f20 = "";
+            let f21 = "";
+            if (primaryStore.dlNumber) {
+                const parts = primaryStore.dlNumber.split(' | ');
+                parts.forEach(part => {
+                    if (part.startsWith('FORM 20: ')) f20 = part.replace('FORM 20: ', '');
+                    if (part.startsWith('FORM 21: ')) f21 = part.replace('FORM 21: ', '');
+                    else if (!f20 && !f21) f20 = primaryStore.dlNumber || "";
+                });
+            }
             setEditedStoreData({
                 displayName: primaryStore.displayName || "",
                 email: primaryStore.email || "",
                 phoneNumber: primaryStore.phoneNumber || "",
                 gstin: primaryStore.gstin || "",
                 dlNumber: primaryStore.dlNumber || "",
+                dlNumberForm20: f20,
+                dlNumberForm21: f21,
                 pan: primaryStore.pan || "",
                 addressLine1: primaryStore.addressLine1 || "",
                 addressLine2: primaryStore.addressLine2 || "",
@@ -231,6 +263,23 @@ export default function ProfilePage() {
         };
 
         fetchAvatar();
+    }, [user]);
+
+    // Fetch user stats on mount
+    useEffect(() => {
+        const fetchStats = async () => {
+            if (!user) return;
+            try {
+                const response = await apiClient.get('/users/me/stats');
+                if (response && response.success) {
+                    setUserStats(response.data);
+                }
+            } catch (error) {
+                console.error('Failed to fetch user stats:', error);
+            }
+        };
+
+        fetchStats();
     }, [user]);
 
     // Handle avatar upload
@@ -336,6 +385,22 @@ export default function ProfilePage() {
             </span>
         );
     }
+
+    // Helper to render stat boxes
+    const StatBox = ({ icon, label, value, subValue, color }: { icon: React.ReactNode, label: string, value: string | number, subValue: string, color: string }) => (
+        <div className={`p-4 rounded-xl bg-white border border-slate-100 shadow-sm hover:shadow-md transition-all`}>
+            <div className="flex items-start justify-between mb-3">
+                <div className={`p-2 bg-${color}-50 rounded-lg`}>
+                    {icon}
+                </div>
+                <span className={`text-[10px] font-bold text-${color}-600 bg-${color}-50 px-1.5 py-0.5 rounded uppercase tracking-wider`}>
+                    {subValue}
+                </span>
+            </div>
+            <p className="text-2xl font-bold text-slate-900">{value}</p>
+            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-1">{label}</p>
+        </div>
+    );
 
     return (
         <div className="min-h-screen bg-[#f8fafc] pb-20">
@@ -513,6 +578,52 @@ export default function ProfilePage() {
                     </div>
                 </div>
 
+                {/* Impact & Performance Section */}
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                    <StatBox
+                        icon={<FiCheckCircle className="w-5 h-5 text-emerald-500" />}
+                        label="Prescriptions Verified"
+                        value={userStats.prescriptionsVerified}
+                        subValue="Verified"
+                        color="emerald"
+                    />
+                    <StatBox
+                        icon={<FiAward className="w-5 h-5 text-blue-500" />}
+                        label="Accuracy Rate"
+                        value={`${userStats.accuracyRate}%`}
+                        subValue="Precision"
+                        color="blue"
+                    />
+                    <StatBox
+                        icon={<FiCalendar className="w-5 h-5 text-purple-500" />}
+                        label="Days Since Joining"
+                        value={userStats.daysSinceJoining}
+                        subValue="Engagement"
+                        color="purple"
+                    />
+                    <StatBox
+                        icon={<HiOutlineShoppingBag className="w-5 h-5 text-amber-500" />}
+                        label="Total Sales Made"
+                        value={userStats.totalSales}
+                        subValue="Performance"
+                        color="amber"
+                    />
+                </div>
+
+                {/* Secondary Stats/Time Saved (Minimal) */}
+                <div className={`mb-6 p-4 rounded-xl border flex items-center justify-between ${isPremium ? 'bg-emerald-50/30 border-emerald-100' : 'bg-slate-50 border-slate-200'
+                    }`}>
+                    <div className="flex items-center gap-3">
+                        <div className="p-2 bg-emerald-100 rounded-lg text-emerald-600">
+                            <FiClock className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Time Saved by Verification</p>
+                            <p className="text-sm font-semibold text-slate-900">approximately {userStats.timeSavedHours} hours saved</p>
+                        </div>
+                    </div>
+                </div>
+
 
 
                 {/* Primary Store Information */}
@@ -592,6 +703,7 @@ export default function ProfilePage() {
                                         type="tel"
                                         value={editedStoreData.phoneNumber}
                                         onChange={(e) => setEditedStoreData({ ...editedStoreData, phoneNumber: e.target.value })}
+                                        placeholder="+91..."
                                         className="w-full px-4 py-3 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500"
                                     />
                                 ) : (
@@ -622,23 +734,57 @@ export default function ProfilePage() {
                                         className="w-full px-4 py-3 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
                                     />
                                 ) : (
-                                    <p className="text-[#475569] font-mono">{gstin}</p>
+                                    <p className="text-[#475569] font-mono">{primaryStore.gstin}</p>
                                 )}
                             </div>
-                            <div>
-                                <label className="text-sm font-semibold text-[#0f172a] mb-1 block">DL Number</label>
-                                {isEditingStore ? (
-                                    <input
-                                        type="text"
-                                        value={editedStoreData.dlNumber}
-                                        onChange={(e) => setEditedStoreData({ ...editedStoreData, dlNumber: e.target.value })}
-                                        placeholder="Enter DL Number"
-                                        className="w-full px-4 py-3 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
-                                    />
-                                ) : (
-                                    <p className="text-[#475569] font-mono">{primaryStore.dlNumber || '-'}</p>
-                                )}
+                            <div className="md:col-span-2 space-y-2">
+                                <label className="text-sm font-semibold text-[#0f172a] block">Drug License Numbers (Form 20 & 21)</label>
+                                <div className={`grid grid-cols-1 md:grid-cols-2 gap-0 border border-[#cbd5e1] rounded-lg overflow-hidden bg-white ${isEditingStore ? 'focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500' : ''}`}>
+                                    <div className={`p-0 ${isEditingStore ? 'border-b md:border-b-0 md:border-r border-slate-100' : ''}`}>
+                                        <div className="px-4 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-100">Form 20</div>
+                                        {isEditingStore ? (
+                                            <input
+                                                type="text"
+                                                value={editedStoreData.dlNumberForm20}
+                                                onChange={(e) => {
+                                                    const f20 = e.target.value.toUpperCase();
+                                                    const dlNum = [
+                                                        f20 ? `FORM 20: ${f20}` : null,
+                                                        editedStoreData.dlNumberForm21 ? `FORM 21: ${editedStoreData.dlNumberForm21}` : null
+                                                    ].filter(Boolean).join(' | ');
+                                                    setEditedStoreData({ ...editedStoreData, dlNumberForm20: f20, dlNumber: dlNum });
+                                                }}
+                                                placeholder="License No."
+                                                className="w-full px-4 py-2 focus:outline-none font-mono text-sm"
+                                            />
+                                        ) : (
+                                            <p className="px-4 py-2 text-[#475569] font-mono text-sm">{editedStoreData.dlNumberForm20 || '-'}</p>
+                                        )}
+                                    </div>
+                                    <div className="p-0">
+                                        <div className="px-4 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase border-b border-slate-100">Form 21</div>
+                                        {isEditingStore ? (
+                                            <input
+                                                type="text"
+                                                value={editedStoreData.dlNumberForm21}
+                                                onChange={(e) => {
+                                                    const f21 = e.target.value.toUpperCase();
+                                                    const dlNum = [
+                                                        editedStoreData.dlNumberForm20 ? `FORM 20: ${editedStoreData.dlNumberForm20}` : null,
+                                                        f21 ? `FORM 21: ${f21}` : null
+                                                    ].filter(Boolean).join(' | ');
+                                                    setEditedStoreData({ ...editedStoreData, dlNumberForm21: f21, dlNumber: dlNum });
+                                                }}
+                                                placeholder="License No."
+                                                className="w-full px-4 py-2 focus:outline-none font-mono text-sm"
+                                            />
+                                        ) : (
+                                            <p className="px-4 py-2 text-[#475569] font-mono text-sm">{editedStoreData.dlNumberForm21 || '-'}</p>
+                                        )}
+                                    </div>
+                                </div>
                             </div>
+
                             <div>
                                 <label className="text-sm font-semibold text-[#0f172a] mb-1 block">PAN</label>
                                 {isEditingStore ? (

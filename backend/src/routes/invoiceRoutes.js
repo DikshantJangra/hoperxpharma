@@ -72,7 +72,7 @@ router.post('/payments/:paymentId/invoice', authenticateToken, async (req, res, 
         // Generate invoice PDF
         const doc = new PDFDocument({
             size: 'A4',
-            margins: { top: 50, bottom: 50, left: 50, right: 50 },
+            margins: { top: 40, bottom: 40, left: 50, right: 50 },
         });
 
         // Set response headers
@@ -86,102 +86,74 @@ router.post('/payments/:paymentId/invoice', authenticateToken, async (req, res, 
         doc.pipe(res);
 
         // Colors
-        const primaryColor = '#047857'; // Emerald
-        const textPrimary = '#111827';
-        const textSecondary = '#6B7280';
+        const emerald = '#047857';
+        const emeraldLight = '#ECFDF5';
+        const textDark = '#111827';
+        const textMid = '#4B5563';
+        const textLight = '#9CA3AF';
         const borderColor = '#E5E7EB';
         const pageWidth = doc.page.width;
+        const contentWidth = pageWidth - 100;
+        const leftCol = 50;
+        const rightCol = pageWidth / 2 + 20;
+        const rightColWidth = pageWidth - 50 - rightCol;
 
-        // Header
-        doc
-            .fontSize(24)
-            .fillColor(primaryColor)
-            .font('Helvetica-Bold')
-            .text('HopeRx', 50, 50);
+        // ─── TOP ACCENT BAR ───
+        doc.rect(0, 0, pageWidth, 5).fill(emerald);
 
-        doc
-            .fontSize(10)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('Subscription Invoice', 50, 80);
+        // ─── HEADER ───
+        let y = 30;
 
-        // Invoice details (right)
-        doc
-            .fontSize(10)
-            .fillColor(textPrimary)
-            .font('Helvetica-Bold')
-            .text(`Invoice #${invoiceNumber}`, pageWidth - 200, 50, {
-                width: 150,
-                align: 'right',
-            });
+        doc.fontSize(20).fillColor(emerald).font('Helvetica-Bold').text('HopeRx', leftCol, y);
+        doc.fontSize(8).fillColor(textLight).font('Helvetica')
+            .text('Pharmacy Management Platform', leftCol, y + 24);
 
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text(
-                `Date: ${new Date(payment.createdAt).toLocaleDateString('en-IN')}`,
-                pageWidth - 200,
-                65,
-                { width: 150, align: 'right' }
-            );
+        // Invoice label (right)
+        doc.fontSize(8).fillColor(textLight).font('Helvetica')
+            .text('TAX INVOICE', rightCol, y, { width: rightColWidth, align: 'right' });
+        doc.fontSize(13).fillColor(textDark).font('Helvetica-Bold')
+            .text(invoiceNumber, rightCol, y + 12, { width: rightColWidth, align: 'right' });
 
-        doc
-            .fontSize(8)
-            .fillColor('#10B981')
-            .font('Helvetica-Bold')
-            .text('PAID', pageWidth - 200, 85, {
-                width: 150,
-                align: 'right',
-            });
+        const invoiceDate = new Date(payment.completedAt || payment.createdAt);
+        doc.fontSize(8).fillColor(textMid).font('Helvetica')
+            .text(invoiceDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), rightCol, y + 28, { width: rightColWidth, align: 'right' });
 
-        // Divider
-        doc
-            .moveTo(50, 120)
-            .lineTo(pageWidth - 50, 120)
-            .strokeColor(borderColor)
-            .lineWidth(1)
-            .stroke();
+        // Paid badge
+        const badgeX = pageWidth - 88;
+        doc.roundedRect(badgeX, y + 42, 38, 14, 7).fill(emeraldLight);
+        doc.fontSize(7).fillColor(emerald).font('Helvetica-Bold')
+            .text('PAID', badgeX + 4, y + 45, { width: 30, align: 'center' });
 
-        let yPos = 145;
+        // ─── DIVIDER ───
+        y += 68;
+        doc.moveTo(leftCol, y).lineTo(pageWidth - 50, y).strokeColor(borderColor).lineWidth(0.5).stroke();
 
-        // Business details
-        doc
-            .fontSize(10)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('From:', 50, yPos);
+        // ─── BILLING: Two independent columns ───
+        const billingStartY = y + 14;
 
-        yPos += 18;
-        doc
-            .fontSize(11)
-            .fillColor(textPrimary)
-            .font('Helvetica-Bold')
-            .text('HopeRx Pharma', 50, yPos);
+        // LEFT: Issued By (just brand, no fake details)
+        let yL = billingStartY;
+        doc.fontSize(7).fillColor(textLight).font('Helvetica-Bold').text('ISSUED BY', leftCol, yL);
+        yL += 12;
+        doc.fontSize(10).fillColor(textDark).font('Helvetica-Bold').text('HopeRx', leftCol, yL);
+        yL += 14;
+        doc.fontSize(8).fillColor(textMid).font('Helvetica').text('Pharmacy Management Platform', leftCol, yL);
+        yL += 11;
+        doc.text('support@hoperx.in', leftCol, yL);
 
-        yPos += 15;
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('Pharmacy Management System', 50, yPos, { width: 200 });
+        // RIGHT: Billed To (with safe text wrapping)
+        let yR = billingStartY;
+        doc.fontSize(7).fillColor(textLight).font('Helvetica-Bold').text('BILLED TO', rightCol, yR);
+        yR += 12;
 
-        // Customer details
-        let yPosRight = 145;
-        doc
-            .fontSize(10)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('Billed To:', pageWidth - 250, yPosRight);
+        // Store name — use smaller font if name is very long to prevent overflow
+        const storeName = payment.subscription.store.name || 'N/A';
+        const nameFont = storeName.length > 40 ? 9 : 10;
+        doc.fontSize(nameFont).fillColor(textDark).font('Helvetica-Bold')
+            .text(storeName, rightCol, yR, { width: rightColWidth });
+        yR += doc.heightOfString(storeName, { width: rightColWidth }) + 3;
 
-        yPosRight += 18;
-        doc
-            .fontSize(11)
-            .fillColor(textPrimary)
-            .font('Helvetica-Bold')
-            .text(payment.subscription.store.name, pageWidth - 250, yPosRight);
-
-        // Build address from components
+        // Address
         const addressParts = [
             payment.subscription.store.addressLine1,
             payment.subscription.store.addressLine2,
@@ -189,187 +161,131 @@ router.post('/payments/:paymentId/invoice', authenticateToken, async (req, res, 
             payment.subscription.store.state,
             payment.subscription.store.pinCode
         ].filter(Boolean);
+        const fullAddress = addressParts.join(', ');
 
-        const fullAddress = addressParts.length > 0 ? addressParts.join(', ') : 'N/A';
-
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text(fullAddress, pageWidth - 250, yPosRight, { width: 200 });
-
-        if (payment.subscription.store.gstin) {
-            yPosRight += 15;
-            doc.text(`GSTIN: ${payment.subscription.store.gstin}`, pageWidth - 250, yPosRight);
+        if (fullAddress) {
+            doc.fontSize(8).fillColor(textMid).font('Helvetica')
+                .text(fullAddress, rightCol, yR, { width: rightColWidth });
+            yR += doc.heightOfString(fullAddress, { width: rightColWidth }) + 2;
         }
 
-        // Subscription details
-        yPos = 270;
-        doc
-            .moveTo(50, yPos)
-            .lineTo(pageWidth - 50, yPos)
-            .strokeColor(borderColor)
-            .lineWidth(1)
-            .stroke();
+        if (payment.subscription.store.gstin) {
+            doc.fontSize(7.5).fillColor(textMid).font('Helvetica')
+                .text(`GSTIN: ${payment.subscription.store.gstin}`, rightCol, yR);
+            yR += 10;
+        }
+        if (payment.subscription.store.phoneNumber) {
+            doc.fontSize(7.5).fillColor(textMid).font('Helvetica')
+                .text(`Phone: ${payment.subscription.store.phoneNumber}`, rightCol, yR);
+            yR += 10;
+        }
+        if (payment.subscription.store.email) {
+            doc.fontSize(7.5).fillColor(textMid).font('Helvetica')
+                .text(payment.subscription.store.email, rightCol, yR);
+            yR += 10;
+        }
 
-        yPos += 20;
-        doc
-            .fontSize(12)
-            .fillColor(textPrimary)
-            .font('Helvetica-Bold')
-            .text('Subscription Details', 50, yPos);
+        // ─── DIVIDER ───
+        y = Math.max(yL, yR) + 16;
+        doc.moveTo(leftCol, y).lineTo(pageWidth - 50, y).strokeColor(borderColor).lineWidth(0.5).stroke();
 
-        yPos += 25;
+        // ─── SUBSCRIPTION TABLE ───
+        y += 14;
+        doc.fontSize(9).fillColor(textDark).font('Helvetica-Bold').text('Subscription Details', leftCol, y);
+        y += 20;
+
+        const colDesc = leftCol + 5;
+        const colCycle = 300;
+        const colMethod = 380;
+        const colAmt = pageWidth - 50;
 
         // Table header
-        doc
-            .rect(50, yPos, pageWidth - 100, 25)
-            .fillColor('#F9FAFB')
-            .fill();
+        doc.rect(leftCol, y, contentWidth, 24).fill('#F9FAFB');
+        doc.fontSize(7).fillColor(textLight).font('Helvetica-Bold');
+        doc.text('DESCRIPTION', colDesc, y + 8);
+        doc.text('CYCLE', colCycle, y + 8);
+        doc.text('METHOD', colMethod, y + 8);
+        doc.text('AMOUNT', colAmt - 55, y + 8, { width: 50, align: 'right' });
+        y += 24;
 
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .font('Helvetica-Bold')
-            .text('Description', 60, yPos + 8, { width: 250 });
-
-        doc.text('Period', pageWidth - 300, yPos + 8, { width: 100 });
-
-        doc.text('Amount', pageWidth - 150, yPos + 8, {
-            width: 100,
-            align: 'right',
-        });
-
-        yPos += 25;
-
-        // Subscription item
+        // Table row
         const amount = payment.amount || (payment.amountPaise / 100);
 
-        doc
-            .fontSize(10)
-            .fillColor(textPrimary)
-            .font('Helvetica')
-            .text(payment.planDisplayName || payment.planName, 60, yPos + 8, { width: 250 });
+        doc.fontSize(9).fillColor(textDark).font('Helvetica-Bold')
+            .text(payment.planDisplayName || payment.planName, colDesc, y + 7, { width: 230 });
+        doc.fontSize(8).fillColor(textMid).font('Helvetica')
+            .text((payment.billingCycle || 'Monthly').charAt(0).toUpperCase() + (payment.billingCycle || 'Monthly').slice(1).toLowerCase(), colCycle, y + 8);
+        doc.text((payment.method || 'Online').charAt(0).toUpperCase() + (payment.method || 'Online').slice(1), colMethod, y + 8);
+        doc.fontSize(9).fillColor(textDark).font('Helvetica-Bold')
+            .text(`₹${amount.toFixed(2)}`, colAmt - 55, y + 7, { width: 50, align: 'right' });
 
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .text(payment.billingCycle || 'Monthly', pageWidth - 300, yPos + 8, { width: 100 });
+        y += 30;
+        doc.moveTo(leftCol, y).lineTo(pageWidth - 50, y).strokeColor(borderColor).lineWidth(0.5).stroke();
 
-        doc
-            .fontSize(10)
-            .fillColor(textPrimary)
-            .font('Helvetica')
-            .text(
-                `${payment.currency} ${amount.toFixed(2)}`,
-                pageWidth - 150,
-                yPos + 8,
-                { width: 100, align: 'right' }
-            );
+        // ─── TOTALS (right-aligned) ───
+        y += 10;
+        const tw = 190;
+        const tx = pageWidth - 50 - tw;
 
-        yPos += 30;
-        doc
-            .moveTo(50, yPos)
-            .lineTo(pageWidth - 50, yPos)
-            .strokeColor(borderColor)
-            .lineWidth(0.5)
-            .stroke();
+        const totalAmount = amount;
+        // GST ON TOP: new payments have metadata.basePrice; old payments: amount IS the base
+        const baseAmount = payment.metadata?.basePrice ? parseFloat(payment.metadata.basePrice) : totalAmount;
+        const cgst = (totalAmount - baseAmount) / 2;
+        const sgst = cgst;
 
-        yPos += 15;
+        doc.fontSize(8).fillColor(textMid).font('Helvetica');
+        doc.text('Subtotal (Excl. Tax)', tx, y);
+        doc.text(`₹${baseAmount.toFixed(2)}`, tx + tw - 55, y, { width: 50, align: 'right' });
+        y += 13;
+        doc.text('CGST (9%)', tx, y);
+        doc.text(`₹${cgst.toFixed(2)}`, tx + tw - 55, y, { width: 50, align: 'right' });
+        y += 13;
+        doc.text('SGST (9%)', tx, y);
+        doc.text(`₹${sgst.toFixed(2)}`, tx + tw - 55, y, { width: 50, align: 'right' });
 
-        // Total
-        doc
-            .rect(pageWidth - 250, yPos - 5, 200, 25)
-            .fillColor('#F0FDF4')
-            .fill();
+        y += 14;
+        doc.moveTo(tx, y).lineTo(tx + tw, y).strokeColor(borderColor).lineWidth(0.5).stroke();
+        y += 7;
 
-        doc
-            .fontSize(11)
-            .fillColor(primaryColor)
-            .font('Helvetica-Bold')
-            .text('Total', pageWidth - 250, yPos + 3);
+        doc.roundedRect(tx - 4, y - 3, tw + 8, 22, 5).fill(emeraldLight);
+        doc.fontSize(10).fillColor(emerald).font('Helvetica-Bold')
+            .text('Grand Total', tx, y + 2);
+        doc.text(`₹${totalAmount.toFixed(2)}`, tx + tw - 70, y + 2, { width: 65, align: 'right' });
 
-        doc.text(
-            `${payment.currency} ${amount.toFixed(2)}`,
-            pageWidth - 150,
-            yPos + 3,
-            { width: 100, align: 'right' }
-        );
+        // ─── PAYMENT INFO (compact) ───
+        y += 36;
+        doc.moveTo(leftCol, y).lineTo(pageWidth - 50, y).strokeColor(borderColor).lineWidth(0.5).stroke();
+        y += 12;
 
-        yPos += 50;
+        doc.fontSize(9).fillColor(textDark).font('Helvetica-Bold').text('Payment Information', leftCol, y);
+        y += 16;
 
-        // Payment details
-        doc
-            .moveTo(50, yPos)
-            .lineTo(pageWidth - 50, yPos)
-            .strokeColor(borderColor)
-            .lineWidth(1)
-            .stroke();
+        doc.fontSize(7).fillColor(textLight).font('Helvetica-Bold');
+        doc.text('PAYMENT METHOD', leftCol, y);
+        doc.text('TRANSACTION ID', 180, y);
+        doc.text('PAYMENT DATE', 370, y);
+        y += 11;
 
-        yPos += 20;
+        doc.fontSize(8.5).fillColor(textDark).font('Helvetica')
+            .text((payment.method || 'Razorpay').charAt(0).toUpperCase() + (payment.method || 'Razorpay').slice(1), leftCol, y);
+        doc.font('Courier').fontSize(7.5)
+            .text(payment.razorpayPaymentId || payment.razorpayOrderId, 180, y);
+        doc.font('Helvetica').fontSize(8.5)
+            .text(invoiceDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), 370, y);
 
-        doc
-            .fontSize(10)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('Payment Method:', 50, yPos);
+        // ─── FOOTER (fixed to bottom of page 1) ───
+        const footerY = doc.page.height - 60;
 
-        doc
-            .fontSize(10)
-            .fillColor(textPrimary)
-            .font('Helvetica-Bold')
-            .text(payment.method || 'Razorpay', 160, yPos);
+        doc.moveTo(leftCol, footerY).lineTo(pageWidth - 50, footerY).strokeColor(emerald).lineWidth(0.8).stroke();
 
-        yPos += 18;
+        doc.fontSize(8).fillColor(emerald).font('Helvetica-Bold')
+            .text('Powered by HopeRx Pharma OS', leftCol, footerY + 8, { width: contentWidth, align: 'center' });
 
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('Transaction ID:', 50, yPos);
+        doc.fontSize(6.5).fillColor(textLight).font('Helvetica')
+            .text('This is a computer-generated tax invoice and does not require a physical signature. For support: support@hoperx.in', leftCol, footerY + 20, { width: contentWidth, align: 'center' });
 
-        doc
-            .fontSize(9)
-            .fillColor(textPrimary)
-            .text(payment.razorpayPaymentId || payment.razorpayOrderId, 160, yPos);
-
-        yPos += 18;
-
-        doc
-            .fontSize(9)
-            .fillColor(textSecondary)
-            .text('Payment Date:', 50, yPos);
-
-        doc
-            .fontSize(9)
-            .fillColor(textPrimary)
-            .text(new Date(payment.completedAt || payment.createdAt).toLocaleDateString('en-IN'), 160, yPos);
-
-        // Footer
-        const footerY = doc.page.height - 80;
-
-        doc
-            .moveTo(50, footerY)
-            .lineTo(pageWidth - 50, footerY)
-            .strokeColor(borderColor)
-            .lineWidth(0.5)
-            .stroke();
-
-        doc
-            .fontSize(8)
-            .fillColor(textSecondary)
-            .font('Helvetica')
-            .text('Thank you for your business', 50, footerY + 15, {
-                width: pageWidth - 100,
-                align: 'center',
-            });
-
-        doc.text(
-            'This is a computer-generated invoice and does not require a signature',
-            50,
-            footerY + 30,
-            { width: pageWidth - 100, align: 'center' }
-        );
+        // Bottom accent bar
+        doc.rect(0, doc.page.height - 5, pageWidth, 5).fill(emerald);
 
         doc.end();
 

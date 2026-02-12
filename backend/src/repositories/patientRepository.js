@@ -504,8 +504,11 @@ class PatientRepository {
      * Get refills due for a store
      */
     async getRefillsDue(storeId, { status = 'all', search = '', page = 1, limit = 100, sortConfig } = {}) {
+        logger.info(`[getRefillsDue] Store: ${storeId}, Filter: ${status}, Search: ${search}, Page: ${page}`);
         try {
             const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
             const threeDaysFromNow = new Date(today);
             threeDaysFromNow.setDate(threeDaysFromNow.getDate() + 3);
 
@@ -516,16 +519,28 @@ class PatientRepository {
                 patient: {
                     storeId,
                     deletedAt: null,
-                    ...(search && {
-                        OR: [
-                            { firstName: { contains: search, mode: 'insensitive' } },
-                            { lastName: { contains: search, mode: 'insensitive' } },
-                            { phoneNumber: { contains: search } },
-                        ],
-                    }),
                 },
                 actualRefillDate: null, // Not yet refilled
             };
+
+            if (search) {
+                // Find prescriptions that have medicines matching the search
+                const matchingPrescriptions = await prisma.prescriptionItem.findMany({
+                    where: {
+                        drug: { name: { contains: search, mode: 'insensitive' } },
+                        prescription: { storeId }
+                    },
+                    select: { prescriptionId: true }
+                });
+                const matchedRxIds = [...new Set(matchingPrescriptions.map(p => p.prescriptionId))];
+
+                where.OR = [
+                    { patient: { firstName: { contains: search, mode: 'insensitive' } } },
+                    { patient: { lastName: { contains: search, mode: 'insensitive' } } },
+                    { patient: { phoneNumber: { contains: search } } },
+                    { prescriptionId: { in: matchedRxIds } }
+                ];
+            }
 
             // Add date filtering based on status at database level
             if (status === 'overdue') {
@@ -539,6 +554,8 @@ class PatientRepository {
 
             // Build dynamic orderBy
             const orderBy = buildOrderBy(sortConfig, { expectedRefillDate: 'asc' });
+
+            logger.info(`[getRefillsDue] Query: ${JSON.stringify(where)}`);
 
             const [adherenceRecords, total] = await Promise.all([
                 prisma.patientAdherence.findMany({
@@ -560,6 +577,25 @@ class PatientRepository {
                 prisma.patientAdherence.count({ where }),
             ]);
 
+            logger.info(`[getRefillsDue] Found ${adherenceRecords.length} records. Total count: ${total}`);
+
+            // Fetch prescriptions manually since there's no direct relation in schema
+            const prescriptionIds = [...new Set(adherenceRecords.map(r => r.prescriptionId))].filter(Boolean);
+            const prescriptions = await prisma.prescription.findMany({
+                where: { id: { in: prescriptionIds } },
+                include: {
+                    prescriptionItems: {
+                        include: {
+                            drug: true,
+                            batch: {
+                                select: { mrp: true }
+                            }
+                        }
+                    }
+                }
+            });
+            const rxMap = new Map(prescriptions.map(p => [p.id, p]));
+
             // Calculate status for each record (for display purposes)
             const refills = adherenceRecords.map((record) => {
                 const expectedDate = new Date(record.expectedRefillDate);
@@ -571,9 +607,21 @@ class PatientRepository {
                     refillStatus = 'due';
                 }
 
+                // Calculate estimated value based on prescription items
+                const rx = rxMap.get(record.prescriptionId);
+                let estimatedValue = 0;
+                if (rx?.prescriptionItems) {
+                    rx.prescriptionItems.forEach(item => {
+                        const mrp = parseFloat(item.batch?.mrp || item.drug?.mrp || 0);
+                        estimatedValue += (item.quantityPrescribed || 0) * mrp;
+                    });
+                }
+
                 return {
                     ...record,
                     status: refillStatus,
+                    prescription: rx || null,
+                    estimatedValue: Number(estimatedValue.toFixed(2))
                 };
             });
 
@@ -653,12 +701,92 @@ class PatientRepository {
     /**
      * Process refill transaction (atomic: create sale + decrement inventory + create adherence)
      */
+    async syncRefills(storeId) {
+        logger.info(`[syncRefills] Syncing for store: ${storeId}`);
+        // 1. Find all active prescriptions in the store
+        const activePrescriptions = await prisma.prescription.findMany({
+            where: {
+                storeId,
+                status: 'ACTIVE',
+                deletedAt: null
+            },
+            include: {
+                prescriptionItems: true
+            }
+        });
+
+        logger.info(`[syncRefills] Found ${activePrescriptions.length} active prescriptions`);
+
+        const newAdherenceRecords = [];
+        const now = new Date();
+
+        for (const rx of activePrescriptions) {
+            // Check if there's ANY pending adherence record for this prescription
+            const existingPending = await prisma.patientAdherence.findFirst({
+                where: {
+                    prescriptionId: rx.id,
+                    actualRefillDate: null
+                }
+            });
+
+            if (!existingPending) {
+                // Determine the "best" refill date to track
+                // If it's a recurring prescription, find the most recent missed date or the next one
+                let daysSupply = 30;
+                if (rx.prescriptionItems.length > 0) {
+                    const validDays = rx.prescriptionItems.filter(i => i.daysSupply && i.daysSupply > 0).map(i => i.daysSupply);
+                    if (validDays.length > 0) daysSupply = Math.min(...validDays);
+                }
+                if (daysSupply <= 0) daysSupply = 30; // Safety fallback
+
+                // Start from the last known refill OR the issue date + one cycle
+                let nextDate = rx.nextRefillDue ? new Date(rx.nextRefillDue) : new Date(rx.issueDate);
+
+                // If we are starting from issueDate, the FIRST refill is actually issueDate + daysSupply
+                if (!rx.nextRefillDue) {
+                    nextDate.setDate(nextDate.getDate() + daysSupply);
+                }
+
+                // If this calculated date is WAY in the past, bring it forward to the most recent/next slot
+                // But keep it "Overdue" if it's within a reasonable window (e.g. within the last 30 days)
+                const thirtyDaysAgo = new Date(now);
+                thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+                while (nextDate < thirtyDaysAgo) {
+                    nextDate.setDate(nextDate.getDate() + daysSupply);
+                }
+
+                newAdherenceRecords.push({
+                    patientId: rx.patientId,
+                    prescriptionId: rx.id,
+                    expectedRefillDate: nextDate,
+                    adherenceRate: 0,
+                });
+            }
+        }
+
+        let createdCount = 0;
+        if (newAdherenceRecords.length > 0) {
+            // Use a loop of individual creates since createMany doesn't generate cuids on some DBs
+            // and we want to ensure everything is perfect.
+            for (const record of newAdherenceRecords) {
+                await prisma.patientAdherence.create({
+                    data: record
+                });
+                createdCount++;
+            }
+        }
+
+        logger.info(`[syncRefills] Created ${createdCount} new records`);
+        return createdCount;
+    }
+
     async processRefillTransaction(refillData) {
         const {
             patientId,
             storeId,
             prescriptionId,
-            expectedRefillDate,
+            adherenceId, // The ID of the record being refilled
             adherenceRate,
             items,
             soldBy,
@@ -669,31 +797,34 @@ class PatientRepository {
         return await prisma.$transaction(async (tx) => {
             let sale = null;
 
-            // Only create sale if items are provided
+            // 1. Update the current adherence record if ID provided
+            if (adherenceId) {
+                await tx.patientAdherence.update({
+                    where: { id: adherenceId },
+                    data: {
+                        actualRefillDate: new Date(),
+                        adherenceRate: adherenceRate || 1.0
+                    }
+                });
+            }
+
+            // 2. Create Sale and Decrement Inventory
             if (items && items.length > 0) {
-                // Calculate totals
                 let subtotal = 0;
                 let taxAmount = 0;
                 const saleItems = [];
 
                 for (const item of items) {
-                    // Get batch details
                     const batch = await tx.inventoryBatch.findUnique({
                         where: { id: item.batchId },
                         include: { drug: true },
                     });
 
-                    if (!batch) {
-                        throw new Error(`Batch not found: ${item.batchId}`);
-                    }
-
+                    if (!batch) throw new Error(`Batch not found: ${item.batchId}`);
                     if (batch.baseUnitQuantity < item.quantity) {
-                        throw new Error(
-                            `Insufficient stock for ${batch.drug.name}. Available: ${batch.baseUnitQuantity}, Requested: ${item.quantity}`
-                        );
+                        throw new Error(`Insufficient stock for ${batch.drug.name}. Available: ${batch.baseUnitQuantity}, Requested: ${item.quantity}`);
                     }
 
-                    // Calculate line total
                     const lineSubtotal = parseFloat(batch.mrp) * item.quantity;
                     const lineTax = (lineSubtotal * parseFloat(batch.drug.gstRate)) / 100;
                     const lineTotal = lineSubtotal + lineTax;
@@ -711,17 +842,11 @@ class PatientRepository {
                         lineTotal,
                     });
 
-                    // Decrement inventory
                     await tx.inventoryBatch.update({
                         where: { id: item.batchId },
-                        data: {
-                            baseUnitQuantity: {
-                                decrement: item.quantity,
-                            },
-                        },
+                        data: { baseUnitQuantity: { decrement: item.quantity } },
                     });
 
-                    // Create stock movement
                     await tx.stockMovement.create({
                         data: {
                             batchId: item.batchId,
@@ -729,67 +854,59 @@ class PatientRepository {
                             quantity: -item.quantity,
                             reason: 'Refill sale',
                             referenceType: 'refill',
-                            referenceId: prescriptionId,
+                            referenceId: prescriptionId || adherenceId,
                         },
                     });
                 }
 
                 const total = subtotal + taxAmount;
-
-                // Generate invoice number
-                const invoiceCount = await tx.sale.count({
-                    where: { storeId },
-                });
+                const invoiceCount = await tx.sale.count({ where: { storeId } });
                 const invoiceNumber = `INV-${storeId.slice(0, 4)}-${String(invoiceCount + 1).padStart(6, '0')}`;
 
-                // Create sale
                 sale = await tx.sale.create({
                     data: {
                         storeId,
                         invoiceNumber,
                         patientId,
                         subtotal,
-                        discountAmount: 0,
                         taxAmount,
-                        roundOff: 0,
                         total,
                         soldBy,
-                        items: {
-                            create: saleItems,
-                        },
-                        paymentSplits: {
-                            create: {
-                                paymentMethod,
-                                amount: total,
-                            },
-                        },
+                        items: { create: saleItems },
+                        paymentSplits: { create: { paymentMethod, amount: total } },
                     },
-                    include: {
-                        items: {
-                            include: {
-                                drug: true,
-                                batch: true,
-                            },
-                        },
+                    include: { items: { include: { drug: true, batch: true } } },
+                });
+            }
+
+            // 3. Schedule the NEXT adherence record
+            if (prescriptionId) {
+                // Fetch prescription to find the days supply
+                const prescriptionItems = await tx.prescriptionItem.findMany({
+                    where: { prescriptionId }
+                });
+
+                // Calculate next refill date (default 30 days, or based on shortest daysSupply)
+                let daysSupply = 30;
+                if (prescriptionItems.length > 0) {
+                    const validDays = prescriptionItems.filter(i => i.daysSupply).map(i => i.daysSupply);
+                    if (validDays.length > 0) daysSupply = Math.min(...validDays);
+                }
+
+                const nextExpectedDate = new Date();
+                nextExpectedDate.setDate(nextExpectedDate.getDate() + daysSupply);
+
+                await tx.patientAdherence.create({
+                    data: {
+                        patientId,
+                        prescriptionId,
+                        expectedRefillDate: nextExpectedDate,
+                        adherenceRate: 0, // Reset for next cycle
                     },
                 });
             }
 
-            // Create adherence record
-            const adherence = await tx.patientAdherence.create({
-                data: {
-                    patientId,
-                    prescriptionId,
-                    expectedRefillDate,
-                    actualRefillDate: new Date(),
-                    adherenceRate,
-                },
-            });
-
-            return {
-                adherence,
-                sale,
-            };
+            return { sale };
         });
     }
 

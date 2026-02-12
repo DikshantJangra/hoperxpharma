@@ -47,9 +47,9 @@ export async function verifySetupPassword(secret: string, password: string): Pro
         const response = await apiClient.post(`/platform/setup/${secret}/verify-password`, { password }, {
             timeout: 10000
         });
-        return response.data;
+        return response;
     } catch (error: any) {
-        if (error?.data?.remainingAttempts !== undefined) {
+        if (error?.data?.remainingAttempts !== undefined || error?.data?.retryAfter !== undefined) {
             const customError: any = new Error(error.message || 'Invalid password');
             customError.remainingAttempts = error.data.remainingAttempts;
             customError.retryAfter = error.data.retryAfter;
@@ -72,9 +72,9 @@ export async function getEmailConfig(secret: string): Promise<{
 }> {
     try {
         const response = await apiClient.get(`/platform/setup/${secret}/email`, { timeout: 10000 });
-        return response.data;
+        return response;
     } catch (error: any) {
-        if (error.status === 404) {
+        if (error.statusCode === 404) {
             throw new Error('Invalid setup URL');
         }
         throw new Error('Failed to get email configuration');
@@ -91,9 +91,9 @@ export async function saveEmailConfig(secret: string, config: EmailConfigInput):
 }> {
     try {
         const response = await apiClient.post(`/platform/setup/${secret}/email`, config);
-        return response.data;
+        return response;
     } catch (error: any) {
-        if (error.status === 404) {
+        if (error.statusCode === 404) {
             throw new Error('Invalid setup URL');
         }
         throw new Error(error.message || 'Failed to save configuration');
@@ -110,9 +110,9 @@ export async function testEmailConnection(secret: string): Promise<{
 }> {
     try {
         const response = await apiClient.post(`/platform/setup/${secret}/email/test`);
-        return response.data;
+        return response;
     } catch (error: any) {
-        if (error.status === 404) {
+        if (error.statusCode === 404) {
             throw new Error('Invalid setup URL');
         }
         throw new Error('Failed to test connection');
@@ -127,7 +127,7 @@ export async function getGmailAuthUrl(secret: string): Promise<{
     authUrl: string;
 }> {
     const response = await apiClient.get(`/platform/setup/${secret}/gmail/auth`);
-    return response.data;
+    return response;
 }
 
 /**
@@ -138,7 +138,7 @@ export async function disconnectGmail(secret: string): Promise<{
     message: string;
 }> {
     const response = await apiClient.post(`/platform/setup/${secret}/gmail/disconnect`);
-    return response.data;
+    return response;
 }
 
 /**
@@ -151,7 +151,7 @@ export async function checkEmailStatus(): Promise<{
 }> {
     try {
         const response = await apiClient.get('/platform/email-status');
-        return response.data;
+        return response;
     } catch {
         return { success: true, configured: false };
     }

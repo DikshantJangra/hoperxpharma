@@ -10,7 +10,6 @@ class StoreRepository {
      * Find stores for a user
      */
     async findUserStores(userId) {
-        logger.info('findUserStores called for user:', userId);
         const stores = await prisma.store.findMany({
             where: {
                 users: {
@@ -28,13 +27,6 @@ class StoreRepository {
             },
             orderBy: { createdAt: 'desc' },
         });
-        logger.info('findUserStores found:', stores.length, 'stores');
-        if (stores.length > 0) {
-            logger.info('Primary store settings:', JSON.stringify(stores[0].settings, null, 2));
-            logger.info('Primary store bankDetails:', JSON.stringify(stores[0].bankDetails, null, 2));
-            logger.info('Primary store logoUrl:', stores[0].logoUrl);
-            logger.info('Primary store signatureUrl:', stores[0].signatureUrl);
-        }
         return stores;
     }
 
@@ -94,14 +86,12 @@ class StoreRepository {
      * Update store
      */
     async updateStore(id, storeData) {
-        logger.info('UpdateStore Repository Input:', JSON.stringify(storeData, null, 2));
         const { settings, ...rest } = storeData;
 
         // Handle settings separately
         if (settings) {
-            logger.info('Upserting settings directly:', settings);
             try {
-                const upserted = await prisma.storeSettings.upsert({
+                await prisma.storeSettings.upsert({
                     where: { storeId: id },
                     create: {
                         ...settings,
@@ -109,27 +99,20 @@ class StoreRepository {
                     },
                     update: settings
                 });
-                logger.info('Upsert Success:', upserted);
             } catch (upsertError) {
-                logger.error('Upsert Failed Detailed Error:', upsertError);
+                logger.error('Upsert settings failed:', upsertError);
                 throw upsertError;
             }
-        } else {
-            logger.info('WARNING: No settings object found in update payload. Keys:', Object.keys(storeData));
         }
 
         // Update store fields (including bankDetails JSON field)
-        logger.info('Updating store with data:', JSON.stringify(rest, null, 2));
         await prisma.store.update({
             where: { id },
             data: rest
         });
 
         // Explicitly fetch the complete store with settings to ensure fresh data
-        const result = await this.findById(id);
-
-        logger.info('UpdateStore Result (Refetched):', JSON.stringify(result, null, 2));
-        return result;
+        return await this.findById(id);
     }
 
     /**
@@ -196,22 +179,31 @@ class StoreRepository {
         });
     }
 
-    /**
-     * Get store statistics
-     */
     async getStoreStats(storeId) {
-        const [patients, sales, inventory, pos] = await Promise.all([
+        const [patients, sales, inventory, pos, verifiedPrescriptions, totalPrescriptions] = await Promise.all([
             prisma.patient.count({ where: { storeId } }),
             prisma.sale.count({ where: { storeId } }),
             prisma.inventoryBatch.count({ where: { storeId } }),
             prisma.purchaseOrder.count({ where: { storeId } }),
+            prisma.prescription.count({ where: { storeId, status: 'VERIFIED' } }),
+            prisma.prescription.count({ where: { storeId } }),
         ]);
+
+        const accuracyRate = totalPrescriptions > 0
+            ? Math.round((verifiedPrescriptions / totalPrescriptions) * 100)
+            : 0;
+
+        // Assuming 5 minutes saved per verified prescription
+        const timeSavedHours = (verifiedPrescriptions * 5) / 60;
 
         return {
             totalPatients: patients,
             totalSales: sales,
             totalInventoryBatches: inventory,
             totalPurchaseOrders: pos,
+            prescriptionsVerified: verifiedPrescriptions,
+            accuracyRate: accuracyRate,
+            timeSavedHours: parseFloat(timeSavedHours.toFixed(1))
         };
     }
 

@@ -493,6 +493,39 @@ class UserService {
             accessLogs,
         };
     }
+
+    /**
+     * Get user statistics for profile dashboard
+     */
+    async getUserStats(userId) {
+        const user = await userRepository.findById(userId);
+        if (!user) {
+            throw ApiError.notFound('User not found');
+        }
+
+        // Days since joining
+        const diffTime = Math.abs(new Date() - new Date(user.createdAt));
+        const daysSinceJoining = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+        // Get primary store stats
+        let storeStats = {
+            totalSales: 0,
+            prescriptionsVerified: 0,
+            accuracyRate: 0,
+            timeSavedHours: 0
+        };
+
+        const primaryStoreUser = user.storeUsers?.find(su => su.isPrimary) || user.storeUsers?.[0];
+        if (primaryStoreUser) {
+            const storeRepository = require('../../repositories/storeRepository');
+            storeStats = await storeRepository.getStoreStats(primaryStoreUser.storeId);
+        }
+
+        return {
+            daysSinceJoining,
+            ...storeStats
+        };
+    }
 }
 
 module.exports = new UserService();

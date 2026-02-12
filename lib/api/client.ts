@@ -236,7 +236,7 @@ async function baseFetch(
             // SPECIAL HANDLING: If we get a 401 (Unauthorized) from a regular API call,
             // it means our token is invalid/expired and refresh failed or wasn't tried.
             // We must force a logout to prevent infinite error loops.
-            if (response.status === 401 && !endpoint.includes('/auth/')) {
+            if (response.status === 401 && !endpoint.includes('/auth/') && !endpoint.includes('/platform/setup/')) {
                 console.error('Received 401 from API - forcing logout');
 
                 // Clear tokens immediately

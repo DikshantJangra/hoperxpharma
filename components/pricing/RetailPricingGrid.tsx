@@ -179,7 +179,10 @@ export function RetailPricingGrid({
                                         {details.icon}
                                     </div>
                                     <div className="text-right">
-                                        <div className="text-3xl font-black text-gray-900 leading-none">{formatPrice(parseFloat(plan.price as string))}</div>
+                                        <div className="text-3xl font-black text-gray-900 leading-none">
+                                            {formatPrice(parseFloat(plan.price as string))}
+                                            <span className="text-[10px] font-bold text-emerald-600 block mt-1">+ 18% GST</span>
+                                        </div>
                                         <div className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mt-1">/{billingCycle === 'yearly' ? 'year' : 'month'}</div>
                                     </div>
                                 </div>
@@ -204,7 +207,7 @@ export function RetailPricingGrid({
                                 <PaymentButton
                                     planId={plan.id}
                                     storeId={storeId}
-                                    amount={parseFloat(plan.price as string)}
+                                    amount={parseFloat(plan.price as string) * 1.18}
                                     planName={plan.displayName}
                                     user={user}
                                     onSuccess={onSuccess}

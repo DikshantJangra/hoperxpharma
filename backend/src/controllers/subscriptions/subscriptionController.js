@@ -156,7 +156,8 @@ const getSubscriptionPayments = asyncHandler(async (req, res) => {
                 planDisplayName: p.metadata?.planDisplayName || 'Subscription',
                 billingCycle: p.metadata?.billingCycle || 'monthly',
                 createdAt: p.createdAt,
-                completedAt: p.completedAt
+                completedAt: p.completedAt,
+                metadata: p.metadata || {}
             })),
             pagination: {
                 total,
@@ -239,140 +240,171 @@ const downloadInvoice = asyncHandler(async (req, res) => {
     if (!hasAccess) throw ApiError.forbidden('Access denied');
     if (payment.status !== 'SUCCESS') throw ApiError.badRequest('Invoice only for successful payments');
 
-    // --- Corporate & Tax Information ---
-    const corporateInfo = {
-        name: 'HopeRx Solutions Private Limited',
-        address: '402, Elite Business Hub, S.G. Highway, Ahmedabad, Gujarat - 380060',
-        gstin: '24AABCH0000A1Z5',
-        pan: 'AABCH0000A',
-        email: 'billing@hoperx.com',
-        website: 'www.hoperx.com'
-    };
-
+    // --- Tax Calculation (GST ON TOP of base/plan price) ---
     const totalAmount = parseFloat(payment.amount) || (payment.amountPaise / 100);
-    const taxRate = 0.18; // 18% GST
-    const baseValue = totalAmount / (1 + taxRate);
-    const taxAmount = totalAmount - baseValue;
-    const cgst = taxAmount / 2;
-    const sgst = taxAmount / 2;
+    // For NEW payments: metadata.basePrice = plan price, totalAmount = plan + 18% GST
+    // For OLD payments: totalAmount IS the plan price (GST wasn't charged), so base = totalAmount
+    const baseValue = payment.metadata?.basePrice
+        ? parseFloat(payment.metadata.basePrice)
+        : totalAmount;
+    const gstTotal = totalAmount - baseValue;
+    const cgst = gstTotal / 2;
+    const sgst = gstTotal / 2;
 
     const invoiceNumber = `INV-${payment.id.slice(0, 8).toUpperCase()}`;
+    const invoiceDate = new Date(payment.completedAt || payment.createdAt);
 
-    // --- Generate PDF ---
-    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    // --- Generate PDF (STRICT SINGLE PAGE) ---
+    // margin: 0 is CRITICAL to prevent auto-page-break when drawing footer
+    const doc = new PDFDocument({ size: 'A4', margin: 0, bufferPages: true, autoFirstPage: true });
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${invoiceNumber}.pdf"`);
     doc.pipe(res);
 
-    const pageWidth = doc.page.width;
-    const themeColor = '#10B981'; // Emerald 500
-    const textColor = '#1F2937';
-    const mutedColor = '#6B7280';
+    const PW = doc.page.width;   // 595.28
+    const PH = doc.page.height;  // 841.89
+    const L = 50;                // left margin emulation
+    const R = PW - 50;           // right margin emulation
+    const CW = R - L;            // content width
+    const RC = PW / 2 + 15;     // right column start
+    const RCW = R - RC;         // right column width
 
-    // Top Header: Logo & Invoice Label
-    doc.fillColor(themeColor).font('Helvetica-Bold').fontSize(24).text('HopeRx', 50, 50);
-    doc.fillColor(textColor).font('Helvetica').fontSize(10).text('Premium Pharmacy OS', 50, 78);
+    const C = { theme: '#047857', light: '#ECFDF5', text: '#111827', muted: '#6B7280', faint: '#9CA3AF', border: '#E5E7EB' };
 
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(20).text('TAX INVOICE', 0, 50, { align: 'right', width: pageWidth - 100 });
+    // Helper: all text calls use lineBreak:false to prevent any cursor-based page breaks
+    const t = (str, x, y, opts = {}) => { doc.text(str, x, y, { lineBreak: false, ...opts }); };
+    // Helper for wrapped text (constrained height, no page breaks)
+    const tw = (str, x, y, w, maxH) => { doc.text(str, x, y, { width: w, height: maxH || 50, lineBreak: true }); };
 
-    // Dividers
-    doc.moveTo(50, 110).lineTo(pageWidth - 50, 110).strokeColor('#E5E7EB').lineWidth(1).stroke();
+    // ═══ TOP BAR ═══
+    doc.rect(0, 0, PW, 4).fill(C.theme);
 
-    // Side-by-Side: Seller and Buyer Information
-    const sectionY = 130;
+    // ═══ HEADER ═══
+    doc.fillColor(C.theme).font('Helvetica-Bold').fontSize(20); t('HopeRx', L, 30);
+    doc.fillColor(C.faint).font('Helvetica').fontSize(8); t('Pharmacy Management Platform', L, 52);
 
-    // Seller Info (Left)
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('ISSUED BY', 50, sectionY);
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(11).text(corporateInfo.name, 50, sectionY + 15);
-    doc.fillColor(mutedColor).font('Helvetica').fontSize(9).text(corporateInfo.address, 50, sectionY + 32, { width: 230 });
-    doc.text(`GSTIN: ${corporateInfo.gstin}`, 50, sectionY + 60);
-    doc.text(`PAN: ${corporateInfo.pan}`, 50, sectionY + 72);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(16); t('TAX INVOICE', RC, 30, { width: RCW, align: 'right' });
+    doc.fillColor(C.muted).font('Helvetica').fontSize(8); t(invoiceDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), RC, 50, { width: RCW, align: 'right' });
 
-    // Buyer Info (Right)
-    const buyerX = pageWidth / 2 + 20;
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('BILLED TO', buyerX, sectionY);
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(11).text(storeDetails?.name || 'Valued Pharmacy', buyerX, sectionY + 15);
+    // ═══ DIVIDER ═══
+    doc.moveTo(L, 70).lineTo(R, 70).strokeColor(C.border).lineWidth(0.5).stroke();
 
-    const buyerAddress = [
-        storeDetails?.addressLine1,
-        storeDetails?.addressLine2,
-        `${storeDetails?.city || ''} ${storeDetails?.state || ''} ${storeDetails?.pinCode || ''}`
+    // ═══ BILLING ═══
+    const BY = 85;
+
+    // Left: Issued By
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(6.5); t('ISSUED BY', L, BY);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(9.5); t('HopeRx', L, BY + 12);
+    doc.fillColor(C.muted).font('Helvetica').fontSize(7.5); t('Pharmacy Management Platform', L, BY + 24);
+    doc.fillColor(C.muted).font('Helvetica').fontSize(7.5); t('support@hoperx.in', L, BY + 34);
+
+    // Right: Billed To
+    let bY = BY;
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(6.5); t('BILLED TO', RC, bY);
+    bY += 12;
+
+    const storeName = storeDetails?.name || 'Valued Pharmacy';
+    const nSz = storeName.length > 50 ? 7.5 : (storeName.length > 35 ? 8.5 : 9.5);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(nSz);
+    tw(storeName, RC, bY, RCW, 30);
+    bY += doc.heightOfString(storeName, { width: RCW }) + 2;
+
+    const addr = [
+        storeDetails?.addressLine1, storeDetails?.addressLine2,
+        [storeDetails?.city, storeDetails?.state, storeDetails?.pinCode].filter(Boolean).join(', ')
     ].filter(Boolean).join(', ');
 
-    doc.fillColor(mutedColor).font('Helvetica').fontSize(9).text(buyerAddress || 'Address not provided', buyerX, sectionY + 32, { width: 230 });
-    if (storeDetails?.gstin) {
-        doc.text(`GSTIN: ${storeDetails.gstin}`, buyerX, sectionY + 60);
+    if (addr) {
+        doc.fillColor(C.muted).font('Helvetica').fontSize(7);
+        tw(addr, RC, bY, RCW, 30);
+        bY += doc.heightOfString(addr, { width: RCW }) + 2;
     }
-    doc.text(`Phone: ${storeDetails?.phoneNumber || 'N/A'}`, buyerX, sectionY + (storeDetails?.gstin ? 72 : 60));
+    if (storeDetails?.gstin) {
+        doc.fillColor(C.muted).font('Helvetica').fontSize(7.5); t(`GSTIN: ${storeDetails.gstin}`, RC, bY);
+        bY += 10;
+    }
+    if (storeDetails?.phoneNumber) {
+        doc.fillColor(C.muted).font('Helvetica').fontSize(7.5); t(`Phone: ${storeDetails.phoneNumber}`, RC, bY);
+        bY += 10;
+    }
 
-    // Horizontal Summary Box
-    const summaryY = 240;
-    doc.rect(50, summaryY, pageWidth - 100, 50).fillColor('#F9FAFB').fill();
-    doc.strokeColor('#E5E7EB').rect(50, summaryY, pageWidth - 100, 50).stroke();
+    // ═══ SUMMARY BOX ═══
+    const sY = Math.max(BY + 52, bY) + 12;
+    doc.rect(L, sY, CW, 38).fillColor('#F9FAFB').fill();
+    doc.strokeColor(C.border).rect(L, sY, CW, 38).stroke();
 
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('INVOICE NO', 70, summaryY + 12);
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(10).text(invoiceNumber, 70, summaryY + 28);
+    const sR = sY + 10;
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(6); t('INVOICE NO', L + 15, sR);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(8.5); t(invoiceNumber, L + 15, sR + 12);
 
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('BILLING DATE', 200, summaryY + 12);
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(10).text(new Date(payment.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), 200, summaryY + 28);
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(6); t('BILLING DATE', L + 130, sR);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(8.5); t(invoiceDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }), L + 130, sR + 12);
 
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('PAYMENT METHOD', 330, summaryY + 12);
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(10).text(payment.method?.toUpperCase() || 'ONLINE', 330, summaryY + 28);
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(6); t('PAYMENT METHOD', L + 250, sR);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(8.5); t(payment.method?.toUpperCase() || 'ONLINE', L + 250, sR + 12);
 
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('AMOUNT PAID', 450, summaryY + 12);
-    doc.fillColor(themeColor).font('Helvetica-Bold').fontSize(12).text(`INR ${totalAmount.toFixed(2)}`, 450, summaryY + 26);
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(6); t('AMOUNT PAID', L + 370, sR);
+    doc.fillColor(C.theme).font('Helvetica-Bold').fontSize(10.5); t(`INR ${totalAmount.toFixed(2)}`, L + 370, sR + 11);
 
-    // Items Table
-    const tableTop = 320;
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('DESCRIPTION', 50, tableTop);
-    doc.text('SAC', 280, tableTop);
-    doc.text('RATE', 350, tableTop, { width: 60, align: 'right' });
-    doc.text('QTY', 420, tableTop, { width: 40, align: 'right' });
-    doc.text('AMOUNT', 480, tableTop, { width: 65, align: 'right' });
+    // ═══ TABLE ═══
+    let tY = sY + 50;
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(7);
+    t('DESCRIPTION', L, tY); t('SAC', L + 220, tY);
+    t('RATE', L + 280, tY, { width: 60, align: 'right' });
+    t('QTY', L + 350, tY, { width: 40, align: 'right' });
+    t('AMOUNT', L + 400, tY, { width: 95, align: 'right' });
 
-    doc.moveTo(50, tableTop + 12).lineTo(pageWidth - 50, tableTop + 12).strokeColor('#F3F4F6').lineWidth(1).stroke();
+    doc.moveTo(L, tY + 12).lineTo(R, tY + 12).strokeColor(C.border).lineWidth(0.5).stroke();
 
-    const rowY = tableTop + 25;
+    tY += 22;
     const planName = payment.metadata?.planDisplayName || 'HopeRx Pharmacy OS License';
-    doc.fillColor(textColor).font('Helvetica-Bold').fontSize(10).text(planName, 50, rowY);
-    doc.fillColor(mutedColor).font('Helvetica').fontSize(9).text('Subscription for cloud-based pharmacy operations', 50, rowY + 15);
+    doc.fillColor(C.text).font('Helvetica-Bold').fontSize(9); t(planName, L, tY);
+    doc.fillColor(C.muted).font('Helvetica').fontSize(7.5); t('Cloud-based pharmacy subscription', L, tY + 12);
 
-    doc.fillColor(textColor).font('Helvetica').fontSize(9).text('998311', 280, rowY);
-    doc.text(baseValue.toFixed(2), 350, rowY, { width: 60, align: 'right' });
-    doc.text('1', 420, rowY, { width: 40, align: 'right' });
-    doc.font('Helvetica-Bold').text(baseValue.toFixed(2), 480, rowY, { width: 65, align: 'right' });
+    doc.fillColor(C.text).font('Helvetica').fontSize(8);
+    t('998311', L + 220, tY);
+    t(baseValue.toFixed(2), L + 280, tY, { width: 60, align: 'right' });
+    t('1', L + 350, tY, { width: 40, align: 'right' });
+    doc.font('Helvetica-Bold');
+    t(baseValue.toFixed(2), L + 400, tY, { width: 95, align: 'right' });
 
-    // Subtotal section
-    const subtotalY = 410;
-    doc.moveTo(330, subtotalY).lineTo(pageWidth - 50, subtotalY).strokeColor('#E5E7EB').stroke();
+    // ═══ TOTALS ═══
+    tY += 40;
+    doc.moveTo(L + 280, tY).lineTo(R, tY).strokeColor(C.border).lineWidth(0.5).stroke();
 
-    const calcRow = (label, value, y, isBold = false) => {
-        doc.fillColor(mutedColor).font(isBold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9).text(label, 330, y);
-        doc.fillColor(textColor).font(isBold ? 'Helvetica-Bold' : 'Helvetica').fontSize(isBold ? 11 : 9).text(`INR ${value}`, 450, y, { width: 95, align: 'right' });
+    const row = (label, val, y, bold) => {
+        doc.fillColor(C.muted).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 9 : 8); t(label, L + 280, y);
+        doc.fillColor(C.text).font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(bold ? 9.5 : 8); t(`INR ${val}`, L + 380, y, { width: 115, align: 'right' });
     };
 
-    calcRow('Sub-Total', baseValue.toFixed(2), subtotalY + 15);
-    calcRow('CGST (9%)', cgst.toFixed(2), subtotalY + 35);
-    calcRow('SGST (9%)', sgst.toFixed(2), subtotalY + 55);
+    row('Sub-Total', baseValue.toFixed(2), tY + 12);
+    row('CGST (9%)', cgst.toFixed(2), tY + 28);
+    row('SGST (9%)', sgst.toFixed(2), tY + 44);
 
-    doc.rect(330, subtotalY + 75, pageWidth - 50 - 330, 35).fillColor('#F3F4F6').fill();
-    calcRow('Grand Total', totalAmount.toFixed(2), subtotalY + 88, true);
+    doc.rect(L + 280, tY + 58, R - (L + 280), 26).fillColor(C.light).fill();
+    row('Grand Total', totalAmount.toFixed(2), tY + 66, true);
 
-    // Payment Proof
-    const FooterY = 620;
+    // ═══ PAYMENT PROOF + TERMS ═══
+    const fY = tY + 100;
 
-    doc.rect(50, FooterY, 200, 60).fillColor('#ECFDF5').fill();
-    doc.fillColor('#065F46').font('Helvetica-Bold').fontSize(10).text('PAYMENT SUCCESSFUL', 65, FooterY + 15);
-    doc.fillColor('#065F46').font('Helvetica').fontSize(8).text(`Razorpay ID: ${payment.razorpayPaymentId || 'N/A'}`, 65, FooterY + 30);
-    doc.text(`Time: ${new Date(payment.completedAt || payment.createdAt).toLocaleTimeString()}`, 65, FooterY + 42);
+    doc.rect(L, fY, 180, 46).fillColor(C.light).fill();
+    doc.fillColor('#065F46').font('Helvetica-Bold').fontSize(8.5); t('PAYMENT SUCCESSFUL', L + 10, fY + 8);
+    doc.fillColor('#065F46').font('Helvetica').fontSize(7); t(`Razorpay ID: ${payment.razorpayPaymentId || 'N/A'}`, L + 10, fY + 22);
+    doc.fillColor('#065F46').font('Helvetica').fontSize(7); t(`Time: ${invoiceDate.toLocaleTimeString()}`, L + 10, fY + 32);
 
-    // Terms
-    doc.fillColor(mutedColor).font('Helvetica-Bold').fontSize(8).text('TERMS & CONDITIONS', buyerX, FooterY);
-    doc.font('Helvetica').fontSize(7).text('1. Subscription is non-refundable once activated.\n2. Access valid as per the selected billing cycle.\n3. This is a computer-generated document, signature not required.', buyerX, FooterY + 12, { width: 230 });
+    doc.fillColor(C.faint).font('Helvetica-Bold').fontSize(7); t('TERMS & CONDITIONS', RC, fY);
+    doc.fillColor(C.muted).font('Helvetica').fontSize(6.5);
+    t('1. Subscription is non-refundable once activated.', RC, fY + 12);
+    t('2. Access valid as per the selected billing cycle.', RC, fY + 22);
+    t('3. Computer-generated document, signature not required.', RC, fY + 32);
 
-    // Branding subtext
-    doc.fillColor('#D1D5DB').fontSize(8).text('Powered by HopeRx Pharma OS', 0, doc.page.height - 40, { align: 'center', width: pageWidth });
+    // ═══ FOOTER ═══
+    const footerY = PH - 45;
+    doc.moveTo(L, footerY).lineTo(R, footerY).strokeColor(C.theme).lineWidth(0.8).stroke();
+    doc.fillColor(C.theme).font('Helvetica-Bold').fontSize(8); t('Powered by HopeRx Pharma OS', 0, footerY + 8, { width: PW, align: 'center' });
+    doc.fillColor(C.faint).font('Helvetica').fontSize(6); t('This is a computer-generated tax invoice. For support: support@hoperx.in', 0, footerY + 19, { width: PW, align: 'center' });
+    doc.rect(0, PH - 5, PW, 5).fill(C.theme);
 
     doc.end();
 });

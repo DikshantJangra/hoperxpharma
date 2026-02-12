@@ -16,7 +16,7 @@ const storeCreateSchema = z.object({
     state: z.string().min(1, 'State is required'),
     pinCode: z.string().regex(/^\d{6}$/, 'Invalid PIN code'),
     landmark: z.string().optional().nullable(),
-    phoneNumber: z.string().regex(/^[6-9]\d{9}$/, 'Invalid 10-digit phone number'),
+    phoneNumber: z.string().regex(/^(\+?\d{1,4})?\d{10}$/, 'Invalid phone number format'),
     email: z.string().email().optional().nullable(),
     whatsapp: z.string().optional().nullable(),
     storeLogo: z.string().optional().nullable(),

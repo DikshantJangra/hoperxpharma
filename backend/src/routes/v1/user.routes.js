@@ -40,6 +40,13 @@ router.get('/me/primary-store', userController.getMyPrimaryStore);
 router.get('/me/onboarding-status', userController.getOnboardingStatus);
 
 /**
+ * @route   GET /api/v1/users/me/stats
+ * @desc    Get current user statistics
+ * @access  Private
+ */
+router.get('/me/stats', userController.getMyStats);
+
+/**
  * @route   GET /api/v1/users
  * @desc    Get all users
  * @access  Private (Requires permission)

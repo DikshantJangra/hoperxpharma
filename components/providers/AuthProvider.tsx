@@ -45,7 +45,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // 2. Handle authenticated users
         if (isAuthenticated) {
             // A. If on a public route, redirect to dashboard or onboarding
-            if (isPublicRoute) {
+            // EXCEPT for /setup routes which should always be accessible manually
+            if (isPublicRoute && !pathname.startsWith('/setup')) {
                 if (hasStore) {
                     console.log('✅ Auth + Store detected -> Redirecting to dashboard');
                     router.replace('/dashboard/overview');

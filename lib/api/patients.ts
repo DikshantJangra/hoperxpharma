@@ -186,15 +186,24 @@ export const patientsApi = {
         if (params.search) query.append('search', params.search);
 
         const response = await apiClient.get(`/patients/refills?${query.toString()}`);
-        return response.data;
+        return response;
+    },
+
+    async syncRefills() {
+        const response = await apiClient.post('/patients/refills/sync', {});
+        return response;
     },
 
     /**
      * Process a refill (creates adherence + sale)
      */
     async processRefill(patientId: string, data: {
-        items: Array<{ prescriptionId: string; drugId: string; quantity: number; expectedRefillDate?: string }>;
+        items: Array<{ drugId: string; batchId: string; quantity: number }>;
         storeId: string;
+        prescriptionId?: string;
+        adherenceId?: string;
+        paymentMethod?: string;
+        soldBy?: string;
     }) {
         const response = await apiClient.post(`/patients/${patientId}/refills`, data);
         return response.data;
@@ -226,7 +235,7 @@ export const patientsApi = {
         if (params.limit) query.append('limit', params.limit.toString());
 
         const response = await apiClient.get(`/patients/consents/all?${query.toString()}`);
-        return response.data;
+        return response;
     },
 
     /**

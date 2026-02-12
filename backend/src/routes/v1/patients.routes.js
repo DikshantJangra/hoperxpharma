@@ -31,10 +31,9 @@ router.get('/debtors', patientController.getDebtors);
 router.get('/credit-policy', patientController.getStoreCreditPolicy);
 router.put('/credit-policy', requirePharmacist, validate(creditPolicyUpdateSchema), patientController.updateStoreCreditPolicy);
 
-/**
- * Refills routes (MUST be before /:id to avoid conflict)
- */
+// Refills routes (MUST be before /:id to avoid conflict)
 router.get('/refills', patientController.getRefillsDue);
+router.post('/refills/sync', patientController.syncRefills);
 
 /**
  * All consents route (MUST be before /:id to avoid conflict)

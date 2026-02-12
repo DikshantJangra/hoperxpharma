@@ -16,6 +16,8 @@ export default function Step2Page() {
     const router = useRouter();
 
     const [formData, setFormData] = useState({
+        dlNumberForm20: state.data.licensing.dlNumberForm20 || "",
+        dlNumberForm21: state.data.licensing.dlNumberForm21 || "",
         dlNumber: state.data.licensing.dlNumber || "",
         dlValidityStart: state.data.licensing.dlValidityStart || "",
         dlValidityEnd: state.data.licensing.dlValidityEnd || "",
@@ -42,10 +44,12 @@ export default function Step2Page() {
     // Sync formData when context licensing data loads asynchronously
     useEffect(() => {
         const licensing = state.data.licensing;
-        if (licensing.dlDocument || licensing.gstCertificate || licensing.dlNumber) {
+        if (licensing.dlDocument || licensing.gstCertificate || licensing.dlNumber || licensing.dlNumberForm20 || licensing.dlNumberForm21) {
             setFormData(prev => {
                 const next = {
                     ...prev,
+                    dlNumberForm20: licensing.dlNumberForm20 || prev.dlNumberForm20,
+                    dlNumberForm21: licensing.dlNumberForm21 || prev.dlNumberForm21,
                     dlNumber: licensing.dlNumber || prev.dlNumber,
                     dlValidityStart: licensing.dlValidityStart || prev.dlValidityStart,
                     dlValidityEnd: licensing.dlValidityEnd || prev.dlValidityEnd,
@@ -54,6 +58,15 @@ export default function Step2Page() {
                     dlDocument: licensing.dlDocument || prev.dlDocument,
                     gstCertificate: licensing.gstCertificate || prev.gstCertificate
                 };
+
+                // Backward compatibility: If dlNumber exists but forms don't, try to split
+                if (next.dlNumber && !next.dlNumberForm20 && !next.dlNumberForm21) {
+                    const parts = next.dlNumber.split(' | ');
+                    parts.forEach(part => {
+                        if (part.startsWith('FORM 20: ')) next.dlNumberForm20 = part.replace('FORM 20: ', '');
+                        if (part.startsWith('FORM 21: ')) next.dlNumberForm21 = part.replace('FORM 21: ', '');
+                    });
+                }
 
                 if (JSON.stringify(prev) === JSON.stringify(next)) {
                     return prev;
@@ -83,8 +96,12 @@ export default function Step2Page() {
     const validate = () => {
         const newErrors: Record<string, string> = {};
 
-        if (!formData.dlNumber || formData.dlNumber.length < 5) {
-            newErrors.dlNumber = "Please enter a valid Drug License number";
+        if (!formData.dlNumberForm20 || formData.dlNumberForm20.length < 5) {
+            newErrors.dlNumberForm20 = "Form 20 number is required";
+        }
+
+        if (!formData.dlNumberForm21 || formData.dlNumberForm21.length < 5) {
+            newErrors.dlNumberForm21 = "Form 21 number is required";
         }
 
         if (!formData.dlValidityStart) {
@@ -282,23 +299,61 @@ export default function Step2Page() {
                 onKeyDown={handleKeyDown}
             >
                 {/* Drug License Number */}
-                <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        Drug License Number <span className="text-red-500">*</span>
+                <div className="space-y-2">
+                    <label className="block text-gray-700 text-xs font-semibold ml-1">
+                        Drug License Numbers (Form 20 & 21) <span className="text-red-500">*</span>
                     </label>
-                    <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                            <FiShield size={18} />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-0 border border-gray-200 rounded-xl overflow-hidden bg-gray-50 focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500 transition-all">
+                        <div className="relative border-b md:border-b-0 md:border-r border-gray-200 p-0">
+                            <div className="px-4 py-1.5 bg-gray-100/50 text-[10px] font-bold text-gray-400 uppercase border-b border-gray-100">Form 20</div>
+                            <div className="relative">
+                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
+                                    <FiShield size={16} />
+                                </div>
+                                <input
+                                    type="text"
+                                    value={formData.dlNumberForm20}
+                                    onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        const nextF20 = val;
+                                        const dlNum = [
+                                            nextF20 ? `FORM 20: ${nextF20}` : null,
+                                            formData.dlNumberForm21 ? `FORM 21: ${formData.dlNumberForm21}` : null
+                                        ].filter(Boolean).join(' | ');
+                                        setFormData({ ...formData, dlNumberForm20: nextF20, dlNumber: dlNum });
+                                    }}
+                                    placeholder="DL No."
+                                    className="w-full pl-11 pr-4 py-2.5 bg-transparent focus:outline-none text-sm text-gray-900 placeholder:text-gray-400 font-mono"
+                                />
+                            </div>
+                            {errors.dlNumberForm20 && <p className="absolute bottom-2 right-4 text-[10px] text-red-500">{errors.dlNumberForm20}</p>}
                         </div>
-                        <input
-                            type="text"
-                            value={formData.dlNumber}
-                            onChange={(e) => setFormData({ ...formData, dlNumber: e.target.value.toUpperCase() })}
-                            placeholder="DL-MH-12345"
-                            className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.dlNumber ? "border-red-500" : "border-gray-200"}`}
-                        />
+
+                        <div className="relative p-0">
+                            <div className="px-4 py-1.5 bg-gray-100/50 text-[10px] font-bold text-gray-400 uppercase border-b border-gray-100">Form 21</div>
+                            <div className="relative">
+                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
+                                    <FiShield size={16} />
+                                </div>
+                                <input
+                                    type="text"
+                                    value={formData.dlNumberForm21}
+                                    onChange={(e) => {
+                                        const val = e.target.value.toUpperCase();
+                                        const nextF21 = val;
+                                        const dlNum = [
+                                            formData.dlNumberForm20 ? `FORM 20: ${formData.dlNumberForm20}` : null,
+                                            nextF21 ? `FORM 21: ${nextF21}` : null
+                                        ].filter(Boolean).join(' | ');
+                                        setFormData({ ...formData, dlNumberForm21: nextF21, dlNumber: dlNum });
+                                    }}
+                                    placeholder="DL No."
+                                    className="w-full pl-11 pr-4 py-2.5 bg-transparent focus:outline-none text-sm text-gray-900 placeholder:text-gray-400 font-mono"
+                                />
+                            </div>
+                            {errors.dlNumberForm21 && <p className="absolute bottom-2 right-4 text-[10px] text-red-500">{errors.dlNumberForm21}</p>}
+                        </div>
                     </div>
-                    {errors.dlNumber && <p className="mt-1 ml-1 text-xs text-red-500">{errors.dlNumber}</p>}
                 </div>
 
                 {/* DL Validity Dates */}

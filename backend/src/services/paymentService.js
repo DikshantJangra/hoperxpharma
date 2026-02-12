@@ -63,7 +63,11 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         );
     }
 
-    const amountPaise = rupeesToPaise(parseFloat(plan.price));
+    // GST charged ON TOP of plan price (18% = 9% CGST + 9% SGST)
+    const basePrice = parseFloat(plan.price);
+    const gstRate = 0.18;
+    const totalWithGst = Math.round((basePrice * (1 + gstRate)) * 100) / 100;
+    const amountPaise = rupeesToPaise(totalWithGst);
 
     // 3. Generate idempotency key
     const idempotencyKey = `payment_${userId}_${planId}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
@@ -95,7 +99,7 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         data: {
             storeId,
             userId,
-            amount: parseFloat(plan.price),
+            amount: totalWithGst,
             amountPaise,
             currency: plan.currency,
             status: PAYMENT_STATUS.INITIATED,
@@ -106,7 +110,10 @@ const createPaymentOrder = async (userId, storeId, planId) => {
                 planName: plan.name,
                 planDisplayName: plan.displayName,
                 billingCycle: plan.billingCycle,
-                vertical: plan.name.split('_')[0]
+                vertical: plan.name.split('_')[0],
+                basePrice: basePrice,
+                gstRate: gstRate,
+                gstAmount: Math.round((totalWithGst - basePrice) * 100) / 100
             }
         }
     });

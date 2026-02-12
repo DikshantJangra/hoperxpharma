@@ -154,11 +154,24 @@ const getUserActivity = asyncHandler(async (req, res) => {
     );
 });
 
+/**
+ * Get current user statistics
+ * @route GET /api/v1/users/me/stats
+ */
+const getMyStats = asyncHandler(async (req, res) => {
+    const stats = await userService.getUserStats(req.user.id);
+
+    res.status(200).json(
+        new ApiResponse(200, stats, 'User stats retrieved successfully')
+    );
+});
+
 module.exports = {
     getMyProfile,
     getMyPrimaryStore,
     updateMyProfile,
     getOnboardingStatus,
+    getMyStats,
     getUsers,
     createUser,
     updateUser,

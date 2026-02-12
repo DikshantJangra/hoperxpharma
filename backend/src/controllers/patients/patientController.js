@@ -221,6 +221,16 @@ const getRefillsDue = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Sync refills
+ */
+const syncRefills = asyncHandler(async (req, res) => {
+    const createdCount = await patientService.syncRefills(req.storeId);
+
+    const response = ApiResponse.success({ createdCount }, `Successfully synced refills. Created ${createdCount} new records.`);
+    res.status(response.statusCode).json(response);
+});
+
+/**
  * Process refill
  */
 const processRefill = asyncHandler(async (req, res) => {
@@ -309,7 +319,7 @@ const getDebtors = asyncHandler(async (req, res) => {
     };
 
     const { debtors, total, totalOutstanding, totalDebtors } = await patientService.getDebtors(req.storeId, filters);
-    
+
     logger.info('[getDebtors] Results:', { debtors: debtors.length, total, totalOutstanding, totalDebtors });
     logger.info('[getDebtors] First debtor:', debtors[0]);
 
@@ -317,7 +327,7 @@ const getDebtors = asyncHandler(async (req, res) => {
     // Add extra stats to response
     response.meta.totalOutstanding = totalOutstanding;
     response.meta.totalDebtors = totalDebtors;
-    
+
     logger.info('[getDebtors] Response meta:', response.meta);
 
     res.status(response.statusCode).json(response);
@@ -365,5 +375,6 @@ module.exports = {
     processPayment,
     getDebtors,
     getUnpaidInvoices,
-    syncBalance
+    syncBalance,
+    syncRefills
 };

@@ -19,6 +19,8 @@ export interface StoreIdentityData {
 
 export interface LicensingData {
     dlNumber: string;
+    dlNumberForm20?: string;
+    dlNumberForm21?: string;
     dlValidityStart: string;
     dlValidityEnd: string;
     gstin: string;

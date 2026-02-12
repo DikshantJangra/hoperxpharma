@@ -19,8 +19,32 @@ const consoleFormat = winston.format.combine(
     winston.format.timestamp({ format: 'YYYY-MM-DD HH:mm:ss' }),
     winston.format.printf(({ level, message, timestamp, correlationId, ...meta }) => {
         const corrId = correlationId ? `[${correlationId}]` : '';
-        const metaStr = Object.keys(meta).length ? JSON.stringify(meta) : '';
-        return `${timestamp} ${level} ${corrId}: ${message} ${metaStr}`;
+
+        // Winston 3 spread issue: If a string is passed as the second argument to logger.info(),
+        // it gets spread into an object with indices as keys.
+        // We detect this and join it back into a string if it looks like that.
+        const keys = Object.keys(meta);
+        const isSpreadableString = keys.length > 0 && keys.every(k => !isNaN(parseInt(k)));
+
+        let metaStr = '';
+        if (isSpreadableString) {
+            // Reconstruct the string from indices
+            metaStr = ' ' + Object.values(meta).join('');
+        } else if (keys.length > 0) {
+            // It's actual metadata objects. Stringify them nicely.
+            try {
+                // If it's a simple array (like Keys: [...]), join it with commas
+                if (keys.length > 0 && keys.every(k => !isNaN(parseInt(k))) && Array.isArray(meta)) {
+                    metaStr = ' [' + meta.join(', ') + ']';
+                } else {
+                    metaStr = ' ' + JSON.stringify(meta);
+                }
+            } catch (err) {
+                metaStr = ' [Circular or complex metadata]';
+            }
+        }
+
+        return `${timestamp} ${level} ${corrId}: ${message}${metaStr}`;
     })
 );
 
@@ -111,4 +135,3 @@ logger.withCorrelationId = (correlationId) => {
 };
 
 module.exports = logger;
-

@@ -845,6 +845,13 @@ class PatientService {
     }
 
     /**
+     * Sync refills for a store
+     */
+    async syncRefills(storeId) {
+        return await patientRepository.syncRefills(storeId);
+    }
+
+    /**
      * Process a refill
      */
     async processRefill(patientId, refillData) {
@@ -859,10 +866,10 @@ class PatientService {
             patientId,
             storeId: refillData.storeId || patient.storeId,
             prescriptionId: refillData.prescriptionId,
-            expectedRefillDate: refillData.expectedRefillDate,
+            adherenceId: refillData.adherenceId, // Link to existing reminder
             adherenceRate: refillData.adherenceRate || 1.0,
             items: refillData.items || [], // Array of { drugId, quantity, batchId }
-            soldBy: refillData.soldBy,
+            soldBy: refillData.soldBy || 'System',
             paymentMethod: refillData.paymentMethod || 'CASH',
         });
 
