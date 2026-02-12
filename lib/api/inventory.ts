@@ -124,7 +124,7 @@ export const inventoryApi = {
         if (params.limit) query.append('limit', params.limit.toString());
         if (params.search) query.append('search', params.search);
         if (params.drugId) query.append('drugId', params.drugId);
-        if (params.minQuantity) query.append('minQuantity', params.minQuantity.toString());
+        if (params.minQuantity !== undefined) query.append('minQuantity', params.minQuantity.toString());
 
         const response = await apiClient.get(`/inventory/batches?${query.toString()}`);
         return response.data; // Return body with success, data, message

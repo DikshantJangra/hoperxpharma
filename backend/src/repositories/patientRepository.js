@@ -586,9 +586,17 @@ class PatientRepository {
                 include: {
                     prescriptionItems: {
                         include: {
-                            drug: true,
+                            drug: {
+                                include: {
+                                    inventory: {
+                                        select: { mrp: true },
+                                        take: 1,
+                                        orderBy: { createdAt: 'desc' }
+                                    }
+                                }
+                            },
                             batch: {
-                                select: { mrp: true }
+                                select: { mrp: true } // Prefer direct batch MRP if available
                             }
                         }
                     }
@@ -612,8 +620,21 @@ class PatientRepository {
                 let estimatedValue = 0;
                 if (rx?.prescriptionItems) {
                     rx.prescriptionItems.forEach(item => {
-                        const mrp = parseFloat(item.batch?.mrp || item.drug?.mrp || 0);
-                        estimatedValue += (item.quantityPrescribed || 0) * mrp;
+                        // Try to find price in this order:
+                        // 1. Linked Batch MRP
+                        // 2. Drug MRP
+                        // 3. Fallback: Average/Max MRP from any batch of this drug if available
+                        let mrp = 0;
+                        if (item.batch?.mrp) {
+                            mrp = parseFloat(item.batch.mrp);
+                        } else if (item.drug?.mrp) {
+                            mrp = parseFloat(item.drug.mrp);
+                        } else if (item.drug?.inventory && item.drug.inventory.length > 0) {
+                            // If no direct MRP, take the max MRP found in inventory as a safe estimate
+                            mrp = Math.max(...item.drug.inventory.map(b => parseFloat(b.mrp || 0)));
+                        }
+
+                        estimatedValue += (item.quantityPrescribed || 1) * mrp;
                     });
                 }
 
@@ -704,11 +725,15 @@ class PatientRepository {
     async syncRefills(storeId) {
         logger.info(`[syncRefills] Syncing for store: ${storeId}`);
         // 1. Find all active prescriptions in the store
+        // 1. Find all active prescriptions in the store for ACTIVE patients
+        // AND ensuring they are actually refillable (totalRefills > 0)
         const activePrescriptions = await prisma.prescription.findMany({
             where: {
                 storeId,
-                status: 'ACTIVE',
-                deletedAt: null
+                status: { in: ['ACTIVE', 'VERIFIED'] },
+                deletedAt: null,
+                patient: { deletedAt: null },
+                totalRefills: { gt: 0 }
             },
             include: {
                 prescriptionItems: true

@@ -287,11 +287,16 @@ class InventoryRepository {
         const skip = (pageNum - 1) * limitNum;
 
         const where = {
-            storeId,
             deletedAt: null,
+            // If drugId is provided, scope by the Drug's storeId (safer if batch.storeId is desynced)
+            // If no drugId, strict scope by Batch's storeId
+            ...(drugId
+                ? { drug: { storeId } }
+                : { storeId }
+            ),
             ...(drugId && { drugId }),
             ...(expiringBefore && { expiryDate: { lte: expiringBefore } }),
-            ...(minQuantity && { baseUnitQuantity: { gte: parseInt(minQuantity) } }),
+            ...(minQuantity !== undefined && minQuantity !== null && minQuantity !== '' && { baseUnitQuantity: { gte: parseInt(minQuantity) } }),
             ...(search && {
                 OR: [
                     { batchNumber: { contains: search, mode: 'insensitive' } },
@@ -299,6 +304,14 @@ class InventoryRepository {
                 ],
             }),
         };
+
+        if (drugId) {
+            console.log('🔍 [Repo] findBatches DEBUG:', {
+                storeId,
+                drugId,
+                whereClause: JSON.stringify(where, null, 2)
+            });
+        }
 
         const [batches, total] = await Promise.all([
             prisma.inventoryBatch.findMany({

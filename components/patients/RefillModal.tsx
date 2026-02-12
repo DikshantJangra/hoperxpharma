@@ -37,7 +37,7 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
       const batchPromises = rxItems.map(async (item: any) => {
         try {
           const response = await inventoryApi.getBatches({ drugId: item.drugId, minQuantity: 1 });
-          return { drugId: item.drugId, batches: response.data || [] };
+          return { drugId: item.drugId, batches: (response as any).data || [] };
         } catch (err) {
           console.error(`Failed to fetch batches for ${item.drugId}`, err);
           return { drugId: item.drugId, batches: [] };
@@ -49,7 +49,7 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
       const initialSelected: Record<string, string> = {};
       const initialQtys: Record<string, number> = {};
 
-      results.forEach(res => {
+      results.forEach((res) => {
         batchMap[res.drugId] = res.batches;
         if (res.batches.length > 0) {
           // Auto-select nearest expiry batch
@@ -60,6 +60,7 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
         }
       });
 
+      // Initialize quantities from prescription
       rxItems.forEach((item: any) => {
         initialQtys[item.drugId] = item.quantityPrescribed || 0;
       });
@@ -70,7 +71,9 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
       setIsLoading(false);
     };
 
-    if (prescription) init();
+    if (prescription) {
+      init();
+    }
   }, [prescription]);
 
   const calculateTotals = () => {
@@ -182,7 +185,7 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
                     return (
                       <tr key={item.id} className="hover:bg-slate-50 transition-colors">
                         <td className="px-4 py-4">
-                          <p className="font-medium text-slate-900">{item.drug?.name || 'Unknown'}</p>
+                          <p className="font-medium text-slate-900">{item.drug?.name || item.drugName || 'Unknown Name'}</p>
                           <p className="text-xs text-slate-500 mt-0.5">{item.sig || 'As directed'}</p>
                         </td>
                         <td className="px-4 py-4">

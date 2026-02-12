@@ -101,11 +101,24 @@ const getBatches = asyncHandler(async (req, res) => {
     const page = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
 
+    console.log('🔍 [getBatches Controller] Input:', {
+        storeId: req.storeId,
+        drugId: req.query.drugId,
+        minQuantity: req.query.minQuantity,
+        query: req.query
+    });
+
     const { batches, total } = await inventoryService.getBatches({
         ...req.query,
         page,
         limit,
         storeId: req.storeId,
+    });
+
+    console.log('🔍 [getBatches Controller] Result:', {
+        batchCount: batches?.length,
+        total,
+        firstBatch: batches?.[0] ? { id: batches[0].id, batchNumber: batches[0].batchNumber, stock: batches[0].baseUnitQuantity } : null,
     });
 
     const response = ApiResponse.paginated(batches, {
