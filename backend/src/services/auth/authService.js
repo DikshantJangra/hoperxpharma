@@ -16,13 +16,21 @@ class AuthService {
      * Register a new user
      */
     async signup(userData) {
-        const { email, phoneNumber, password, firstName, lastName, role } = userData;
+        const { email, password, firstName, role } = userData;
+        const lastName = userData.lastName || '';
 
         // Normalize email to lowercase for case-insensitive comparison
         const normalizedEmail = email.toLowerCase().trim();
 
-        // Check if user already exists
-        const existingUser = await userRepository.existsByEmailOrPhone(normalizedEmail, phoneNumber);
+        // Generate unique placeholder phoneNumber if not provided
+        // This satisfies the @unique constraint; real phone is collected during onboarding
+        const crypto = require('crypto');
+        const phoneNumber = userData.phoneNumber || `PW-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+
+        // Check if user already exists (only check phone if a real one was provided)
+        const existingUser = userData.phoneNumber
+            ? await userRepository.existsByEmailOrPhone(normalizedEmail, phoneNumber)
+            : await userRepository.existsByEmailOrPhone(normalizedEmail, null);
         if (existingUser) {
             throw ApiError.conflict(MESSAGES.AUTH.USER_EXISTS);
         }

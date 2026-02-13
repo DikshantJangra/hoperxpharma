@@ -167,7 +167,7 @@ export const authSteps = {
         const timestamp = Date.now();
         const userData = {
             email: `dpfv-test-${timestamp}@test.hoperx.com`,
-            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
             password: 'Test@123456',
             firstName: 'DPFV',
             lastName: 'TestUser',

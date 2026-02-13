@@ -18,9 +18,13 @@ export async function cleanupDPFVData() {
                     { email: { startsWith: 'dpfv-test-', endsWith: '@test.hoperx.com' } },
                     { email: { startsWith: 'report-admin-', endsWith: '@test.hoperx.com' } },
                     { email: { startsWith: 'dpfv-audit-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'consol-17', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'credit-17', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'pdf-17', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'consol-', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'credit-', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'pdf-', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'draft-user-', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'refund-', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'gdpr-', endsWith: '@test.hoperx.com' } },
+                    { email: { startsWith: 'test-', endsWith: '@test.hoperx.com' } },
                 ]
             },
             select: { id: true }
@@ -182,18 +186,18 @@ export async function cleanupDPFVData() {
 
     } catch (error: any) {
         console.error('\n❌ [DPFV] Cleanup failed:', error.message);
-        
+
         // Check if it's a database connection error
-        if (error.message.includes('Can\'t reach database server') || 
+        if (error.message.includes('Can\'t reach database server') ||
             error.message.includes('Connection refused') ||
             error.message.includes('ECONNREFUSED') ||
-            error.code === 'P1001' || 
+            error.code === 'P1001' ||
             error.code === 'P1002') {
             console.error('\n💥 Database connection failed. Please ensure your database is running.');
             console.error('   Connection string:', process.env.DATABASE_URL?.replace(/:[^:@]+@/, ':****@'));
             process.exit(1);
         }
-        
+
         // For other errors, log but don't exit
         console.error('⚠️  Continuing despite cleanup error...\n');
     }

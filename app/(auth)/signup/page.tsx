@@ -43,9 +43,9 @@ export default function Signup() {
 
     const signupuser = async (e: React.FormEvent) => {
         e.preventDefault();
-        
+
         if (loading) return; // Prevent double submission
-        
+
         setErr("");
 
         if (!email || !password) {
@@ -74,11 +74,8 @@ export default function Signup() {
             // Name and phone will be collected during onboarding
             await authApi.signup({
                 firstName: 'User', // Placeholder - will be updated during onboarding
-                lastName: '',
                 email,
                 password,
-                confirmPassword: password,
-                phoneNumber: '0000000000' // Placeholder - will be updated during onboarding
             });
 
             toast.success('Account created! Please check your email to verify.');
@@ -187,7 +184,7 @@ export default function Signup() {
                                         {showPass ? <HiEyeOff className="text-[#000000]/20" size={18} /> : <HiEye className="text-[#000000]/20" size={18} />}
                                     </div>
                                 </div>
-                                <p className="text-xs text-gray-500 mt-1.5">Min. 8 characters</p>
+                                <p className="text-xs text-gray-500 mt-1.5">Min. 8 characters, at least 1 uppercase letter and 1 number</p>
                             </div>
 
                             <div className="h-5 text-center">

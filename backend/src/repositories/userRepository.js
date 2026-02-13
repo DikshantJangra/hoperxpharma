@@ -102,9 +102,13 @@ class UserRepository {
      * Check if user exists by email or phone
      */
     async existsByEmailOrPhone(email, phoneNumber) {
+        const conditions = [{ email }];
+        if (phoneNumber) {
+            conditions.push({ phoneNumber });
+        }
         const user = await prisma.user.findFirst({
             where: {
-                OR: [{ email }, { phoneNumber }],
+                OR: conditions,
                 deletedAt: null,
             },
         });

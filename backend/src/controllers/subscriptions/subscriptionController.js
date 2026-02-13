@@ -440,12 +440,13 @@ const markWelcomeShown = asyncHandler(async (req, res) => {
         throw ApiError.forbidden('Access denied');
     }
 
-    // Update welcome flag (idempotent - safe to call multiple times)
+    // Update welcome flag — ALWAYS update welcomeShownAt so it stays current
+    // This prevents the "isFreshUpgrade" check from re-triggering on every reload
     const updated = await prisma.subscription.update({
         where: { id: subscriptionId },
         data: {
             welcomeShown: true,
-            welcomeShownAt: subscription.welcomeShown ? subscription.welcomeShownAt : new Date()
+            welcomeShownAt: new Date()
         },
         select: {
             id: true,

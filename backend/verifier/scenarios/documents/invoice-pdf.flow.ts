@@ -29,10 +29,10 @@ export const invoicePdfScenario: Scenario = {
                 const timestamp = Date.now();
                 const signupResult = await authSteps.signup(ctx, {
                     email: `pdf-${timestamp}@test.hoperx.com`,
-                    password: 'password123',
+                    password: 'Test@123456',
                     firstName: 'PDF',
                     lastName: 'Tester',
-                    phoneNumber: `9${timestamp.toString().slice(-9)}`
+                    phoneNumber: `+919${timestamp.toString().slice(-9)}`
                 });
                 if (!signupResult.success) return signupResult;
 
@@ -44,7 +44,7 @@ export const invoicePdfScenario: Scenario = {
                             name: `PDF Store ${timestamp}`,
                             displayName: `PDF Store`,
                             email: `pdf-store-${timestamp}@test.hoperx.com`,
-                            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                             businessType: 'Retail Pharmacy'
                         } as any,
                         licenses: [],

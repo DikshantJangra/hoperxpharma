@@ -29,10 +29,10 @@ export const creditSaleScenario: Scenario = {
                 const timestamp = Date.now();
                 const signupResult = await authSteps.signup(ctx, {
                     email: `credit-${timestamp}@test.hoperx.com`,
-                    password: 'password123',
+                    password: 'Test@123456',
                     firstName: 'Credit',
                     lastName: 'Tester',
-                    phoneNumber: `9${timestamp.toString().slice(-9)}`
+                    phoneNumber: `+919${timestamp.toString().slice(-9)}`
                 });
                 if (!signupResult.success) return signupResult;
 
@@ -44,7 +44,7 @@ export const creditSaleScenario: Scenario = {
                             name: `Credit Store ${timestamp}`,
                             displayName: `Credit Store`,
                             email: `credit-store-${timestamp}@test.hoperx.com`,
-                            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                             businessType: 'Retail Pharmacy'
                         } as any,
                         licenses: [],

@@ -62,7 +62,7 @@ class MagicLinkService {
         });
 
         // Create magic link URL
-        const magicLinkUrl = `${process.env.FRONTEND_URL}/magic-link/${token}`;
+        const magicLinkUrl = `${process.env.FRONTEND_URL}/verify-magic-link?token=${token}`;
 
         // Check if user exists to customize email messaging
         const existingUser = await prisma.user.findUnique({
@@ -70,43 +70,13 @@ class MagicLinkService {
             select: { id: true, firstName: true }
         });
 
+        // Determine email mode based on whether user exists
         const isNewUser = !existingUser;
+        const emailMode = isNewUser ? 'signup' : 'login';
 
-        // Prepare email HTML using template-like structure
-        const emailHtml = this._generateMagicLinkEmail({
-            magicLinkUrl,
-            expiryMinutes: 15,
-            isNewUser,
-            firstName: existingUser?.firstName || ''
-        });
-
-        // Send email using platform config (database or env fallback)
+        // Send email using existing email service (handles OAuth, templates, and transport)
         try {
-            const platformConfigService = require('../platformConfigService');
-
-            // Get transporter from platform config (checks DB first, then env vars)
-            const transporter = await platformConfigService.getTransporter();
-
-            if (!transporter) {
-                logger.error('No SMTP configuration available for magic links');
-                // Clean up the magic link if email fails
-                await prisma.magicLink.delete({
-                    where: { token }
-                }).catch(() => { }); // Ignore cleanup errors
-                throw ApiError.serviceUnavailable(
-                    'Email service not configured. Please contact administrator to set up SMTP.'
-                );
-            }
-
-            // Get from address
-            const fromAddress = await platformConfigService.getFromAddress();
-
-            await transporter.sendMail({
-                from: fromAddress || 'noreply@hoperxpharma.com',
-                to: normalizedEmail,
-                subject: isNewUser ? 'Welcome to HopeRxPharma - Verify your email' : 'Sign in to HopeRxPharma',
-                html: emailHtml
-            });
+            await emailService.sendMagicLinkEmail(normalizedEmail, magicLinkUrl, emailMode);
 
             logger.info(`Magic link sent to ${normalizedEmail}`);
 
@@ -121,11 +91,6 @@ class MagicLinkService {
             await prisma.magicLink.delete({
                 where: { token }
             }).catch(() => { }); // Ignore cleanup errors
-
-            // Re-throw service unavailable errors with clear message
-            if (error.statusCode === 503) {
-                throw error;
-            }
 
             throw ApiError.internal('Failed to send magic link. Please check your email configuration.');
         }
@@ -192,7 +157,7 @@ class MagicLinkService {
             user = await prisma.user.create({
                 data: {
                     email,
-                    phoneNumber: '', // Will be collected during onboarding
+                    phoneNumber: `ML-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`, // Unique placeholder, updated during onboarding
                     passwordHash: '', // No password for magic link users
                     firstName,
                     lastName,

@@ -33,7 +33,7 @@ export const onboardingScenario: Scenario = {
                             name: `DPFV Test Pharmacy ${timestamp}`,
                             displayName: `Test Pharma ${timestamp}`,
                             email: `store-${timestamp}@test.hoperx.com`,
-                            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                             businessType: 'Retail Pharmacy',
                             addressLine1: '123 Test Street',
                             city: 'Mumbai',

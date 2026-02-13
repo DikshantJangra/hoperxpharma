@@ -29,10 +29,10 @@ export const consolidatedInvoiceScenario: Scenario = {
                 const timestamp = Date.now();
                 const signupResult = await authSteps.signup(ctx, {
                     email: `consol-${timestamp}@test.hoperx.com`,
-                    password: 'password123',
+                    password: 'Test@123456',
                     firstName: 'Consol',
                     lastName: 'Tester',
-                    phoneNumber: `9${timestamp.toString().slice(-9)}`
+                    phoneNumber: `+919${timestamp.toString().slice(-9)}`
                 });
                 if (!signupResult.success) return signupResult;
 
@@ -43,7 +43,7 @@ export const consolidatedInvoiceScenario: Scenario = {
                         name: `Consol Store ${timestamp}`,
                         displayName: `Consol Store`,
                         email: `consol-store-${timestamp}@test.hoperx.com`,
-                        phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                        phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                         businessType: 'Retail Pharmacy'
                     } as any,
                     licenses: [],

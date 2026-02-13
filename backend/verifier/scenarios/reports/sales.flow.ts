@@ -31,10 +31,10 @@ export const salesReportScenario: Scenario = {
                 const timestamp = Date.now();
                 const signupResult = await authSteps.signup(ctx, {
                     email: `report-admin-${timestamp}@test.hoperx.com`,
-                    password: 'password123',
+                    password: 'Test@123456',
                     firstName: 'Report',
                     lastName: 'Admin',
-                    phoneNumber: `9${timestamp.toString().slice(-9)}`
+                    phoneNumber: `+919${timestamp.toString().slice(-9)}`
                 });
 
                 if (!signupResult.success) return signupResult;
@@ -47,7 +47,7 @@ export const salesReportScenario: Scenario = {
                             name: `Report Test Pharmacy ${timestamp}`,
                             displayName: `Report Pharma ${timestamp}`,
                             email: `report-store-${timestamp}@test.hoperx.com`,
-                            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                             businessType: 'Retail Pharmacy',
                             addressLine1: 'Test Address',
                             city: 'Mumbai',
@@ -70,7 +70,7 @@ export const salesReportScenario: Scenario = {
                             storeId: result.store.id,
                             firstName: 'Test',
                             lastName: 'Patient',
-                            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                             gender: 'Male'
                         }
                     });

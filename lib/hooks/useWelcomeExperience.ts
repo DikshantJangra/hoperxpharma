@@ -24,7 +24,7 @@ export function useWelcomeExperience() {
      * Check welcome eligibility
      * Only shows if:
      * - Subscription is ACTIVE
-     * - Welcome has not been shown
+     * - Welcome has not been shown for the CURRENT billing period
      * - Payment is verified
      */
     const checkEligibility = useCallback(async () => {
@@ -40,10 +40,14 @@ export function useWelcomeExperience() {
             const wasShown = subscription?.welcomeShown === true;
             const isVerified = subscription?.paymentVerified !== false;
 
-            // Re-show welcome if subscription was activated AFTER it was last shown (Signifies an upgrade/new experience)
+            // Only re-show welcome if this is a genuinely new subscription period
+            // AND the welcome was last shown BEFORE this period started
+            // A 5-minute buffer prevents race conditions during payment processing
             const activatedAt = subscription.currentPeriodStart;
             const shownAt = subscription.welcomeShownAt;
-            const isFreshUpgrade = shownAt && activatedAt && new Date(activatedAt) > new Date(shownAt);
+            const BUFFER_MS = 5 * 60 * 1000; // 5 minutes
+            const isFreshUpgrade = wasShown && shownAt && activatedAt
+                && (new Date(activatedAt).getTime() - new Date(shownAt).getTime() > BUFFER_MS);
 
             const eligible = isActive && (!wasShown || isFreshUpgrade) && isVerified && !!subscription.id;
 
@@ -53,6 +57,8 @@ export function useWelcomeExperience() {
                 isFreshUpgrade,
                 isVerified,
                 hasId: !!subscription?.id,
+                activatedAt,
+                shownAt,
                 eligible
             });
 
@@ -74,6 +80,15 @@ export function useWelcomeExperience() {
                     currentSection: null,
                     subscriptionData,
                 });
+
+                // Immediately mark as shown in the backend to prevent re-triggering on next reload
+                // The visual welcome still shows — this just updates the timestamp
+                try {
+                    await apiClient.post(`/subscriptions/${subscription.id}/mark-welcome-shown`);
+                    console.log('[Welcome] Pre-marked as shown to prevent reload loop');
+                } catch (e) {
+                    console.warn('[Welcome] Pre-mark failed, will retry on complete:', e);
+                }
             } else {
                 console.log('[Welcome] User not eligible for welcome experience');
             }

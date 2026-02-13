@@ -29,10 +29,10 @@ export const draftScenario: Scenario = {
                 const timestamp = Date.now();
                 const signupResult = await authSteps.signup(ctx, {
                     email: `draft-user-${timestamp}@test.hoperx.com`,
-                    password: 'password123',
+                    password: 'Test@123456',
                     firstName: 'Draft',
                     lastName: 'User',
-                    phoneNumber: `9${timestamp.toString().slice(-9)}`
+                    phoneNumber: `+919${timestamp.toString().slice(-9)}`
                 });
 
                 if (!signupResult.success) return signupResult;
@@ -45,7 +45,7 @@ export const draftScenario: Scenario = {
                             name: `Draft Test Store ${timestamp}`,
                             displayName: `Draft Store`,
                             email: `draft-store-${timestamp}@test.hoperx.com`,
-                            phoneNumber: `9${timestamp.toString().slice(-9)}`,
+                            phoneNumber: `+919${timestamp.toString().slice(-9)}`,
                             businessType: 'Retail Pharmacy',
                             addressLine1: 'Draft Lane',
                             city: 'Mumbai',

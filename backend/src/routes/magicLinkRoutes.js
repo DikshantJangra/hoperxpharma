@@ -1,8 +1,7 @@
 const express = require('express');
 const router = express.Router();
-const magicLinkService = require('../services/magicLinkService');
+const magicLinkService = require('../services/auth/magicLinkService');
 const logger = require('../config/logger');
-const { generateTokens } = require('../services/auth/tokenService');
 
 // Rate limiting middleware (simple in-memory implementation)
 const emailRateLimiter = new Map();
@@ -34,7 +33,7 @@ function checkRateLimit(email) {
  */
 router.post('/send-magic-link', async (req, res) => {
     try {
-        const { email, mode } = req.body;
+        const { email } = req.body;
 
         if (!email) {
             return res.status(400).json({
@@ -52,14 +51,6 @@ router.post('/send-magic-link', async (req, res) => {
             });
         }
 
-        // Validate mode
-        if (mode && !['login', 'signup'].includes(mode)) {
-            return res.status(400).json({
-                success: false,
-                message: 'Mode must be either "login" or "signup"'
-            });
-        }
-
         // Check rate limit
         try {
             checkRateLimit(email);
@@ -70,23 +61,24 @@ router.post('/send-magic-link', async (req, res) => {
             });
         }
 
-        // Send magic link
-        const result = await magicLinkService.sendMagicLink(email, mode || 'login');
+        // Send magic link — new service handles both signup & login transparently
+        const result = await magicLinkService.sendMagicLink(email);
 
         return res.status(200).json(result);
     } catch (error) {
         logger.error('Send magic link error:', error);
 
-        // Handle specific error cases
-        if (error.message.includes('No account found')) {
-            return res.status(404).json({
+        // Handle rate-limit errors from the service layer
+        if (error.statusCode === 429) {
+            return res.status(429).json({
                 success: false,
                 message: error.message
             });
         }
 
-        if (error.message.includes('already exists')) {
-            return res.status(409).json({
+        // Handle SMTP not configured
+        if (error.statusCode === 503) {
+            return res.status(503).json({
                 success: false,
                 message: error.message
             });
@@ -94,7 +86,7 @@ router.post('/send-magic-link', async (req, res) => {
 
         return res.status(500).json({
             success: false,
-            message: 'Failed to send magic link: ' + error.message
+            message: 'Failed to send magic link. Please try again.'
         });
     }
 });
