@@ -352,59 +352,77 @@ class SmartImportService {
     }
 
     _formatValue(key, value) {
-        if (value === undefined || value === null || value === '') return null;
+        if (value === undefined || value === null) return null;
+        const stringValue = String(value).trim();
+        if (stringValue === '') return null;
 
         switch (key) {
             case 'Quantity':
             case 'Free Quantity':
             case 'Age': {
-                const parsedInt = parseInt(value);
-                if (isNaN(parsedInt)) throw new Error('Must be a number');
+                const parsedInt = Math.floor(parseFloat(stringValue.replace(/,/g, '')));
+                if (isNaN(parsedInt)) throw new Error('Must be a valid number');
                 return parsedInt;
             }
             case 'MRP':
             case 'Purchase Rate':
             case 'GST Rate':
             case 'Amount': {
-                const parsedFloat = parseFloat(value);
+                const parsedFloat = parseFloat(stringValue.replace(/[^0-9.]/g, ''));
                 if (isNaN(parsedFloat)) return 0;
-                return parsedFloat;
+                return Math.max(0, parsedFloat);
             }
             case 'Expiry Date':
             case 'Date':
             case 'Refill Date':
-                return this._parseDate(value);
+                return this._parseDate(stringValue);
             case 'Phone Number': {
-                const phone = String(value).replace(/\D/g, '');
-                if (phone.length !== 10) throw new Error('Phone must be 10 digits');
-                return phone;
+                const phone = stringValue.replace(/\D/g, '');
+                if (phone.length < 10) throw new Error('Phone must be at least 10 digits');
+                return phone.slice(-10);
             }
             default:
-                return String(value).trim();
+                return stringValue;
         }
     }
 
     _parseDate(value) {
         if (value instanceof Date) return value;
-
-        const text = String(value).trim();
+        const text = String(value).trim().replace(/[.\-]/g, '/'); // Normalize separators to /
 
         // MM/YYYY -> last day of month
-        if (/^\d{1,2}\/\d{4}$/.test(text)) {
-            const [month, year] = text.split('/');
+        const mmYyyyMatch = text.match(/^(\d{1,2})\/(\d{4})$/);
+        if (mmYyyyMatch) {
+            const month = parseInt(mmYyyyMatch[1]);
+            const year = parseInt(mmYyyyMatch[2]);
+            if (month < 1 || month > 12) throw new Error('Invalid month');
             return new Date(year, month, 0);
         }
 
         // DD/MM/YYYY
-        if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(text)) {
-            const [day, month, year] = text.split('/');
+        const ddMmYyyyMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if (ddMmYyyyMatch) {
+            const day = parseInt(ddMmYyyyMatch[1]);
+            const month = parseInt(ddMmYyyyMatch[2]);
+            const year = parseInt(ddMmYyyyMatch[3]);
+            if (month < 1 || month > 12) throw new Error('Invalid month');
+            return new Date(year, month - 1, day);
+        }
+
+        // YYYY/MM/DD (Normalized from YYYY-MM-DD)
+        const yyyyMmDdMatch = text.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+        if (yyyyMmDdMatch) {
+            const year = parseInt(yyyyMmDdMatch[1]);
+            const month = parseInt(yyyyMmDdMatch[2]);
+            const day = parseInt(yyyyMmDdMatch[3]);
+            if (month < 1 || month > 12) throw new Error('Invalid month');
             return new Date(year, month - 1, day);
         }
 
         const timestamp = Date.parse(text);
         if (!isNaN(timestamp)) return new Date(timestamp);
 
-        throw new Error(`Invalid date format '${text}'`);
+        throw new Error(`Invalid date format '${value}'. Use DD/MM/YYYY or MM/YYYY.`);
     }
 }
 

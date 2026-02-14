@@ -377,6 +377,36 @@ const importData = asyncHandler(async (req, res) => {
     }
 });
 
+/**
+ * Request profile picture upload URL for onboarding
+ */
+const requestProfileUpload = asyncHandler(async (req, res) => {
+    const { fileName } = req.body;
+    const result = await require('../../services/onboarding/onboardingAssetService').requestProfileUpload(req.user.id, fileName);
+
+    const response = ApiResponse.success(result);
+    res.status(response.statusCode).json(response);
+});
+
+/**
+ * Process profile picture upload for onboarding
+ */
+const processProfileUpload = asyncHandler(async (req, res) => {
+    const { tempKey, fileName } = req.body;
+    const result = await require('../../services/onboarding/onboardingAssetService').processProfileUpload(
+        tempKey,
+        req.user.id,
+        fileName
+    );
+
+    if (!result.success) {
+        throw ApiError.badRequest(result.error);
+    }
+
+    const response = ApiResponse.success(result, 'Profile picture uploaded successfully');
+    res.status(response.statusCode).json(response);
+});
+
 module.exports = {
     getProgress,
     createStore,
@@ -391,6 +421,8 @@ module.exports = {
     processLicenseUpload,
     setSetupMode,
     resetMode,
+    requestProfileUpload,
+    processProfileUpload,
     getImportInstructions,
     importData
 };

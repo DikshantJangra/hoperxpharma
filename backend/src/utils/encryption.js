@@ -31,6 +31,9 @@ function getEncryptionKey(keyType = 'whatsapp') {
         throw new Error(`${keyType.toUpperCase()}_ENCRYPTION_KEY environment variable is required`);
     }
 
+    // Log for debugging
+    console.log(`[Encryption] Using secret for ${keyType}: len=${secret.length}, start=${secret[0]}, end=${secret[secret.length - 1]}`);
+
     // Use PBKDF2 to derive a proper 256-bit key
     const salt = keyType === 'smtp' ? 'smtp-salt' : 'whatsapp-salt';
     return crypto.pbkdf2Sync(secret, salt, 100000, 32, 'sha512');
@@ -73,23 +76,41 @@ function encryptToken(plaintext, keyType = 'whatsapp') {
 function decryptToken(ciphertext, keyType = 'whatsapp') {
     if (!ciphertext) return null;
 
-    const key = getEncryptionKey(keyType);
     const data = Buffer.from(ciphertext, 'base64');
 
-    const salt = data.subarray(0, SALT_LENGTH);
-    const iv = data.subarray(SALT_LENGTH, TAG_POSITION);
-    const tag = data.subarray(TAG_POSITION, ENCRYPTED_POSITION);
-    const encrypted = data.subarray(ENCRYPTED_POSITION);
+    // Check if it's likely an unencrypted token (Google tokens are usually shorter and not 96-byte prefixed)
+    if (data.length < 96) {
+        return ciphertext;
+    }
 
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    decipher.setAuthTag(tag);
+    try {
+        const key = getEncryptionKey(keyType);
 
-    const decrypted = Buffer.concat([
-        decipher.update(encrypted),
-        decipher.final(),
-    ]);
+        const salt = data.subarray(0, SALT_LENGTH);
+        const iv = data.subarray(SALT_LENGTH, TAG_POSITION);
+        const tag = data.subarray(TAG_POSITION, ENCRYPTED_POSITION);
+        const encrypted = data.subarray(ENCRYPTED_POSITION);
 
-    return decrypted.toString('utf8');
+        const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+        decipher.setAuthTag(tag);
+
+        const decrypted = Buffer.concat([
+            decipher.update(encrypted),
+            decipher.final(),
+        ]);
+
+        return decrypted.toString('utf8');
+    } catch (error) {
+        // Log the failure for debugging without exposing the token
+        console.error(`[Encryption] Decryption failed for keyType: ${keyType}. This usually happens if the encryption key in .env has changed.`, {
+            error: error.message,
+            length: data.length
+        });
+
+        // Return null to indicate that authentication must be re-performed
+        // instead of returning garbage (ciphertext) to the caller
+        return null;
+    }
 }
 
 /**

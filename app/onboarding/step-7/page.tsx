@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
-import { FiArrowRight, FiArrowLeft, FiUsers, FiPlus, FiUser, FiPhone, FiShield, FiLock, FiRefreshCw, FiEdit2, FiTrash2 } from "react-icons/fi";
+import { FiArrowRight, FiArrowLeft, FiUsers, FiPlus, FiUser, FiPhone, FiShield, FiLock, FiRefreshCw, FiEdit2, FiTrash2, FiMail } from "react-icons/fi";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 
 const ROLES = ["Pharmacist", "Manager", "Cashier", "Assistant"];
@@ -44,9 +44,12 @@ export default function Step7Page() {
     };
 
     const validatePassword = (password: string, confirmPassword: string) => {
-        if (!password) return "";
-        if (password.length < 6) {
-            return "Password must be at least 6 characters";
+        if (!password) return "Password is required";
+        if (password.length < 8) {
+            return "Password must be at least 8 characters";
+        }
+        if (!/[A-Z]/.test(password) || !/[0-9]/.test(password)) {
+            return "Include at least one uppercase letter and one number";
         }
         if (password !== confirmPassword) {
             return "Passwords do not match";
@@ -148,14 +151,26 @@ export default function Step7Page() {
             icon={<FiUsers size={28} />}
         >
             <div className="space-y-6">
-                {/* Admin Info */}
-                <div className="p-4 bg-blue-50/50 border border-blue-100 rounded-xl flex items-start gap-3">
-                    <div className="mt-0.5 text-blue-500">
-                        <FiShield size={18} />
+                {/* Team Info & Gmail Notice */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="p-4 bg-blue-50/50 border border-blue-100 rounded-xl flex items-start gap-3">
+                        <div className="mt-0.5 text-blue-500">
+                            <FiShield size={18} />
+                        </div>
+                        <div>
+                            <div className="text-sm font-semibold text-blue-900">You are automatically added as Admin</div>
+                            <div className="text-xs text-blue-700 mt-0.5">Full access to all features and settings</div>
+                        </div>
                     </div>
-                    <div>
-                        <div className="text-sm font-semibold text-blue-900">You are automatically added as Admin</div>
-                        <div className="text-xs text-blue-700 mt-0.5">Full access to all features and settings</div>
+
+                    <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-xl flex items-start gap-3">
+                        <div className="mt-0.5 text-emerald-500">
+                            <FiMail size={18} />
+                        </div>
+                        <div>
+                            <div className="text-sm font-semibold text-emerald-900">Credentials via Email</div>
+                            <div className="text-xs text-emerald-700 mt-0.5">Team members will receive their login PIN and temporary password via email once setup is complete.</div>
+                        </div>
                     </div>
                 </div>
 
@@ -206,7 +221,10 @@ export default function Step7Page() {
                         <div className="space-y-4">
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="group">
-                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Name <span className="text-red-500">*</span></label>
+                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                                        <span>Full Name <span className="text-red-500">*</span></span>
+                                        <span className="text-[10px] text-gray-400">{formData.name.length}/100</span>
+                                    </label>
                                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
                                             <FiUser size={18} />
@@ -217,7 +235,7 @@ export default function Step7Page() {
                                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                             maxLength={100}
                                             className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
-                                            placeholder="Enter full name"
+                                            placeholder="e.g. Rahul Sharma"
                                         />
                                     </div>
                                 </div>
@@ -248,19 +266,19 @@ export default function Step7Page() {
                                     <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Email <span className="text-red-500">*</span></label>
                                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                            <FiUser size={18} />
+                                            <FiMail size={18} />
                                         </div>
                                         <input
                                             type="email"
                                             value={formData.email}
                                             onChange={(e) => {
-                                                setFormData({ ...formData, email: e.target.value });
+                                                setFormData({ ...formData, email: e.target.value.toLowerCase() });
                                                 setEmailError(validateEmail(e.target.value));
                                             }}
                                             maxLength={100}
                                             className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none transition-all text-sm text-gray-900 ${emailError ? 'border-red-500 focus:border-red-500' : 'border-gray-200 focus:border-emerald-500'
                                                 }`}
-                                            placeholder="user@example.com"
+                                            placeholder="rahul@hoperx.com"
                                         />
                                     </div>
                                     {emailError && (
@@ -268,7 +286,32 @@ export default function Step7Page() {
                                     )}
                                 </div>
                                 <div className="group">
-                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Password <span className="text-red-500">*</span></label>
+                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Role <span className="text-red-500">*</span></label>
+                                    <div className="relative">
+                                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
+                                            <FiShield size={18} />
+                                        </div>
+                                        <select
+                                            value={formData.role}
+                                            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                                            className="w-full pl-11 pr-10 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 appearance-none"
+                                        >
+                                            {ROLES.map(role => (
+                                                <option key={role} value={role}>{role}</option>
+                                            ))}
+                                        </select>
+                                        <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="group">
+                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                                        <span>Password <span className="text-red-500">*</span></span>
+                                    </label>
                                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
                                             <FiLock size={18} />
@@ -290,9 +333,6 @@ export default function Step7Page() {
                                         <p className="text-xs text-red-500 mt-1 ml-1">{passwordError}</p>
                                     )}
                                 </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="group">
                                     <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Confirm Password <span className="text-red-500">*</span></label>
                                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
@@ -313,52 +353,37 @@ export default function Step7Page() {
                                         />
                                     </div>
                                 </div>
-                                <div>{/* Empty div to balance the grid layout */}</div>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div className="group">
-                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Role <span className="text-red-500">*</span></label>
-                                    <div className="relative">
-                                        <select
-                                            value={formData.role}
-                                            onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                                            className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 appearance-none"
-                                        >
-                                            {ROLES.map(role => (
-                                                <option key={role} value={role}>{role}</option>
-                                            ))}
-                                        </select>
-                                        <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                            <div className="group max-w-sm">
+                                <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Quick Login PIN <span className="text-red-500">*</span></label>
+                                <div className="flex gap-2">
+                                    <div className="relative flex-1 transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
+                                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
+                                            <FiLock size={18} />
                                         </div>
+                                        <input
+                                            type="text"
+                                            value={formData.pin}
+                                            onChange={(e) => {
+                                                const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                                                setFormData({ ...formData, pin: val });
+                                            }}
+                                            placeholder="4-digit PIN"
+                                            maxLength={4}
+                                            className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 font-mono tracking-[0.2em]"
+                                        />
                                     </div>
+                                    <button
+                                        onClick={generatePIN}
+                                        className="px-4 py-3 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-xl font-medium hover:bg-emerald-100 transition-colors flex items-center gap-2 group-active:scale-95 transform transition-transform"
+                                        title="Generate Random PIN"
+                                        type="button"
+                                    >
+                                        <FiRefreshCw size={18} />
+                                    </button>
                                 </div>
-                                <div className="group">
-                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">PIN <span className="text-red-500">*</span></label>
-                                    <div className="flex gap-2">
-                                        <div className="relative flex-1 transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                                <FiLock size={18} />
-                                            </div>
-                                            <input
-                                                type="text"
-                                                value={formData.pin}
-                                                onChange={(e) => setFormData({ ...formData, pin: e.target.value.slice(0, 4) })}
-                                                placeholder="4-digit PIN"
-                                                maxLength={4}
-                                                className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 font-mono"
-                                            />
-                                        </div>
-                                        <button
-                                            onClick={generatePIN}
-                                            className="px-4 py-3 bg-white border border-gray-200 text-gray-600 rounded-xl font-medium hover:bg-gray-50 hover:border-gray-300 transition-colors flex items-center gap-2"
-                                            title="Generate Random PIN"
-                                        >
-                                            <FiRefreshCw size={18} />
-                                        </button>
-                                    </div>
-                                </div>
+                                <p className="text-[10px] text-gray-400 mt-1 ml-1 italic">Used for fast login on the POS screen</p>
                             </div>
 
                             <div className="flex gap-3 pt-2">

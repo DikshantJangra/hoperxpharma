@@ -29,6 +29,10 @@ export interface StoreData {
     whatsapp?: string;
     is24x7?: boolean;
     homeDelivery?: boolean;
+    profilePic?: string;
+    profileBio?: string;
+    contactName?: string;
+    storeLogo?: string;
 }
 
 export interface LicenseData {

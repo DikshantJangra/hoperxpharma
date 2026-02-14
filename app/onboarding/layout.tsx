@@ -3,12 +3,17 @@
 import { OnboardingProvider, useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { FiCheck } from "react-icons/fi";
+import { FiCheck, FiUser, FiLogOut } from "react-icons/fi";
+import { useState } from "react";
+import { useAuthStore } from "@/lib/store/auth-store";
 import Logo from "@/components/ui/Logo";
 
 function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
     const { state, isSaving, lastSaved } = useOnboarding();
+    const { user, logout } = useAuthStore();
     const router = useRouter();
+    const [isProfileOpen, setIsProfileOpen] = useState(false);
+    const [isProgressOpen, setIsProgressOpen] = useState(false);
 
     const steps = [
         { number: 1, title: "Identity", path: "/onboarding/step-1" },
@@ -64,17 +69,112 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                     </div>
 
                     <div className="flex items-center gap-4">
-                        <div className="text-right hidden sm:block">
-                            <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider mb-0.5">Step {state.currentStep} of 10</p>
-                            <p className="text-xs text-gray-400 font-medium">
-                                {steps.find(s => s.number === state.currentStep)?.title || "Onboarding"}
-                            </p>
+                        <div className="relative">
+                            <button
+                                onClick={() => setIsProgressOpen(!isProgressOpen)}
+                                className="flex items-center gap-4 hover:bg-gray-50 p-1.5 rounded-xl transition-colors text-left"
+                            >
+                                <div className="text-right hidden sm:block">
+                                    <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wider mb-0.5">Step {state.currentStep} of 10</p>
+                                    <p className="text-xs text-gray-400 font-medium">
+                                        {steps.find(s => s.number === state.currentStep)?.title || "Onboarding"}
+                                    </p>
+                                </div>
+                                <div className="w-24 md:w-32 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                                    <div
+                                        className="h-full bg-emerald-500 rounded-full transition-all duration-700 ease-out shadow-[0_0_10px_rgba(16,185,129,0.4)]"
+                                        style={{ width: `${progress}%` }}
+                                    ></div>
+                                </div>
+                            </button>
+
+                            {isProgressOpen && (
+                                <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-gray-100 py-3 z-[60] animate-in fade-in slide-in-from-top-2 duration-200">
+                                    <div className="px-4 pb-2 mb-2 border-b border-gray-50">
+                                        <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Setup Progress</p>
+                                    </div>
+                                    <div className="max-h-[60vh] overflow-y-auto px-2 space-y-1">
+                                        {steps.map((step) => {
+                                            const isCompleted = state.completedSteps.includes(step.number);
+                                            const isCurrent = step.number === state.currentStep;
+                                            const isUpcoming = !isCompleted && !isCurrent;
+
+                                            return (
+                                                <button
+                                                    key={step.number}
+                                                    onClick={() => {
+                                                        if (isCompleted || step.number <= state.currentStep) {
+                                                            router.push(step.path);
+                                                            setIsProgressOpen(false);
+                                                        }
+                                                    }}
+                                                    disabled={isUpcoming}
+                                                    className={`w-full flex items-center gap-3 p-2.5 rounded-xl transition-all ${isCurrent
+                                                        ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
+                                                        : isUpcoming
+                                                            ? "opacity-40 cursor-not-allowed"
+                                                            : "hover:bg-gray-50 text-gray-600"
+                                                        }`}
+                                                >
+                                                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${isCompleted ? "bg-emerald-500 text-white" : isCurrent ? "bg-emerald-200 text-emerald-700" : "bg-gray-100 text-gray-400"
+                                                        }`}>
+                                                        {isCompleted ? <FiCheck size={12} /> : step.number}
+                                                    </div>
+                                                    <span className="text-xs font-semibold">{step.title}</span>
+                                                    {isCurrent && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {isProgressOpen && (
+                                <div className="fixed inset-0 z-50" onClick={() => setIsProgressOpen(false)}></div>
+                            )}
                         </div>
-                        <div className="w-32 md:w-48 h-1.5 bg-gray-100 rounded-full overflow-hidden">
-                            <div
-                                className="h-full bg-emerald-500 rounded-full transition-all duration-700 ease-out shadow-[0_0_10px_rgba(16,185,129,0.4)]"
-                                style={{ width: `${progress}%` }}
-                            ></div>
+
+                        {/* Profile Icon */}
+                        <div className="relative">
+                            <button
+                                onClick={() => setIsProfileOpen(!isProfileOpen)}
+                                className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 hover:bg-emerald-100 transition-colors overflow-hidden"
+                            >
+                                {state.data.storeIdentity.profilePic || user?.avatarUrl || user?.faceDataUrl ? (
+                                    <img src={state.data.storeIdentity.profilePic || user?.avatarUrl || user?.faceDataUrl} alt="Profile" className="w-full h-full object-cover" />
+                                ) : (
+                                    <FiUser size={20} />
+                                )}
+                            </button>
+
+                            {isProfileOpen && (
+                                <div className="absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 py-2 z-[60] animate-in fade-in slide-in-from-top-2 duration-200">
+                                    <div className="px-4 py-2 border-b border-gray-50 mb-1">
+                                        <p className="text-xs font-bold text-gray-900 truncate">
+                                            {state.data.storeIdentity.ownerFirstName ? `${state.data.storeIdentity.ownerFirstName} ${state.data.storeIdentity.ownerLastName || ''}` : `${user?.firstName} ${user?.lastName}`}
+                                        </p>
+                                        <p className="text-[10px] text-gray-500 truncate">{user?.email}</p>
+                                    </div>
+                                    <button
+                                        onClick={async () => {
+                                            await logout();
+                                            router.push('/login');
+                                        }}
+                                        className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 transition-colors"
+                                    >
+                                        <FiLogOut size={16} />
+                                        Logout
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Click outside to close */}
+                            {isProfileOpen && (
+                                <div
+                                    className="fixed inset-0 z-50"
+                                    onClick={() => setIsProfileOpen(false)}
+                                ></div>
+                            )}
                         </div>
                     </div>
                 </div>

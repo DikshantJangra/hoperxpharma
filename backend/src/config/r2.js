@@ -1,6 +1,6 @@
 const { S3Client } = require('@aws-sdk/client-s3');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
-const { PutObjectCommand, GetObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { PutObjectCommand, GetObjectCommand, DeleteObjectCommand, CopyObjectCommand } = require('@aws-sdk/client-s3');
 
 // Initialize R2 client with S3-compatible endpoint
 const r2Client = new S3Client({
@@ -113,6 +113,22 @@ async function streamToBuffer(stream) {
     return Buffer.concat(chunks);
 }
 
+/**
+ * Copy an object within R2
+ * @param {string} sourceKey - Source object key
+ * @param {string} destinationKey - Destination object key
+ * @returns {Promise<void>}
+ */
+async function copyObject(sourceKey, destinationKey) {
+    const command = new CopyObjectCommand({
+        Bucket: BUCKET_NAME,
+        CopySource: `${BUCKET_NAME}/${sourceKey}`,
+        Key: destinationKey,
+    });
+
+    await r2Client.send(command);
+}
+
 module.exports = {
     r2Client,
     BUCKET_NAME,
@@ -123,5 +139,6 @@ module.exports = {
     uploadObject,
     getObject,
     deleteObject,
+    copyObject,
     streamToBuffer,
 };

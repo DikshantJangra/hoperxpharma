@@ -212,40 +212,51 @@ class StoreGmailOAuthService {
             return null;
         }
 
+        return this.getAuthenticatedClientFromTokens({
+            refreshToken: account.gmailRefreshToken,
+            accessToken: account.gmailAccessToken,
+            expiryDate: account.gmailTokenExpiry,
+            accountId: account.id // Pass accountId to update DB if refreshed
+        });
+    }
+
+    /**
+     * Get authenticated client from raw tokens (supports onboarding)
+     */
+    async getAuthenticatedClientFromTokens({ refreshToken, accessToken, expiryDate, accountId = null }) {
+        if (!this.oauth2Client || !refreshToken) return null;
+
         try {
-            // Decrypt tokens
-            const refreshToken = decryptSMTPPassword(account.gmailRefreshToken);
-            let accessToken = account.gmailAccessToken
-                ? decryptSMTPPassword(account.gmailAccessToken)
-                : null;
+            const decRefreshToken = decryptSMTPPassword(refreshToken);
+            let decAccessToken = accessToken ? decryptSMTPPassword(accessToken) : null;
 
-            // Check if access token is expired
-            const isExpired = !account.gmailTokenExpiry ||
-                new Date(account.gmailTokenExpiry) < new Date();
+            if (!decRefreshToken) {
+                throw new Error('Gmail connection expired or corrupted. Please re-connect your Google account in the previous step.');
+            }
 
-            if (isExpired || !accessToken) {
-                // Refresh the access token
+            const isExpired = !expiryDate || new Date(expiryDate) < new Date();
+
+            if (isExpired || !decAccessToken) {
                 const client = new google.auth.OAuth2(
                     process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID,
                     process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET
                 );
-                client.setCredentials({ refresh_token: refreshToken });
+                client.setCredentials({ refresh_token: decRefreshToken });
                 const { credentials } = await client.refreshAccessToken();
 
-                accessToken = credentials.access_token;
+                decAccessToken = credentials.access_token;
+                expiryDate = credentials.expiry_date;
 
-                // Update stored tokens
-                await prisma.emailAccount.update({
-                    where: { id: accountId },
-                    data: {
-                        gmailAccessToken: encryptSMTPPassword(accessToken),
-                        gmailTokenExpiry: credentials.expiry_date
-                            ? new Date(credentials.expiry_date)
-                            : new Date(Date.now() + 3600000)
-                    }
-                });
-
-                logger.info(`Gmail access token refreshed for account ${accountId}`);
+                // Sync back to DB if account exists
+                if (accountId) {
+                    await prisma.emailAccount.update({
+                        where: { id: accountId },
+                        data: {
+                            gmailAccessToken: encryptSMTPPassword(decAccessToken),
+                            gmailTokenExpiry: expiryDate ? new Date(expiryDate) : new Date(Date.now() + 3600000)
+                        }
+                    });
+                }
             }
 
             const client = new google.auth.OAuth2(
@@ -253,13 +264,13 @@ class StoreGmailOAuthService {
                 process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET
             );
             client.setCredentials({
-                access_token: accessToken,
-                refresh_token: refreshToken
+                access_token: decAccessToken,
+                refresh_token: decRefreshToken
             });
 
             return client;
         } catch (error) {
-            logger.error(`Failed to get authenticated Gmail client for account ${accountId}:`, error);
+            logger.error('Failed to get authenticated Gmail client from tokens:', error);
             return null;
         }
     }
@@ -272,38 +283,49 @@ class StoreGmailOAuthService {
      */
     async sendEmail(accountId, { to, subject, html, cc, bcc }) {
         const auth = await this.getAuthenticatedClient(accountId);
+        if (!auth) throw new Error('Gmail not connected or token expired');
 
-        if (!auth) {
-            throw new Error('Gmail not connected or token expired. Please reconnect.');
-        }
+        const account = await prisma.emailAccount.findUnique({ where: { id: accountId } });
+        return this.sendEmailDirect(auth, account.email, { to, subject, html, cc, bcc });
+    }
 
-        const account = await prisma.emailAccount.findUnique({
-            where: { id: accountId }
-        });
+    /**
+     * Send email using an already authenticated client and sender email
+     */
+    /**
+     * Send email using an already authenticated client and sender email
+     */
+    async sendEmailDirect(auth, fromEmail, { to, subject, html, bodyHtml, cc, bcc }) {
+        // Use html or bodyHtml (for compatibility)
+        const content = html || bodyHtml || '';
 
-        const fromEmail = account.email;
+        // Helper to encode headers according to RFC 2047 if they contain non-ASCII characters
+        const encodeHeader = (str) => {
+            if (!str) return '';
+            // checking for non-ascii characters
+            // eslint-disable-next-line no-control-regex
+            if (/[^\x00-\x7F]/.test(str)) {
+                return `=?utf-8?B?${Buffer.from(str, 'utf8').toString('base64')}?=`;
+            }
+            return str;
+        };
 
-        // Create RFC 2822 formatted email
         const toHeader = Array.isArray(to) ? to.join(', ') : to;
         const messageParts = [
-            `From: ${fromEmail}`,
+            `From: ${encodeHeader(fromEmail)} <${fromEmail}>`, // Format as "Name <email>" if possible, but here we just have email often
             `To: ${toHeader}`,
-            `Subject: ${subject}`,
+            `Subject: ${encodeHeader(subject)}`,
             'MIME-Version: 1.0',
             'Content-Type: text/html; charset=utf-8'
         ];
 
-        if (cc && cc.length) {
-            messageParts.splice(2, 0, `Cc: ${Array.isArray(cc) ? cc.join(', ') : cc}`);
-        }
-        if (bcc && bcc.length) {
-            messageParts.splice(2, 0, `Bcc: ${Array.isArray(bcc) ? bcc.join(', ') : bcc}`);
-        }
+        if (cc && cc.length) messageParts.splice(2, 0, `Cc: ${Array.isArray(cc) ? cc.join(', ') : cc}`);
+        if (bcc && bcc.length) messageParts.splice(2, 0, `Bcc: ${Array.isArray(bcc) ? bcc.join(', ') : bcc}`);
 
-        messageParts.push('', html);
+        messageParts.push('', content);
         const message = messageParts.join('\n');
 
-        // Base64 encode the message (URL-safe)
+        // The entire message (headers + body) is then base64url encoded for the API payload
         const encodedMessage = Buffer.from(message)
             .toString('base64')
             .replace(/\+/g, '-')
@@ -314,17 +336,10 @@ class StoreGmailOAuthService {
             const gmail = google.gmail({ version: 'v1', auth });
             const result = await gmail.users.messages.send({
                 userId: 'me',
-                requestBody: {
-                    raw: encodedMessage
-                }
+                requestBody: { raw: encodedMessage }
             });
 
-            logger.info(`Email sent via Gmail API from ${fromEmail}`, { messageId: result.data.id, to: toHeader });
-
-            return {
-                success: true,
-                messageId: result.data.id
-            };
+            return { success: true, messageId: result.data.id };
         } catch (error) {
             logger.error(`Failed to send email via Gmail API:`, error);
             throw new Error(`Failed to send email: ${error.message}`);

@@ -155,13 +155,6 @@ async function processLogoUpload(tempKey, userId, originalFileName) {
     }
 }
 
-module.exports = {
-    requestLogoUpload,
-    processLogoUpload,
-    requestLicenseUpload,
-    processLicenseUpload,
-};
-
 // ============================================================================
 // License Document Upload Functions
 // ============================================================================
@@ -279,3 +272,89 @@ async function processLicenseUpload(tempKey, userId, licenseType) {
         };
     }
 }
+
+// ============================================================================
+// Profile Picture Upload Functions
+// ============================================================================
+
+const MAX_PROFILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const MAX_PROFILE_DIMENSION = 500; // 500px
+
+async function requestProfileUpload(userId, fileName) {
+    const tempKey = `tmp/onboarding/${userId}/profile/${uuidv4()}-${fileName}`;
+    const uploadUrl = await getPresignedUploadUrl(tempKey, TEMP_UPLOAD_EXPIRY);
+
+    return {
+        uploadUrl,
+        tempKey,
+        expiresIn: TEMP_UPLOAD_EXPIRY,
+    };
+}
+
+async function processProfileUpload(tempKey, userId, fileName) {
+    try {
+        const response = await getObject(tempKey);
+        const buffer = await streamToBuffer(response.Body);
+        const originalSize = buffer.length;
+
+        if (originalSize > MAX_PROFILE_SIZE) {
+            await deleteObject(tempKey);
+            return {
+                success: false,
+                error: `Profile picture size exceeds maximum allowed size of ${MAX_PROFILE_SIZE / 1024 / 1024} MB.`,
+            };
+        }
+
+        const mimeType = response.ContentType || 'application/octet-stream';
+        if (!isValidImageType(mimeType)) {
+            await deleteObject(tempKey);
+            return {
+                success: false,
+                error: 'Invalid file type. Only JPEG, PNG, and WebP images are allowed.',
+            };
+        }
+
+        const { buffer: processedBuffer, mimeType: finalMimeType } = await processImage(
+            buffer,
+            mimeType,
+            MAX_PROFILE_DIMENSION,
+            IMAGE_QUALITY
+        );
+
+        const finalFileName = `profile-${Date.now()}.webp`;
+        const processedKey = `tmp/onboarding/${userId}/profile/${finalFileName}`;
+
+        await uploadObject(processedKey, processedBuffer, finalMimeType);
+        await deleteObject(tempKey);
+
+        const publicUrl = getPublicUrl(processedKey);
+
+        return {
+            success: true,
+            url: publicUrl,
+            processedKey: processedKey
+        };
+    } catch (error) {
+        logger.error('Error processing profile picture upload:', error);
+
+        try {
+            await deleteObject(tempKey);
+        } catch (cleanupError) {
+            logger.error('Error cleaning up temp file:', cleanupError);
+        }
+
+        return {
+            success: false,
+            error: error.message || 'Failed to process profile picture upload.',
+        };
+    }
+}
+
+module.exports = {
+    requestLogoUpload,
+    processLogoUpload,
+    requestLicenseUpload,
+    processLicenseUpload,
+    requestProfileUpload,
+    processProfileUpload,
+};

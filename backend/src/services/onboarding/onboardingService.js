@@ -11,6 +11,7 @@ const supplierService = require('../suppliers/supplierService');
 const patientService = require('../patients/patientService');
 const saleService = require('../sales/saleService');
 const inventoryRepository = require('../../repositories/inventoryRepository');
+const emailService = require('../email/emailService');
 
 /**
  * Onboarding Service - Business logic for onboarding process
@@ -80,7 +81,7 @@ class OnboardingService {
         }
 
         // Default to user email if store email is missing
-        const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+        const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, preferences: true } });
         const storeEmail = store.email || user.email;
 
         // CRITICAL: Check if store with this email already exists
@@ -114,13 +115,36 @@ class OnboardingService {
             }
         }
 
+        // Fetch saved progress for sensitive tokens established during wizard (e.g. Gmail OAuth tokens)
+        // because we strip these tokens when sending progress to the frontend for security.
+        const progress = await prisma.onboardingProgress.findUnique({ where: { userId } });
+        const savedIntegrations = progress?.data?.integrations || {};
+
+        // Merge integrations (prioritize saved sensitive tokens if connected)
+        const finalIntegrations = integrations ? { ...integrations } : {};
+        if (savedIntegrations.email && savedIntegrations.email.connected) {
+            finalIntegrations.email = {
+                ...(finalIntegrations.email || {}),
+                ...savedIntegrations.email
+            };
+        }
+        if (savedIntegrations.whatsapp && savedIntegrations.whatsapp.connected) {
+            finalIntegrations.whatsapp = {
+                ...(finalIntegrations.whatsapp || {}),
+                ...savedIntegrations.whatsapp
+            };
+        }
+
+        const { storeLogo, contactName, ...sanitizedStore } = store;
+
         const storeData = {
-            ...store,
+            ...sanitizedStore,
             displayName: store.displayName || store.name || 'My Pharmacy',
             businessType: Array.isArray(store.businessType) ? store.businessType.join(',') : store.businessType,
+            logoUrl: storeLogo || null,
             email: storeEmail,
-            phoneNumber: store.phoneNumber || '', // Empty string is allowed
-            // gstin, dlNumber, and pan are now kept as they belong to Store table
+            phoneNumber: store.phoneNumber || '',
+            contactName: contactName // Keep for user update logic in repository
         };
 
         // Create store with all data atomically
@@ -131,7 +155,7 @@ class OnboardingService {
             suppliers,
             users,
             userId,
-            integrations || null
+            finalIntegrations
         );
 
         // Create store settings with POS and inventory configuration
@@ -160,32 +184,23 @@ class OnboardingService {
         if (store.storeLogo && store.storeLogo.includes('/tmp/onboarding/')) {
             try {
                 const logoUrl = store.storeLogo;
-                // Extract key from URL
-                // Assuming URL format: https://domain/key or similar
-                // We rely on the fact that we know the key structure contains /tmp/onboarding/
                 const urlObj = new URL(logoUrl);
-                const tempKey = urlObj.pathname.substring(1); // Remove leading slash
+                const tempKey = urlObj.pathname.substring(1);
 
                 if (tempKey && tempKey.includes('tmp/onboarding/')) {
                     const fileName = tempKey.split('/').pop();
                     const finalKey = `objects/store-assets/${createdStore.id}/logo/${fileName}`;
 
-                    // Copy object
                     await copyObject(tempKey, finalKey);
-
-                    // Get new public URL
                     const newPublicUrl = getPublicUrl(finalKey);
 
-                    // Update store
                     await prisma.store.update({
                         where: { id: createdStore.id },
                         data: { logoUrl: newPublicUrl }
                     });
 
-                    // Update local object for return
                     createdStore.logoUrl = newPublicUrl;
 
-                    // Delete temp object (async, don't wait)
                     deleteObject(tempKey).catch(err =>
                         logger.error('Failed to delete temp logo after migration', err)
                     );
@@ -194,13 +209,64 @@ class OnboardingService {
                 }
             } catch (err) {
                 logger.error('Failed to migrate onboarding logo to store assets', err);
-                // Don't fail the request, just log it. The temp URL might still work for a while.
+            }
+        }
+
+        // Send welcome email to owner
+        this.sendOwnerWelcomeEmail(createdStore.id, {
+            email: storeEmail,
+            name: `${store.ownerFirstName || ''} ${store.ownerLastName || ''}`.trim() || store.contactName
+        }, userId).catch(err =>
+            logger.error('Failed to send owner welcome email', err)
+        );
+
+        // Update User Profile (Always do this if data is provided)
+        if (store.profilePic || store.profileBio || store.contactName) {
+            try {
+                let finalProfileUrl = store.profilePic;
+
+                if (store.profilePic && store.profilePic.includes('/tmp/onboarding/')) {
+                    const urlObj = new URL(store.profilePic);
+                    const tempKey = urlObj.pathname.substring(1);
+
+                    if (tempKey && tempKey.includes('tmp/onboarding/')) {
+                        const fileName = tempKey.split('/').pop();
+                        const finalKey = `objects/user-avatars/${userId}/${fileName}`;
+
+                        await copyObject(tempKey, finalKey);
+                        finalProfileUrl = getPublicUrl(finalKey);
+
+                        deleteObject(tempKey).catch(err =>
+                            logger.error('Failed to delete temp profile pic after migration', err)
+                        );
+
+                        logger.info(`Migrated profile pic from ${tempKey} to ${finalKey}`);
+                    }
+                }
+
+                const firstName = store.contactName ? store.contactName.split(' ')[0] : undefined;
+                const lastName = store.contactName ? store.contactName.split(' ').slice(1).join(' ') : undefined;
+
+                await prisma.user.update({
+                    where: { id: userId },
+                    data: {
+                        firstName: firstName || undefined,
+                        lastName: lastName || undefined,
+                        faceDataUrl: finalProfileUrl || undefined,
+                        preferences: store.profileBio ? {
+                            ...(user.preferences || {}),
+                            bio: store.profileBio
+                        } : undefined
+                    }
+                });
+            } catch (err) {
+                logger.error('Failed to update onboarding profile data', err);
             }
         }
 
         // Send welcome emails to team members if email integration is configured
-        if (users && users.length > 0 && integrations && integrations.email && integrations.email.connected) {
-            this.sendTeamWelcomeEmails(createdStore, users, integrations.email).catch(err =>
+        if (users && users.length > 0) {
+            this.sendTeamWelcomeEmails(createdStore.id, users, userId).catch(err =>
                 logger.error('Failed to send team welcome emails', err)
             );
         }
@@ -216,64 +282,115 @@ class OnboardingService {
         };
     }
 
+    async sendOwnerWelcomeEmail(storeId, owner, adminUserId) {
+        const store = await prisma.store.findUnique({ where: { id: storeId } });
+        const storeName = store?.displayName || store?.name || 'Your Pharmacy';
+
+        const emailData = {
+            to: owner.email,
+            subject: `Welcome to HopeRx Pharma - ${storeName} is Live!`,
+            bodyHtml: `
+                <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px; border: 1px solid #f0f0f0; border-radius: 16px; background-color: #ffffff; color: #1a1a1a;">
+                    <div style="text-align: center; margin-bottom: 30px;">
+                        <h1 style="color: #10b981; font-size: 28px; font-weight: 800; margin: 0;">HopeRx Pharma</h1>
+                        <p style="color: #6b7280; font-size: 14px; margin-top: 5px;">Modern Pharmacy Management</p>
+                    </div>
+                    
+                    <h2 style="color: #111827; font-size: 20px; font-weight: 700; border-bottom: 2px solid #f3f4f6; padding-bottom: 15px; margin-bottom: 20px;">Congratulations! Your Pharmacy is Live</h2>
+                    
+                    <p style="font-size: 16px; line-height: 1.6;">Hello <strong>${owner.name || 'Owner'}</strong>,</p>
+                    <p style="font-size: 16px; line-height: 1.6;">Your store <strong>${storeName}</strong> has been successfully set up on HopeRx Pharma. You now have full access to your pharmacy management dashboard.</p>
+                    
+                    <div style="background-color: #f9fafb; padding: 25px; border-radius: 12px; margin: 30px 0; border: 1px solid #f3f4f6;">
+                        <p style="margin: 0 0 15px 0; font-weight: 700; color: #374151; font-size: 14px; text-transform: uppercase;">Getting Started</p>
+                        <ul style="padding-left: 20px; font-size: 15px; line-height: 1.8;">
+                            <li>Manage your <strong>Inventory</strong> and Stocks</li>
+                            <li>Start <strong>Billing</strong> with our fast POS</li>
+                            <li>Track <strong>Sales</strong> and <strong>Revenue</strong></li>
+                            <li>Manage <strong>Patients</strong> and <strong>Prescriptions</strong></li>
+                        </ul>
+                    </div>
+
+                    <div style="text-align: center; margin-top: 40px;">
+                        <a href="${process.env.FRONTEND_URL || 'https://app.hoperx.com'}/dashboard" 
+                           style="display: inline-block; padding: 16px 36px; background-color: #10b981; color: #ffffff; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 16px; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);">
+                            Go to Dashboard
+                        </a>
+                    </div>
+
+                    <div style="margin-top: 50px; padding-top: 20px; border-top: 1px solid #f3f4f6; font-size: 12px; color: #9ca3af; text-align: center;">
+                        <p>This is an automated message from your HopeRx Pharma account.</p>
+                        <p style="margin-top: 10px;">&copy; ${new Date().getFullYear()} HopeRx Pharma. All rights reserved.</p>
+                    </div>
+                </div>
+            `,
+        };
+
+        await emailService.sendEmail(storeId, emailData, adminUserId, { type: 'OWNER_WELCOME', id: storeId });
+        logger.info(`Owner welcome email sent to: ${owner.email}`);
+    }
+
     /**
-     * Send welcome emails to newly added team members
+     * Send welcome emails to newly added team members using central emailService
      */
-    async sendTeamWelcomeEmails(store, users, emailConfig) {
-        const nodemailer = require('nodemailer');
-
-        // Create transporter using the credentials provided during onboarding
-        const transporter = nodemailer.createTransport({
-            host: emailConfig.host || (emailConfig.provider === 'GMAIL' ? 'smtp.gmail.com' : null),
-            port: emailConfig.port || 465,
-            secure: emailConfig.port == 465 || emailConfig.provider === 'GMAIL',
-            auth: {
-                user: emailConfig.email,
-                pass: emailConfig.password
-            }
-        });
-
-        const storeName = store.displayName || store.name;
+    async sendTeamWelcomeEmails(storeId, users, adminUserId) {
+        const store = await prisma.store.findUnique({ where: { id: storeId } });
+        const storeName = store?.displayName || store?.name || 'Your Pharmacy';
 
         for (const user of users) {
             try {
-                const subject = `Welcome to the team at ${storeName}`;
-                const html = `
-                    <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 8px;">
-                        <h2 style="color: #10b981;">Welcome to ${storeName}!</h2>
-                        <p>Hello ${user.name},</p>
-                        <p>You have been added as a <strong>${user.role}</strong> to the HopeRxPharma dashboard for ${storeName}.</p>
-                        
-                        <div style="background-color: #f9fafb; padding: 15px; border-radius: 6px; margin: 20px 0;">
-                            <p style="margin: 0; font-weight: bold; color: #374151;">Your Entry Details:</p>
-                            <ul style="color: #4b5563; margin-top: 10px;">
-                                <li><strong>Email:</strong> ${user.email}</li>
-                                <li><strong>Role:</strong> ${user.role}</li>
-                                <li><strong>Security PIN:</strong> ${user.pin}</li>
-                            </ul>
-                        </div>
-
-                        <p>Please use your email and the password set during onboarding to log in. You will need your 4-digit PIN for high-security actions in the system.</p>
-                        
-                        <a href="${process.env.FRONTEND_URL || 'http://localhost:3000'}/login" 
-                           style="display: inline-block; padding: 12px 24px; background-color: #10b981; color: white; text-decoration: none; border-radius: 6px; font-weight: bold; margin-top: 10px;">
-                            Go to Dashboard
-                        </a>
-
-                        <hr style="margin: 30px 0; border: 0; border-top: 1px solid #e5e7eb;" />
-                        <p style="font-size: 12px; color: #6b7280; text-align: center;">
-                            © ${new Date().getFullYear()} HopeRxPharma. All rights reserved.
-                        </p>
-                    </div>
-                `;
-
-                await transporter.sendMail({
-                    from: `"${storeName}" <${emailConfig.email}>`,
+                const emailData = {
                     to: user.email,
-                    subject,
-                    html
-                });
+                    subject: `Welcome to the team at ${storeName}`,
+                    bodyHtml: `
+                        <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px; border: 1px solid #f0f0f0; border-radius: 16px; background-color: #ffffff; color: #1a1a1a;">
+                            <div style="text-align: center; margin-bottom: 30px;">
+                                <h1 style="color: #10b981; font-size: 28px; font-weight: 800; margin: 0;">HopeRx Pharma</h1>
+                                <p style="color: #6b7280; font-size: 14px; margin-top: 5px;">Modern Pharmacy Management</p>
+                            </div>
+                            
+                            <h2 style="color: #111827; font-size: 20px; font-weight: 700; border-bottom: 2px solid #f3f4f6; padding-bottom: 15px; margin-bottom: 20px;">Welcome to ${storeName}!</h2>
+                            
+                            <p style="font-size: 16px; line-height: 1.6;">Hello <strong>${user.name}</strong>,</p>
+                            <p style="font-size: 16px; line-height: 1.6;">You have been successfully added as a <span style="background-color: #ecfdf5; color: #065f46; padding: 2px 8px; rounded: 4px; font-weight: 600;">${user.role}</span> to the pharmacy management portal.</p>
+                            
+                            <div style="background-color: #f9fafb; padding: 25px; border-radius: 12px; margin: 30px 0; border: 1px solid #f3f4f6;">
+                                <p style="margin: 0 0 15px 0; font-weight: 700; color: #374151; font-size: 14px; text-transform: uppercase; tracking: 0.05em;">Your Login Credentials</p>
+                                <table style="width: 100%; font-size: 15px;">
+                                    <tr>
+                                        <td style="padding: 5px 0; color: #6b7280;">Login Email:</td>
+                                        <td style="padding: 5px 0; font-weight: 600;">${user.email}</td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 5px 0; color: #6b7280;">Security PIN:</td>
+                                        <td style="padding: 5px 0;"><code style="background: #ffffff; padding: 4px 8px; border: 1px solid #e5e7eb; border-radius: 4px; font-family: monospace; font-weight: bold; font-size: 16px; color: #10b981;">${user.pin}</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td style="padding: 5px 0; color: #6b7280;">Temporary Password:</td>
+                                        <td style="padding: 5px 0; font-weight: 600;">${user.password || 'As set by Admin'}</td>
+                                    </tr>
+                                </table>
+                            </div>
 
+                            <p style="font-size: 14px; color: #4b5563; line-height: 1.6;">Please use these credentials to access the pharmacy's point of sale and back-office management system.</p>
+                            
+                            <div style="text-align: center; margin-top: 40px;">
+                                <a href="${process.env.FRONTEND_URL || 'https://app.hoperx.com'}/login" 
+                                   style="display: inline-block; padding: 16px 36px; background-color: #10b981; color: #ffffff; text-decoration: none; border-radius: 12px; font-weight: 700; font-size: 16px; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);">
+                                    Access Dashboard
+                                </a>
+                            </div>
+
+                            <div style="margin-top: 50px; padding-top: 20px; border-top: 1px solid #f3f4f6; font-size: 12px; color: #9ca3af; text-align: center;">
+                                <p>You received this because an administrator at <strong>${storeName}</strong> added you to their team.</p>
+                                <p style="margin-top: 10px;">&copy; ${new Date().getFullYear()} HopeRx Pharma. All rights reserved.</p>
+                            </div>
+                        </div>
+                    `,
+                };
+
+                // sendEmail automatically handles OAuth vs SMTP based on store's primary account
+                await emailService.sendEmail(storeId, emailData, adminUserId, { type: 'TEAM_INVITATION', id: user.email });
                 logger.info(`Welcome email sent to team member: ${user.email}`);
             } catch (err) {
                 logger.error(`Failed to send welcome email to ${user.email}:`, err);
@@ -357,22 +474,37 @@ class OnboardingService {
     }
 
     async processPatients(storeId, data) {
+        logger.info(`[Import] Processing ${data.length} patients for store ${storeId}`);
         const chunkSize = 20;
+        let successCount = 0;
+        let failCount = 0;
+
         for (let i = 0; i < data.length; i += chunkSize) {
             const chunk = data.slice(i, i + chunkSize);
-            await Promise.all(chunk.map(async (item) => {
+            await Promise.all(chunk.map(async (item, idx) => {
                 try {
                     // Smart Import outputs 'Patient Name' (canonical)
                     const fullName = item['Patient Name'] || item['Name'] || item['First Name'] || 'Unknown Patient';
                     const nameParts = fullName.trim().split(/\s+/);
-                    const firstName = nameParts[0] || 'Unknown';
-                    const lastName = nameParts.slice(1).join(' ') || '';
+                    let firstName = nameParts[0] || 'Unknown';
+                    let lastName = nameParts.slice(1).join(' '); // Allow empty string for last name if not present
+
+                    // Fallback for empty last name if needed (Prisma might require it)
+                    if (!lastName) lastName = '';
+
+                    const phoneNumber = item['Phone Number'] || item['Phone'];
+
+                    if (!phoneNumber) {
+                        logger.warn(`[Import] Skipping patient row ${i + idx}: Missing phone number`);
+                        failCount++;
+                        return;
+                    }
 
                     await patientService.createPatient({
                         storeId,
                         firstName,
                         lastName,
-                        phoneNumber: item['Phone Number'] || item['Phone'],
+                        phoneNumber: phoneNumber,
                         email: item['Email'],
                         gender: item['Gender'],
                         age: item['Age'] ? parseInt(item['Age']) : undefined,
@@ -380,14 +512,24 @@ class OnboardingService {
                         city: item['City'],
                         state: item['State'],
                         pinCode: item['Pincode'],
+                    }).then(() => {
+                        successCount++;
                     }).catch(err => {
-                        logger.error(`Patient detailed import failed for ${firstName} ${lastName}:`, err.message);
+                        // Check for unique constraint violation (P2002) which is common for duplicates
+                        if (err.code === 'P2002') {
+                            logger.info(`[Import] Patient already exists: ${phoneNumber}`);
+                        } else {
+                            logger.error(`[Import] Patient creation failed for ${firstName} ${lastName}: ${err.message}`);
+                        }
+                        failCount++;
                     });
                 } catch (e) {
-                    logger.error(`Patient record processing failed:`, e.message);
+                    logger.error(`[Import] Patient record processing error:`, e.message);
+                    failCount++;
                 }
             }));
         }
+        logger.info(`[Import] Patient import finished. Success: ${successCount}, Failed: ${failCount}`);
     }
 
     async processInventory(storeId, data, userId) {

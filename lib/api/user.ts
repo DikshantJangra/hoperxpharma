@@ -106,6 +106,8 @@ export interface UserProfile {
     hasPassword?: boolean;
     storeUsers: StoreUser[];
     preferences?: any;
+    avatarUrl?: string;
+    faceDataUrl?: string;
     createdAt: string;
     updatedAt: string;
 }

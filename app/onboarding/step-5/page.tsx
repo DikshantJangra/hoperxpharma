@@ -469,7 +469,10 @@ export default function Step5Page() {
                                 </h3>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="md:col-span-2">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Address Line 1</label>
+                                        <div className="flex justify-between items-center mb-1.5 ml-1">
+                                            <label className="block text-gray-700 text-xs font-semibold">Address Line 1</label>
+                                            <span className="text-[10px] text-gray-400 font-medium">{formData.addressLine1.length}/255</span>
+                                        </div>
                                         <input
                                             type="text"
                                             value={formData.addressLine1}
@@ -481,22 +484,30 @@ export default function Step5Page() {
                                     </div>
 
                                     <div className="md:col-span-2">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Address Line 2</label>
+                                        <div className="flex justify-between items-center mb-1.5 ml-1">
+                                            <label className="block text-gray-700 text-xs font-semibold">Address Line 2</label>
+                                            <span className="text-[10px] text-gray-400 font-medium">{formData.addressLine2.length}/255</span>
+                                        </div>
                                         <input
                                             type="text"
                                             value={formData.addressLine2}
                                             onChange={(e) => handleFieldChange('addressLine2', e.target.value)}
+                                            maxLength={255}
                                             className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
                                             placeholder="Area, Landmark"
                                         />
                                     </div>
 
                                     <div>
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">City</label>
+                                        <div className="flex justify-between items-center mb-1.5 ml-1">
+                                            <label className="block text-gray-700 text-xs font-semibold">City</label>
+                                            <span className="text-[10px] text-gray-400 font-medium">{formData.city.length}/100</span>
+                                        </div>
                                         <input
                                             type="text"
                                             value={formData.city}
                                             onChange={(e) => handleFieldChange('city', e.target.value)}
+                                            maxLength={100}
                                             className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
                                             placeholder="Mumbai"
                                         />
@@ -535,6 +546,21 @@ export default function Step5Page() {
                                             maxLength={6}
                                         />
                                         {errors.pinCode && <p className="text-xs text-red-500 mt-1 ml-1">{errors.pinCode}</p>}
+                                    </div>
+
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1.5 ml-1">
+                                            <label className="block text-gray-700 text-xs font-semibold">Delivery Area</label>
+                                            <span className="text-[10px] text-gray-400 font-medium">{formData.deliveryArea.length}/255</span>
+                                        </div>
+                                        <input
+                                            type="text"
+                                            value={formData.deliveryArea}
+                                            onChange={(e) => handleFieldChange('deliveryArea', e.target.value)}
+                                            maxLength={255}
+                                            className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
+                                            placeholder="e.g. South Mumbai, Bandra"
+                                        />
                                     </div>
                                 </div>
                             </div>

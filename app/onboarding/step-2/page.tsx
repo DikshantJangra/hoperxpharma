@@ -93,6 +93,14 @@ export default function Step2Page() {
         return gstinRegex.test(gstin);
     };
 
+    const validateDL = (dl: string) => {
+        // Indian DL numbers usually start with state code (2 letters)
+        // Followed by some combination of zone/district and unique number
+        // Examples: MH-RAI-123456, DL-SW-12345, MH-WZ-2-123456, KA/BNG/123
+        const dlRegex = /^[A-Z]{2}[-\/][A-Z0-9\-\/]{5,40}$/;
+        return dlRegex.test(dl);
+    };
+
     const validate = () => {
         const newErrors: Record<string, string> = {};
 
@@ -105,16 +113,16 @@ export default function Step2Page() {
             pan: formData.pan.trim()
         };
 
-        if (!trimmedData.dlNumberForm20 || trimmedData.dlNumberForm20.length < 5) {
+        if (!trimmedData.dlNumberForm20) {
             newErrors.dlNumberForm20 = "Form 20 number is required";
-        } else if (trimmedData.dlNumberForm20.length > 50) {
-            newErrors.dlNumberForm20 = "Form 20 number is too long";
+        } else if (!validateDL(trimmedData.dlNumberForm20)) {
+            newErrors.dlNumberForm20 = "Invalid format (e.g., MH-RAI-123456)";
         }
 
-        if (!trimmedData.dlNumberForm21 || trimmedData.dlNumberForm21.length < 5) {
+        if (!trimmedData.dlNumberForm21) {
             newErrors.dlNumberForm21 = "Form 21 number is required";
-        } else if (trimmedData.dlNumberForm21.length > 50) {
-            newErrors.dlNumberForm21 = "Form 21 number is too long";
+        } else if (!validateDL(trimmedData.dlNumberForm21)) {
+            newErrors.dlNumberForm21 = "Invalid format (e.g., MH-RAI-123456)";
         }
 
         if (!trimmedData.dlValidityStart) {
@@ -126,11 +134,16 @@ export default function Step2Page() {
         }
 
         if (trimmedData.dlValidityStart && trimmedData.dlValidityEnd) {
-            if (new Date(trimmedData.dlValidityEnd) <= new Date(trimmedData.dlValidityStart)) {
+            const startDate = new Date(trimmedData.dlValidityStart);
+            const endDate = new Date(trimmedData.dlValidityEnd);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+
+            if (endDate <= startDate) {
                 newErrors.dlValidityEnd = "End date must be after start date";
             }
-            if (new Date(trimmedData.dlValidityEnd) <= new Date()) {
-                newErrors.dlValidityEnd = "License must be valid (not expired)";
+            if (endDate <= today) {
+                newErrors.dlValidityEnd = "License has expired";
             }
         }
 
@@ -323,7 +336,12 @@ export default function Step2Page() {
                     </label>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-0 border border-gray-200 rounded-xl overflow-hidden bg-gray-50 focus-within:ring-2 focus-within:ring-emerald-500/20 focus-within:border-emerald-500 transition-all">
                         <div className="relative border-b md:border-b-0 md:border-r border-gray-200 p-0">
-                            <div className="px-4 py-1.5 bg-gray-100/50 text-[10px] font-bold text-gray-400 uppercase border-b border-gray-100">Form 20</div>
+                            <div className="px-4 py-1.5 bg-gray-100/50 text-[10px] font-bold text-gray-400 uppercase border-b border-gray-100 flex justify-between">
+                                <span>Form 20</span>
+                                <span className={formData.dlNumberForm20.length > 35 ? 'text-amber-500' : ''}>
+                                    {formData.dlNumberForm20.length}/40
+                                </span>
+                            </div>
                             <div className="relative">
                                 <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
                                     <FiShield size={16} />
@@ -332,7 +350,7 @@ export default function Step2Page() {
                                     type="text"
                                     value={formData.dlNumberForm20}
                                     onChange={(e) => {
-                                        const val = e.target.value.toUpperCase().slice(0, 50);
+                                        const val = e.target.value.toUpperCase().slice(0, 40);
                                         setFormData(prev => ({
                                             ...prev,
                                             dlNumberForm20: val,
@@ -340,7 +358,7 @@ export default function Step2Page() {
                                         }));
                                     }}
                                     placeholder="DL No."
-                                    maxLength={50}
+                                    maxLength={40}
                                     className="w-full pl-11 pr-4 py-2.5 bg-transparent focus:outline-none text-sm text-gray-900 placeholder:text-gray-400 font-mono"
                                 />
                             </div>
@@ -348,7 +366,12 @@ export default function Step2Page() {
                         </div>
 
                         <div className="relative p-0">
-                            <div className="px-4 py-1.5 bg-gray-100/50 text-[10px] font-bold text-gray-400 uppercase border-b border-gray-100">Form 21</div>
+                            <div className="px-4 py-1.5 bg-gray-100/50 text-[10px] font-bold text-gray-400 uppercase border-b border-gray-100 flex justify-between">
+                                <span>Form 21</span>
+                                <span className={formData.dlNumberForm21.length > 35 ? 'text-amber-500' : ''}>
+                                    {formData.dlNumberForm21.length}/40
+                                </span>
+                            </div>
                             <div className="relative">
                                 <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
                                     <FiShield size={16} />
@@ -357,7 +380,7 @@ export default function Step2Page() {
                                     type="text"
                                     value={formData.dlNumberForm21}
                                     onChange={(e) => {
-                                        const val = e.target.value.toUpperCase().slice(0, 50);
+                                        const val = e.target.value.toUpperCase().slice(0, 40);
                                         setFormData(prev => ({
                                             ...prev,
                                             dlNumberForm21: val,
@@ -366,7 +389,7 @@ export default function Step2Page() {
                                         }));
                                     }}
                                     placeholder="DL No."
-                                    maxLength={50}
+                                    maxLength={40}
                                     className="w-full pl-11 pr-4 py-2.5 bg-transparent focus:outline-none text-sm text-gray-900 placeholder:text-gray-400 font-mono"
                                 />
                             </div>
@@ -450,8 +473,11 @@ export default function Step2Page() {
 
                 {/* PAN */}
                 <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        PAN <span className="text-gray-400 font-normal">(Optional)</span>
+                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                        <span>PAN <span className="text-gray-400 font-normal">(Optional)</span></span>
+                        <span className={`text-[10px] ${formData.pan.length === 10 ? 'text-emerald-500' : 'text-gray-400'}`}>
+                            {formData.pan.length}/10
+                        </span>
                     </label>
                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">

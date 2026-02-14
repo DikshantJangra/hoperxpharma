@@ -133,6 +133,14 @@ export default function Step8Page() {
                                 ))}
                             </div>
 
+                            {/* Business vs Personal Prompt */}
+                            <div className="p-4 bg-amber-50/50 border border-amber-100 rounded-2xl">
+                                <p className="text-[11px] font-bold text-amber-800 uppercase tracking-wider mb-2">Recommendation</p>
+                                <p className="text-xs text-amber-700 leading-relaxed">
+                                    We recommend using a <strong>Google Workspace (Business)</strong> email for your pharmacy to ensure higher sending limits and professional branding.
+                                </p>
+                            </div>
+
                             <button
                                 onClick={handleGoogleConnect}
                                 disabled={isConnecting}
@@ -155,22 +163,53 @@ export default function Step8Page() {
                             </p>
                         </div>
                     ) : (
-                        <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl animate-in fade-in zoom-in duration-500">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center text-white shadow-lg">
-                                        <FiCheckCircle size={20} />
+                        <div className="space-y-4 animate-in fade-in zoom-in duration-500">
+                            <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-2xl">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-xl bg-emerald-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/20">
+                                            <FiCheckCircle size={20} />
+                                        </div>
+                                        <div>
+                                            <p className="text-[10px] uppercase font-bold tracking-widest text-emerald-600">Securely Connected</p>
+                                            <p className="text-sm font-black text-gray-900">{state.data.integrations.email?.email || "Connected Account"}</p>
+                                        </div>
                                     </div>
-                                    <div>
-                                        <p className="text-[10px] uppercase font-black tracking-widest text-emerald-600">Securely Connected</p>
-                                        <p className="text-sm font-bold text-gray-900">{state.data.integrations.email?.email || "Connected Account"}</p>
-                                    </div>
+                                    <button
+                                        onClick={handleDisconnect}
+                                        className="px-4 py-2 text-[10px] font-black text-red-500 border border-red-100 rounded-xl bg-white hover:bg-red-50 hover:border-red-200 transition-all uppercase tracking-widest shadow-sm active:scale-95"
+                                    >
+                                        Revoke Access
+                                    </button>
                                 </div>
+                            </div>
+
+                            {/* Live Test Section */}
+                            <div className="p-5 border-2 border-emerald-100 bg-white rounded-2xl shadow-sm">
+                                <div className="flex items-center gap-3 mb-4">
+                                    <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center">
+                                        <MdEmail size={18} />
+                                    </div>
+                                    <h4 className="text-sm font-black text-gray-800 uppercase tracking-tight">Live Test</h4>
+                                </div>
+                                <p className="text-xs text-gray-500 leading-relaxed mb-4">
+                                    Verify your connection by sending a professional test email to your registration address (<span className="text-gray-900 font-bold">{state.data.storeIdentity.email}</span>).
+                                </p>
                                 <button
-                                    onClick={handleDisconnect}
-                                    className="px-4 py-2 text-[10px] font-black text-red-500 border border-red-100 rounded-xl bg-white hover:bg-red-50 hover:border-red-200 transition-all uppercase tracking-widest shadow-sm active:scale-95"
+                                    onClick={async () => {
+                                        try {
+                                            toast.loading("Sending test email...", { id: "test-email" });
+                                            // emailApi.sendTestEmail should be implemented in emailApi
+                                            await emailApi.sendTestEmail();
+                                            toast.success("Test email sent! Check your inbox.", { id: "test-email" });
+                                        } catch (err) {
+                                            toast.error("Failed to send test email.", { id: "test-email" });
+                                        }
+                                    }}
+                                    className="w-full py-3 bg-gray-900 text-white rounded-xl font-black text-xs uppercase tracking-widest hover:bg-gray-800 transition-all active:scale-95 flex items-center justify-center gap-2"
                                 >
-                                    Revoke Access
+                                    <MdEmail size={14} />
+                                    Send Experience Email
                                 </button>
                             </div>
                         </div>
@@ -216,17 +255,26 @@ export default function Step8Page() {
                     >
                         Back
                     </button>
-                    <button
-                        onClick={handleNext}
-                        disabled={!isConnected}
-                        className={`flex items-center gap-2 px-8 py-3.5 rounded-xl font-bold transition-all ${isConnected
-                            ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 hover:scale-105"
-                            : "bg-gray-100 text-gray-400"
-                            }`}
-                    >
-                        Next Step
-                        <FiArrowRight />
-                    </button>
+                    <div className="flex gap-3">
+                        {!isConnected && (
+                            <button
+                                onClick={handleNext}
+                                className="px-6 py-3.5 text-gray-500 font-bold hover:text-gray-700 hover:bg-gray-50 rounded-xl transition-colors"
+                            >
+                                Skip for Now
+                            </button>
+                        )}
+                        <button
+                            onClick={handleNext}
+                            className={`flex items-center gap-2 px-8 py-3.5 rounded-xl font-bold transition-all ${isConnected
+                                ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/20 hover:scale-105"
+                                : "bg-emerald-50 text-emerald-600 border border-emerald-100 hover:bg-emerald-100/50"
+                                }`}
+                        >
+                            {isConnected ? "Continue" : "Continue without Gmail"}
+                            <FiArrowRight />
+                        </button>
+                    </div>
                 </div>
             </div>
         </OnboardingCard>

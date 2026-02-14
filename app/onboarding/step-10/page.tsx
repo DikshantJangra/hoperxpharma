@@ -15,6 +15,7 @@ export default function Step10Page() {
     const router = useRouter();
     const { refreshUserData } = useAuthStore();
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [expandedImport, setExpandedImport] = useState<string | null>(null);
 
     useEffect(() => {
         setCurrentStep(10);
@@ -44,13 +45,40 @@ export default function Step10Page() {
             }
 
             const licenses: any[] = [];
-            if (state.data.licensing.dlNumber) {
+
+            // Add Drug License Form 20 if present
+            if (state.data.licensing.dlNumberForm20) {
+                licenses.push({
+                    type: 'Drug License (Form 20)' as const,
+                    licenseNumber: state.data.licensing.dlNumberForm20,
+                    issuedBy: "State Authority",
+                    issuedDate: state.data.licensing.dlValidityStart || new Date().toISOString(),
+                    expiryDate: state.data.licensing.dlValidityEnd || new Date().toISOString(),
+                    documentUrl: state.data.licensing.dlDocument || null,
+                });
+            }
+
+            // Add Drug License Form 21 if present
+            if (state.data.licensing.dlNumberForm21) {
+                licenses.push({
+                    type: 'Drug License (Form 21)' as const,
+                    licenseNumber: state.data.licensing.dlNumberForm21,
+                    issuedBy: "State Authority",
+                    issuedDate: state.data.licensing.dlValidityStart || new Date().toISOString(),
+                    expiryDate: state.data.licensing.dlValidityEnd || new Date().toISOString(),
+                    documentUrl: state.data.licensing.dlDocument || null,
+                });
+            }
+
+            // Fallback for generic Drug License if forms aren't used
+            if (!state.data.licensing.dlNumberForm20 && !state.data.licensing.dlNumberForm21 && state.data.licensing.dlNumber) {
                 licenses.push({
                     type: 'Drug License' as const,
                     licenseNumber: state.data.licensing.dlNumber,
                     issuedBy: "State Authority",
                     issuedDate: state.data.licensing.dlValidityStart || new Date().toISOString(),
                     expiryDate: state.data.licensing.dlValidityEnd || new Date().toISOString(),
+                    documentUrl: state.data.licensing.dlDocument || null,
                 });
             }
             if (state.data.licensing.gstin) {
@@ -60,6 +88,7 @@ export default function Step10Page() {
                     issuedBy: "GST Department",
                     issuedDate: new Date().toISOString(),
                     expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
+                    documentUrl: state.data.licensing.gstCertificate || null,
                 });
             }
 
@@ -110,6 +139,10 @@ export default function Step10Page() {
                     pan: state.data.licensing.pan,
                     is24x7: state.data.timings?.is24x7 || false,
                     homeDelivery: state.data.timings?.deliveryAvailable || false,
+                    profilePic: state.data.storeIdentity.profilePic,
+                    profileBio: state.data.storeIdentity.profileBio,
+                    storeLogo: state.data.storeIdentity.storeLogo,
+                    contactName: `${state.data.storeIdentity.ownerFirstName || ''} ${state.data.storeIdentity.ownerLastName || ''}`.trim(),
                 },
                 licenses,
                 operatingHours,
@@ -222,14 +255,27 @@ export default function Step10Page() {
 
                 {/* ── Store Identity ── */}
                 <ReviewSection title="Store Identity" icon={<FiMapPin size={16} />} step={1}>
+                    <div className="flex gap-4 mb-4">
+                        {si.storeLogo ? (
+                            <img src={si.storeLogo} alt="Logo" className="w-16 h-16 rounded-xl object-contain border border-gray-100 bg-white p-1" />
+                        ) : (
+                            <div className="w-16 h-16 rounded-xl bg-gray-50 border border-dashed border-gray-200 flex items-center justify-center text-[10px] text-gray-400">
+                                No Logo
+                            </div>
+                        )}
+                        <div className="flex-1 grid grid-cols-2 gap-x-4 gap-y-2.5">
+                            <Field label="Pharmacy Name" value={si.pharmacyName} />
+                            <Field label="Display Name" value={si.displayName} />
+                        </div>
+                    </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
-                        <Field label="Pharmacy Name" value={si.pharmacyName} />
-                        <Field label="Display Name" value={si.displayName} />
+                        <Field label="Admin / Owner" value={`${si.ownerFirstName || ''} ${si.ownerLastName || ''}`.trim()} />
                         <Field label="Phone" value={si.phoneNumber} />
                         <Field label="Email" value={si.email} />
                         <Field label="Business Type" value={Array.isArray(si.businessType) ? si.businessType.join(', ') : si.businessType} />
                         <Field label="Location" value={[si.city, si.state, si.pinCode].filter(Boolean).join(', ')} />
                         <Field label="Address" value={si.address} span2 />
+                        {si.profileBio && <Field label="Bio" value={si.profileBio} span2 />}
                     </div>
                 </ReviewSection>
 
@@ -325,7 +371,16 @@ export default function Step10Page() {
                 <ReviewSection title={`Team (${usrs.length + 1})`} icon={<FiUsers size={16} />} step={7}>
                     <div className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
-                            <span className="font-medium text-emerald-700">You (Owner)</span>
+                            <div className="flex items-center gap-2">
+                                {si.profilePic ? (
+                                    <img src={si.profilePic} alt="" className="w-6 h-6 rounded-full object-cover border border-emerald-200" />
+                                ) : (
+                                    <div className="w-6 h-6 rounded-full bg-emerald-200 flex items-center justify-center text-emerald-700 font-bold text-[10px]">
+                                        {si.ownerFirstName?.charAt(0) || 'A'}
+                                    </div>
+                                )}
+                                <span className="font-medium text-emerald-700">{si.ownerFirstName ? `${si.ownerFirstName} ${si.ownerLastName || ''}` : 'You'} (Owner)</span>
+                            </div>
                             <Pill color="emerald">Admin</Pill>
                         </div>
                         {usrs.slice(0, 5).map((u, i) => (
@@ -354,19 +409,128 @@ export default function Step10Page() {
 
                 {/* ── Data Import Summary ── */}
                 <ReviewSection title="Data Imports" icon={<FiDatabase size={16} />} step={9}>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-4 gap-2 mb-2">
                         {[
-                            { label: 'Inventory', count: imp?.inventory?.count || 0, done: imp?.inventory?.uploaded },
-                            { label: 'Patients', count: imp?.patients?.count || 0, done: imp?.patients?.uploaded },
-                            { label: 'Suppliers', count: imp?.suppliers?.count || 0, done: imp?.suppliers?.uploaded },
-                            { label: 'Sales', count: imp?.sales?.count || 0, done: imp?.sales?.uploaded },
+                            { id: 'inventory', label: 'Inventory', count: imp?.inventory?.count || 0, done: imp?.inventory?.uploaded },
+                            { id: 'patients', label: 'Patients', count: imp?.patients?.count || 0, done: imp?.patients?.uploaded },
+                            { id: 'suppliers', label: 'Suppliers', count: imp?.suppliers?.count || 0, done: imp?.suppliers?.uploaded },
+                            { id: 'sales', label: 'Sales', count: imp?.sales?.count || 0, done: imp?.sales?.uploaded },
                         ].map(d => (
-                            <div key={d.label} className={`text-center p-2 rounded-lg border text-xs ${d.done ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-100'}`}>
+                            <button
+                                key={d.id}
+                                onClick={() => setExpandedImport(expandedImport === d.id ? null : d.id)}
+                                className={`text-center p-2 rounded-lg border text-xs transition-all ${d.done ? 'bg-emerald-50 border-emerald-200 hover:bg-emerald-100' : 'bg-gray-50 border-gray-100 cursor-default'} ${expandedImport === d.id ? 'ring-2 ring-emerald-500 ring-offset-1' : ''}`}
+                                disabled={!d.done || d.count === 0}
+                            >
                                 <div className={`font-bold text-base ${d.done ? 'text-emerald-600' : 'text-gray-300'}`}>{d.count}</div>
-                                <div className={`${d.done ? 'text-emerald-600' : 'text-gray-400'} font-medium`}>{d.label}</div>
-                            </div>
+                                <div className={`${d.done ? 'text-emerald-600' : 'text-gray-400'} font-medium flex items-center justify-center gap-1`}>
+                                    {d.label}
+                                    {d.done && d.count > 0 && (
+                                        <svg className={`w-3 h-3 transition-transform ${expandedImport === d.id ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                                        </svg>
+                                    )}
+                                </div>
+                            </button>
                         ))}
                     </div>
+
+                    {/* Expandable Preview */}
+                    {expandedImport && (
+                        <div className="mt-3 bg-white border border-gray-200 rounded-lg overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                            <div className="bg-gray-50 px-3 py-2 border-b border-gray-200 flex justify-between items-center">
+                                <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">
+                                    {expandedImport.charAt(0).toUpperCase() + expandedImport.slice(1)} Preview
+                                </span>
+                                <span className="text-[10px] text-gray-500">
+                                    Showing up to 20 records
+                                </span>
+                            </div>
+                            <div className="max-h-48 overflow-y-auto w-full">
+                                <table className="w-full text-left border-collapse">
+                                    <thead className="bg-gray-50 sticky top-0 z-10 text-[10px] font-medium text-gray-500 uppercase tracking-wider">
+                                        <tr>
+                                            {expandedImport === 'inventory' && (
+                                                <>
+                                                    <th className="px-3 py-2">Product Name</th>
+                                                    <th className="px-3 py-2">Batch</th>
+                                                    <th className="px-3 py-2 text-right">Qty</th>
+                                                    <th className="px-3 py-2 text-right">MRP</th>
+                                                </>
+                                            )}
+                                            {expandedImport === 'patients' && (
+                                                <>
+                                                    <th className="px-3 py-2">Name</th>
+                                                    <th className="px-3 py-2">Phone</th>
+                                                    <th className="px-3 py-2">Gender</th>
+                                                    <th className="px-3 py-2">City</th>
+                                                </>
+                                            )}
+                                            {expandedImport === 'suppliers' && (
+                                                <>
+                                                    <th className="px-3 py-2">Name</th>
+                                                    <th className="px-3 py-2">Phone</th>
+                                                    <th className="px-3 py-2">GSTIN</th>
+                                                    <th className="px-3 py-2">City</th>
+                                                </>
+                                            )}
+                                            {expandedImport === 'sales' && (
+                                                <>
+                                                    <th className="px-3 py-2">Invoice #</th>
+                                                    <th className="px-3 py-2">Date</th>
+                                                    <th className="px-3 py-2">Patient</th>
+                                                    <th className="px-3 py-2 text-right">Amount</th>
+                                                </>
+                                            )}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 bg-white">
+                                        {(imp?.[expandedImport as keyof typeof imp]?.data || []).slice(0, 20).map((row: any, i: number) => (
+                                            <tr key={i} className="hover:bg-gray-50 transition-colors text-xs text-gray-600">
+                                                {expandedImport === 'inventory' && (
+                                                    <>
+                                                        <td className="px-3 py-1.5 font-medium text-gray-900 truncate max-w-[120px]">{row['Product Name'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 font-mono text-[10px]">{row['Batch Number'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 text-right">{row['Quantity'] || 0}</td>
+                                                        <td className="px-3 py-1.5 text-right">₹{row['MRP'] || 0}</td>
+                                                    </>
+                                                )}
+                                                {expandedImport === 'patients' && (
+                                                    <>
+                                                        <td className="px-3 py-1.5 font-medium text-gray-900">{row['Patient Name'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 font-mono">{row['Phone Number'] || '—'}</td>
+                                                        <td className="px-3 py-1.5">{row['Gender'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 text-gray-400">{row['City'] || '—'}</td>
+                                                    </>
+                                                )}
+                                                {expandedImport === 'suppliers' && (
+                                                    <>
+                                                        <td className="px-3 py-1.5 font-medium text-gray-900">{row['Supplier Name'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 font-mono">{row['Phone Number'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 text-[10px]">{row['GSTIN'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 text-gray-400">{row['City'] || '—'}</td>
+                                                    </>
+                                                )}
+                                                {expandedImport === 'sales' && (
+                                                    <>
+                                                        <td className="px-3 py-1.5 font-medium text-gray-900">{row['Invoice Number'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 font-mono text-[10px]">{row['Date'] ? new Date(row['Date']).toLocaleDateString() : '—'}</td>
+                                                        <td className="px-3 py-1.5 truncate max-w-[100px]">{row['Patient Name'] || '—'}</td>
+                                                        <td className="px-3 py-1.5 text-right">₹{row['Amount'] || 0}</td>
+                                                    </>
+                                                )}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                {(!imp?.[expandedImport as keyof typeof imp]?.data || imp?.[expandedImport as keyof typeof imp]?.data?.length === 0) && (
+                                    <div className="p-4 text-center text-gray-400 text-xs italic">
+                                        No preview data available
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </ReviewSection>
 
                 {/* ── Launch Card ── */}

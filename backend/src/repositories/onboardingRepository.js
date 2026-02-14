@@ -170,13 +170,37 @@ class OnboardingRepository {
      */
     async createCompleteStore(storeData, licenses, hours, suppliers, users, userId, integrations = null) {
         return await prisma.$transaction(async (tx) => {
+            // 1. Sanitize Store Data (Extract only fields present in schema)
+            const { contactName, storeLogo, ...rest } = storeData;
+
+            const validStoreFields = [
+                'name', 'displayName', 'email', 'phoneNumber', 'businessType',
+                'logoUrl', 'addressLine1', 'addressLine2', 'city', 'state',
+                'pinCode', 'landmark', 'is24x7', 'homeDelivery', 'latitude',
+                'longitude', 'geofenceRadius', 'dlNumber', 'gstin', 'whatsapp',
+                'pan', 'featureOverrides', 'bankDetails', 'jurisdiction',
+                'signatureUrl', 'termsAndConditions', 'whatsappMode', 'isDemo',
+                'rxNumberCounter', 'rxNumberFormat', 'rxNumberPrefix'
+            ];
+
+            const dbStoreData = {};
+            validStoreFields.forEach(field => {
+                if (rest[field] !== undefined) {
+                    dbStoreData[field] = rest[field];
+                }
+            });
+
+            // Map aliases if service layer missed them
+            if (storeLogo && !dbStoreData.logoUrl) dbStoreData.logoUrl = storeLogo;
+
             // Ensure required fields are present with defaults
             const storeDataWithDefaults = {
-                ...storeData,
-                addressLine1: storeData.addressLine1 || 'Not specified',
-                city: storeData.city || 'Not specified',
-                state: storeData.state || 'Not specified',
-                pinCode: storeData.pinCode || '000000'
+                ...dbStoreData,
+                addressLine1: dbStoreData.addressLine1 || 'Not specified',
+                city: dbStoreData.city || 'Not specified',
+                state: dbStoreData.state || 'Not specified',
+                pinCode: dbStoreData.pinCode || '000000',
+                displayName: dbStoreData.displayName || dbStoreData.name || 'My Pharmacy'
             };
 
             // Create store
@@ -184,15 +208,14 @@ class OnboardingRepository {
                 data: storeDataWithDefaults,
             });
 
-            // 2. Associate user & Update profile if it contains placeholders
-            const owner = await tx.user.findUnique({ where: { id: userId } });
-            if (owner && (owner.firstName === 'User' || owner.phoneNumber.startsWith('TEMP-') || owner.phoneNumber.startsWith('000-'))) {
+            // 2. Associate user & Update profile
+            if (storeData.contactName || storeData.phoneNumber) {
                 await tx.user.update({
                     where: { id: userId },
                     data: {
-                        firstName: storeData.contactName?.split(' ')[0] || owner.firstName,
-                        lastName: storeData.contactName?.split(' ').slice(1).join(' ') || owner.lastName,
-                        phoneNumber: storeData.phoneNumber || owner.phoneNumber
+                        firstName: storeData.contactName ? storeData.contactName.split(' ')[0] : undefined,
+                        lastName: storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined,
+                        phoneNumber: storeData.phoneNumber || undefined
                     }
                 });
             }
@@ -225,7 +248,7 @@ class OnboardingRepository {
                     data: {
                         storeId: store.id,
                         email,
-                        smtpPassword: password ? encryptSMTPPassword(password) : null,
+                        smtpPasswordEncrypted: password ? encryptSMTPPassword(password) : null,
                         smtpHost: host || (provider === 'GMAIL' ? 'smtp.gmail.com' : null),
                         smtpPort: port ? parseInt(port) : 587,
                         provider: provider || 'GMAIL',
@@ -322,30 +345,55 @@ class OnboardingRepository {
                             'ASSISTANT': 'TECHNICIAN',
                             'TECHNICIAN': 'TECHNICIAN',
                         };
-                        const mappedRole = roleMap[user.role.toUpperCase()] || 'PHARMACIST';
+                        const userRole = user.role ? user.role.toUpperCase() : 'PHARMACIST';
+                        const mappedRole = roleMap[userRole] || 'PHARMACIST';
+                        const userName = user.name || 'Staff Member';
 
-                        // Create user account
-                        const newUser = await tx.user.create({
-                            data: {
-                                email: user.email,
-                                phoneNumber: user.phone,
-                                passwordHash: user.password ? await bcrypt.hash(user.password, 10) : defaultPassword,
-                                firstName: user.name.split(' ')[0] || user.name,
-                                lastName: user.name.split(' ').slice(1).join(' ') || '',
-                                role: mappedRole,
-                                approvalPin: user.pin,
-                                isActive: true,
-                            },
+                        // Check for existing user first
+                        let newUser;
+                        const existingUser = await tx.user.findUnique({
+                            where: { email: user.email }
                         });
 
-                        // Associate user with store
-                        await tx.storeUser.create({
-                            data: {
-                                storeId: store.id,
-                                userId: newUser.id,
-                                isPrimary: false,
-                            },
+                        if (existingUser) {
+                            newUser = existingUser;
+                            // Update user details if needed, but be careful not to overwrite critical data
+                            // Linking is the priority here
+                        } else {
+                            // Create new user account if not exists
+                            newUser = await tx.user.create({
+                                data: {
+                                    email: user.email || `user-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@temp.local`,
+                                    phoneNumber: user.phone || '',
+                                    passwordHash: user.password ? await bcrypt.hash(user.password, 10) : defaultPassword,
+                                    firstName: userName.split(' ')[0] || userName,
+                                    lastName: userName.split(' ').slice(1).join(' ') || '',
+                                    role: mappedRole,
+                                    approvalPin: user.pin,
+                                    isActive: true,
+                                },
+                            });
+                        }
+
+                        // Associate user with store to avoid duplicates
+                        const existingAssociation = await tx.storeUser.findUnique({
+                            where: {
+                                userId_storeId: {
+                                    userId: newUser.id,
+                                    storeId: store.id
+                                }
+                            }
                         });
+
+                        if (!existingAssociation) {
+                            await tx.storeUser.create({
+                                data: {
+                                    storeId: store.id,
+                                    userId: newUser.id,
+                                    isPrimary: false,
+                                },
+                            });
+                        }
                     })
                 );
             }
@@ -358,7 +406,7 @@ class OnboardingRepository {
      * Create store settings from onboarding data
      */
     async createStoreSettings(storeId, posData, inventoryData) {
-        const settingsData = {
+        const rawSettings = {
             storeId,
             // Inventory settings
             lowStockThreshold: inventoryData?.lowStockThreshold || 100,
@@ -373,16 +421,31 @@ class OnboardingRepository {
             invoiceFormat: posData?.invoiceFormat || 'INV-{YY}{MM}-{SEQ:4}',
             paymentMethods: Array.isArray(posData?.paymentMethods)
                 ? posData.paymentMethods.join(',')
-                : 'Cash',
+                : posData?.paymentMethods || 'Cash',
             upiId: posData?.upiId || null,
-            billingType: posData?.billingType || 'MRP-based',
-            printFormat: posData?.printFormat || 'Thermal (80mm)',
+            billingType: posData?.billingMode || 'Regular',
+            printFormat: posData?.receiptFormat || 'A5',
             footerText: posData?.footerText || 'Thank you for your business!',
-            autoRounding: posData?.autoRounding !== false,
-            defaultCustomerType: posData?.defaultCustomerType || 'Walk-in',
-            // Note: enableGSTBilling is implicitly true now as per user request
+            autoRounding: posData?.enableRounding !== false,
+            defaultCustomerType: 'Retail',
             enableGSTBilling: true,
+            workbenchMode: 'STANDARD'
         };
+
+        const validSettingsFields = [
+            'storeId', 'lowStockThreshold', 'nearExpiryThreshold', 'defaultUoM',
+            'defaultGSTSlab', 'batchTracking', 'autoGenerateCodes', 'purchaseRounding',
+            'allowNegativeStock', 'invoiceFormat', 'paymentMethods', 'billingType',
+            'printFormat', 'footerText', 'autoRounding', 'defaultCustomerType',
+            'enableGSTBilling', 'workbenchMode', 'upiId'
+        ];
+
+        const settingsData = {};
+        validSettingsFields.forEach(field => {
+            if (rawSettings[field] !== undefined) {
+                settingsData[field] = rawSettings[field];
+            }
+        });
 
         const settings = await prisma.storeSettings.create({
             data: settingsData,

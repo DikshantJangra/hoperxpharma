@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { apiClient } from '@/lib/api/client';
 
 interface AssetUploaderProps {
-    type: 'logo' | 'signature';
+    type: 'logo' | 'signature' | 'profile';
     currentUrl?: string;
     onUploadComplete: (url: string) => void;
     storeId?: string;
@@ -18,8 +18,15 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
     const [preview, setPreview] = useState<string | null>(currentUrl || null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
-    const maxSize = type === 'logo' ? 5 : 2; // MB
-    const label = type === 'logo' ? 'Store Logo' : 'Signature';
+    // Sync preview with currentUrl when it changes externally
+    React.useEffect(() => {
+        if (currentUrl) {
+            setPreview(currentUrl);
+        }
+    }, [currentUrl]);
+
+    const maxSize = type === 'logo' ? 5 : type === 'profile' ? 3 : 2; // MB
+    const label = type === 'logo' ? 'Store Logo' : type === 'profile' ? 'Profile Picture' : 'Signature';
 
     const handleDrag = (e: React.DragEvent) => {
         e.preventDefault();
@@ -59,9 +66,9 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
                     let width = img.width;
                     let height = img.height;
 
-                    // Maximum dimensions for logo
-                    const MAX_WIDTH = type === 'logo' ? 800 : 1200;
-                    const MAX_HEIGHT = type === 'logo' ? 800 : 600;
+                    // Maximum dimensions
+                    const MAX_WIDTH = type === 'logo' ? 800 : type === 'profile' ? 500 : 1200;
+                    const MAX_HEIGHT = type === 'logo' ? 800 : type === 'profile' ? 500 : 600;
 
                     if (width > height) {
                         if (width > MAX_WIDTH) {
@@ -130,10 +137,7 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
             if (mode === 'store') {
                 requestEndpoint = `/stores/${storeId}/${type}/upload-request`;
             } else {
-                if (type !== 'logo') {
-                    throw new Error('Only logo upload is supported in onboarding mode');
-                }
-                requestEndpoint = `/onboarding/logo/upload-request`;
+                requestEndpoint = `/onboarding/${type}/upload-request`;
             }
 
             const requestResponse = await apiClient.post(requestEndpoint, {
@@ -160,7 +164,7 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
             if (mode === 'store') {
                 processEndpoint = `/stores/${storeId}/${type}/process`;
             } else {
-                processEndpoint = `/onboarding/logo/process`;
+                processEndpoint = `/onboarding/${type}/process`;
             }
 
             const processResponse = await apiClient.post(processEndpoint, { tempKey, fileName: file.name });
@@ -205,34 +209,41 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
                 onClick={() => !preview && fileInputRef.current?.click()}
             >
                 {preview ? (
-                    <div className="relative p-4">
+                    <div className="relative p-4 h-full flex items-center justify-center">
                         <img
                             src={preview}
                             alt={label}
-                            className={`mx-auto object-contain ${type === 'logo' ? 'h-32 w-32' : 'h-24 w-48'
+                            className={`mx-auto object-contain transition-opacity ${uploading ? 'opacity-30' : 'opacity-100'} ${type === 'logo' || type === 'profile' ? 'h-32 w-32 rounded-full' : 'h-24 w-48'
                                 }`}
                         />
+                        {uploading && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/60 backdrop-blur-[2px] rounded-xl z-20">
+                                <div className="w-10 h-10 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mb-2" />
+                                <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Optimizing...</p>
+                            </div>
+                        )}
                         <button
                             onClick={(e) => {
                                 e.stopPropagation();
                                 handleDelete();
                             }}
-                            className="absolute top-2 right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg"
+                            disabled={uploading}
+                            className={`absolute top-2 right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors shadow-lg ${uploading ? 'opacity-0' : 'opacity-100'}`}
                         >
                             <FiX size={16} />
                         </button>
                     </div>
                 ) : (
-                    <div className="p-8 text-center">
+                    <div className="p-8 text-center h-full flex flex-col justify-center">
                         {uploading ? (
                             <div className="flex flex-col items-center gap-3">
-                                <div className="w-12 h-12 border-4 border-teal-600 border-t-transparent rounded-full animate-spin" />
-                                <p className="text-sm text-gray-600">Uploading...</p>
+                                <div className="w-12 h-12 border-4 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                                <p className="text-sm font-semibold text-emerald-700">Uploading {label}...</p>
                             </div>
                         ) : (
                             <div className="flex flex-col items-center gap-3">
-                                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
-                                    <FiUpload className="w-8 h-8 text-gray-400" />
+                                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center transition-colors group-hover:bg-emerald-100">
+                                    <FiUpload className="w-8 h-8 text-gray-400 group-hover:text-emerald-500 transition-colors" />
                                 </div>
                                 <div>
                                     <p className="text-sm font-medium text-gray-700">

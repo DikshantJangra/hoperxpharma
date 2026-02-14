@@ -15,6 +15,10 @@ export interface StoreIdentityData {
     displayName: string;
     phoneNumber: string;
     email: string;
+    ownerFirstName?: string;
+    ownerLastName?: string;
+    profilePic?: string;
+    profileBio?: string;
 }
 
 export interface LicensingData {

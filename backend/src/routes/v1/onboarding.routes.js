@@ -24,6 +24,10 @@ router.post('/logo/process', authenticate, onboardingController.processLogoUploa
 router.post('/license/upload-request', authenticate, onboardingController.requestLicenseUpload);
 router.post('/license/process', authenticate, onboardingController.processLicenseUpload);
 
+// Profile picture upload routes
+router.post('/profile/upload-request', authenticate, onboardingController.requestProfileUpload);
+router.post('/profile/process', authenticate, onboardingController.processProfileUpload);
+
 // Setup Mode
 router.post('/mode', authenticate, onboardingController.setSetupMode);
 // Reset Mode (Demo only)

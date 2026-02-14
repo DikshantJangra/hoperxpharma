@@ -22,7 +22,7 @@ export default function Step4Page() {
     }>({
         lowStockThreshold: state.data.inventory?.lowStockThreshold || 100,
         nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold || 50,
-        defaultUoM: state.data.inventory?.defaultUoM || "Units",
+        defaultUoM: state.data.inventory?.defaultUoM || "Strip",
         purchaseRounding: state.data.inventory?.purchaseRounding ?? true,
         batchTracking: state.data.inventory?.batchTracking ?? true,
         autoGenerateCodes: state.data.inventory?.autoGenerateCodes ?? true,
@@ -38,7 +38,7 @@ export default function Step4Page() {
                     ...prev,
                     lowStockThreshold: state.data.inventory?.lowStockThreshold ?? 100,
                     nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold ?? 50,
-                    defaultUoM: state.data.inventory?.defaultUoM || "Units",
+                    defaultUoM: state.data.inventory?.defaultUoM || "Strip",
                     purchaseRounding: state.data.inventory?.purchaseRounding ?? true,
                     batchTracking: state.data.inventory?.batchTracking ?? true,
                     autoGenerateCodes: state.data.inventory?.autoGenerateCodes ?? true,
@@ -163,11 +163,14 @@ export default function Step4Page() {
                                 onChange={(e) => setFormData({ ...formData, defaultUoM: e.target.value })}
                                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 appearance-none"
                             >
-                                <option value="Units">Units</option>
-                                <option value="Strips">Strips</option>
-                                <option value="Boxes">Boxes</option>
-                                <option value="Bottles">Bottles</option>
-                                <option value="Vials">Vials</option>
+                                <option value="Strip">Strip</option>
+                                <option value="Bottle">Bottle</option>
+                                <option value="Box">Box</option>
+                                <option value="Carton">Carton</option>
+                                <option value="Pcs">Pcs</option>
+                                <option value="Vial">Vial</option>
+                                <option value="Tube">Tube</option>
+                                <option value="Sachet">Sachet</option>
                             </select>
                             <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>

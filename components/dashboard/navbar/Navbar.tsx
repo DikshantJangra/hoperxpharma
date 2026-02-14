@@ -349,6 +349,11 @@ function UserMenu({ show, setShow, isPremium, tokens }: any) {
 
     // Fetch user's avatar
     useEffect(() => {
+        // Initialize with legacy faceDataUrl if available
+        if (user?.faceDataUrl) {
+            setAvatarUrl(user.faceDataUrl);
+        }
+
         const fetchAvatar = async () => {
             if (!user) return;
 
@@ -359,8 +364,7 @@ function UserMenu({ show, setShow, isPremium, tokens }: any) {
                     setAvatarUrl(response.avatarUrl);
                 }
             } catch (error: any) {
-                // Silently fail - avatar is optional, will show initials
-                // Don't log 404 errors to avoid console noise
+                // Silently fail - avatar is optional, will show initials or fallback to faceDataUrl
                 if (error?.status !== 404) {
                     console.debug('Avatar fetch failed:', error.message);
                 }

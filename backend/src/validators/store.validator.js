@@ -58,7 +58,7 @@ const storeUpdateSchema = storeCreateSchema.partial();
  * License schema
  */
 const licenseSchema = z.object({
-    type: z.enum(['Drug License', 'FSSAI', 'GST', 'Other']),
+    type: z.enum(['Drug License', 'Drug License (Form 20)', 'Drug License (Form 21)', 'FSSAI', 'GST', 'Other']),
     licenseNumber: z.string().min(1, 'License number is required'),
     issuedBy: z.string().min(1, 'Issuing authority is required'),
     issuedDate: z.string(),

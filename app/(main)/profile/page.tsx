@@ -140,7 +140,17 @@ export default function ProfilePage() {
         if (primaryStore) {
             let f20 = "";
             let f21 = "";
-            if (primaryStore.dlNumber) {
+
+            // Check licenses array first (New System)
+            if (primaryStore.licenses && primaryStore.licenses.length > 0) {
+                const l20 = primaryStore.licenses.find((l: any) => l.type === 'Drug License (Form 20)');
+                const l21 = primaryStore.licenses.find((l: any) => l.type === 'Drug License (Form 21)');
+                if (l20) f20 = l20.number;
+                if (l21) f21 = l21.number;
+            }
+
+            // Fallback to dlNumber parsing (Legacy System)
+            if (!f20 && !f21 && primaryStore.dlNumber) {
                 const parts = primaryStore.dlNumber.split(' | ');
                 parts.forEach(part => {
                     if (part.startsWith('FORM 20: ')) f20 = part.replace('FORM 20: ', '');
@@ -149,6 +159,7 @@ export default function ProfilePage() {
                     else if (!f20 && !f21) f20 = primaryStore.dlNumber || "";
                 });
             }
+
             setEditedStoreData({
                 displayName: primaryStore.displayName || "",
                 email: primaryStore.email || "",
@@ -166,6 +177,13 @@ export default function ProfilePage() {
             });
         }
     }, [primaryStore]);
+
+    // Initialize avatar from user profile if API fetch is pending/failed
+    useEffect(() => {
+        if (user?.faceDataUrl && !avatarUrl) {
+            setAvatarUrl(user.faceDataUrl);
+        }
+    }, [user]);
 
     const handleSave = async () => {
         setIsSaving(true);

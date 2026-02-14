@@ -153,8 +153,13 @@ const saveProgress = asyncHandler(async (req, res) => {
  *   operatingHours: [{ dayOfWeek, openTime, closeTime, isClosed }]
  * }
  */
+const onboardingService = require('../../services/onboarding/onboardingService');
+
+/**
+ * Complete onboarding: create store, licenses, operating hours, etc using the service layer.
+ */
 const completeOnboarding = asyncHandler(async (req, res) => {
-    const { store, licenses = [], operatingHours = [], suppliers = [], users = [] } = req.body;
+    const { store } = req.body;
 
     if (!store || !store.name) {
         throw new ApiError(400, 'Store data is required');
@@ -165,241 +170,16 @@ const completeOnboarding = asyncHandler(async (req, res) => {
     }
 
     try {
-        const result = await prisma.$transaction(async (tx) => {
-            // Generate unique email if not provided
-            const storeEmail = store.email || `store-${Date.now()}-${req.user.id}@hoperx.temp`;
+        // Delegate to service layer which handles:
+        // 1. Store creation transaction
+        // 2. Data imports (Patients, Inventory, etc.)
+        // 3. Email/WhatsApp integrations
+        // 4. Trial subscription
+        // 5. Welcome emails
+        // 6. Asset migration (logo/profile pic)
+        const result = await onboardingService.completeOnboarding(req.body, req.user.id);
 
-            // Create Store with all required and optional fields
-            const createdStore = await tx.store.create({
-                data: {
-                    name: store.name,
-                    displayName: store.displayName || store.name,
-                    email: storeEmail,
-                    phoneNumber: store.phoneNumber || '+919999999999',
-                    whatsapp: store.whatsapp || null, // WhatsApp number
-                    businessType: store.businessType || 'Retail Pharmacy',
-                    logoUrl: store.storeLogo || null,
-                    gstin: store.gstin || null, // GST number
-                    dlNumber: store.dlNumber || null, // Drug License number
-                    pan: store.pan || null, // PAN Card number
-                    addressLine1: store.addressLine1 || store.address || 'Not provided',
-                    addressLine2: store.addressLine2 || null,
-                    city: store.city || 'Not provided',
-                    state: store.state || 'Not provided',
-                    pinCode: store.pinCode || '000000',
-                    landmark: store.landmark || null,
-                    is24x7: store.is24x7 || false,
-                    homeDelivery: store.homeDelivery || false,
-                    latitude: store.latitude || null,
-                    longitude: store.longitude || null,
-                    geofenceRadius: store.geofenceRadius || 50,
-                },
-            });
-
-            // Associate user with store
-            await tx.storeUser.create({
-                data: {
-                    userId: req.user.id,
-                    storeId: createdStore.id,
-                    isPrimary: true,
-                },
-            });
-
-            // Create Email Account (New: Handled in Controller too now)
-            const integrations = req.body.integrations || {};
-            if (integrations.email && integrations.email.connected) {
-                const { encryptSMTPPassword } = require('../../utils/encryption');
-                const {
-                    email,
-                    password,
-                    provider,
-                    host,
-                    port,
-                    authMethod,
-                    gmailAccessToken,
-                    gmailRefreshToken,
-                    gmailTokenExpiry,
-                    oauthConnectedAt
-                } = integrations.email;
-
-                await tx.emailAccount.create({
-                    data: {
-                        storeId: createdStore.id,
-                        email,
-                        smtpPassword: password ? encryptSMTPPassword(password) : null,
-                        smtpHost: host || (provider === 'GMAIL' ? 'smtp.gmail.com' : null),
-                        smtpPort: port ? parseInt(port) : 587,
-                        provider: provider || 'GMAIL',
-                        authMethod: authMethod || (gmailAccessToken ? 'OAUTH' : 'PASSWORD'),
-                        gmailAccessToken: gmailAccessToken || null,
-                        gmailRefreshToken: gmailRefreshToken || null,
-                        gmailTokenExpiry: gmailTokenExpiry ? new Date(gmailTokenExpiry) : null,
-                        oauthConnectedAt: oauthConnectedAt ? new Date(oauthConnectedAt) : null,
-                        isPrimary: true,
-                        isVerified: true,
-                        isActive: true
-                    }
-                });
-            }
-
-            // Create Store Settings with inventory and POS configuration
-            const inventory = req.body.inventory || {};
-            const pos = req.body.pos || {};
-            await tx.storeSettings.create({
-                data: {
-                    storeId: createdStore.id,
-                    // Inventory settings
-                    lowStockThreshold: inventory.lowStockThreshold || 10,
-                    nearExpiryThreshold: inventory.nearExpiryThreshold || 90,
-                    defaultUoM: inventory.defaultUoM || 'Units',
-                    defaultGSTSlab: inventory.defaultGSTSlab || '5',
-                    batchTracking: inventory.batchTracking !== undefined ? inventory.batchTracking : true,
-                    autoGenerateCodes: inventory.autoGenerateCodes !== undefined ? inventory.autoGenerateCodes : true,
-                    purchaseRounding: inventory.purchaseRounding || false,
-                    allowNegativeStock: inventory.allowNegativeStock || false,
-                    // POS settings
-                    invoiceFormat: pos.invoiceFormat || 'INV-{YY}{MM}-{SEQ:4}',
-                    paymentMethods: Array.isArray(pos.paymentMethods) ? pos.paymentMethods.join(',') : 'Cash',
-                    upiId: pos.upiId || null,
-                    billingType: pos.billingType || 'MRP-based',
-                    printFormat: pos.printFormat || 'Thermal',
-                    footerText: pos.footerText || 'Thank you for your business!',
-                    autoRounding: pos.autoRounding !== undefined ? pos.autoRounding : true,
-                    defaultCustomerType: pos.defaultCustomerType || 'Walk-in',
-                    enableGSTBilling: pos.enableGSTBilling !== undefined ? pos.enableGSTBilling : true,
-                },
-            });
-
-            // Create Licenses if any
-            if (licenses.length > 0) {
-                const licenseCreates = licenses.map((lic) =>
-                    tx.storeLicense.create({
-                        data: {
-                            storeId: createdStore.id,
-                            type: lic.type,
-                            number: lic.licenseNumber || lic.number,
-                            validFrom: new Date(lic.issuedDate || lic.validFrom || Date.now()),
-                            validTo: new Date(lic.expiryDate || lic.validTo || Date.now()),
-                            documentUrl: lic.documentUrl || null,
-                            status: 'Active',
-                        },
-                    })
-                );
-                await Promise.all(licenseCreates);
-            }
-
-            // Create Operating Hours if any
-            if (operatingHours.length > 0) {
-                const hoursCreates = operatingHours.map((h) => {
-                    // Convert day name to number if it's a string
-                    const dayOfWeek = typeof h.dayOfWeek === 'string'
-                        ? DAY_MAP[h.dayOfWeek]
-                        : h.dayOfWeek;
-
-                    return tx.storeOperatingHours.create({
-                        data: {
-                            storeId: createdStore.id,
-                            dayOfWeek: dayOfWeek !== undefined ? dayOfWeek : 1,
-                            openTime: h.openTime || '09:00',
-                            closeTime: h.closeTime || '21:00',
-                            isClosed: h.isClosed || false,
-                            lunchStart: h.lunchStart || null,
-                            lunchEnd: h.lunchEnd || null,
-                        },
-                    });
-                });
-                await Promise.all(hoursCreates);
-            }
-
-            // Create Suppliers if any
-            if (suppliers.length > 0) {
-                const supplierCreates = suppliers.map((sup) =>
-                    tx.supplier.create({
-                        data: {
-                            storeId: createdStore.id, // CRITICAL: Link supplier to store
-                            name: sup.name,
-                            category: sup.category || 'Distributor',
-                            status: 'Active',
-                            contactName: sup.contactName || sup.name,
-                            phoneNumber: sup.phone || sup.phoneNumber,
-                            email: sup.email || null,
-                            whatsapp: sup.whatsapp || null,
-                            gstin: sup.gstin || null,
-                            dlNumber: sup.dlNumber || null,
-                            pan: sup.pan || null,
-                            addressLine1: sup.addressLine1 || sup.deliveryArea || 'Not provided',
-                            addressLine2: sup.addressLine2 || null,
-                            city: sup.city || 'Not provided',
-                            state: sup.state || 'Not provided',
-                            pinCode: sup.pinCode || '000000',
-                            paymentTerms: sup.creditTerms || sup.paymentTerms || null,
-                            creditLimit: sup.creditLimit || null,
-                        },
-                    })
-                );
-                await Promise.all(supplierCreates);
-            }
-
-            // Create Users/Staff if any
-            if (users.length > 0) {
-                const bcrypt = require('bcrypt');
-                const userCreates = users.map(async (user) => {
-                    // Hash password if provided
-                    const passwordHash = user.password ? await bcrypt.hash(user.password, 10) : null;
-
-                    const createdUser = await tx.user.create({
-                        data: {
-                            email: user.email || `user-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@temp.local`,
-                            name: user.name,
-                            phoneNumber: user.phone,
-                            passwordHash: passwordHash,
-                            role: user.role.toUpperCase(),
-                            pin: user.pin,
-                            isActive: true,
-                        },
-                    });
-
-                    // Associate user with store
-                    await tx.storeUser.create({
-                        data: {
-                            userId: createdUser.id,
-                            storeId: createdStore.id,
-                            isPrimary: false,
-                        },
-                    });
-
-                    return createdUser;
-                });
-                await Promise.all(userCreates);
-            }
-
-            // Update User Role to ADMIN (Store Owner)
-            await tx.user.update({
-                where: { id: req.user.id },
-                data: { role: 'ADMIN' }
-            });
-
-            // Mark onboarding as complete
-            await tx.onboardingProgress.upsert({
-                where: { userId: req.user.id },
-                update: {
-                    isComplete: true,
-                    currentStep: 10,
-                    completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-                },
-                create: {
-                    userId: req.user.id,
-                    isComplete: true,
-                    currentStep: 10,
-                    completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-                    data: {},
-                },
-            });
-
-            return createdStore;
-        });
-
-        return res.status(201).json(new ApiResponse(201, result, 'Onboarding completed successfully'));
+        return res.status(201).json(new ApiResponse(201, result.store, result.message || 'Onboarding completed successfully'));
     } catch (err) {
         logger.error('Onboarding error:', err);
         if (err instanceof ApiError) {

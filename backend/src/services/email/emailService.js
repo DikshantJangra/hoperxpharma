@@ -264,36 +264,132 @@ class EmailService {
      * @returns {Promise<Object>} Send result
      */
     async sendTestEmail(storeId, userId) {
-        const emailAccount = await emailRepository.getEmailAccountByStoreId(storeId);
-        if (!emailAccount) {
-            throw new ApiError(404, 'Email account not found');
+        let emailAccount = null;
+        if (storeId) {
+            emailAccount = await emailRepository.getEmailAccountByStoreId(storeId);
+        }
+
+        let fromEmail = emailAccount?.email;
+        let auth = null;
+
+        if (emailAccount) {
+            auth = await storeGmailOAuthService.getAuthenticatedClient(emailAccount.id);
+        } else if (userId) {
+            // Check onboarding progress
+            const progress = await prisma.onboardingProgress.findUnique({ where: { userId } });
+            const emailInt = progress?.data?.integrations?.email;
+            if (emailInt && emailInt.connected && emailInt.gmailRefreshToken) {
+                fromEmail = emailInt.email;
+                auth = await storeGmailOAuthService.getAuthenticatedClientFromTokens({
+                    refreshToken: emailInt.gmailRefreshToken,
+                    accessToken: emailInt.gmailAccessToken,
+                    expiryDate: emailInt.gmailTokenExpiry
+                });
+            }
+        }
+
+        if (!auth || !fromEmail) {
+            throw new ApiError(404, 'Email connection not found. Please connect your Gmail account first.');
         }
 
         const emailData = {
-            to: [emailAccount.email],
-            subject: 'Test Email from HopeRx Pharma',
-            bodyHtml: `
+            to: [fromEmail], // Send to self
+            subject: '🚀 Boom! Your Pharmacy Just Got Superpowers ⚡️',
+            html: `
+                <!DOCTYPE html>
                 <html>
-                    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
-                        <h2 style="color: #0f172a;">Email Configuration Successful! ✅</h2>
-                        <p>This is a test email to confirm your email configuration is working correctly.</p>
-                        <p>Your pharmacy can now send emails directly from HopeRx Pharma for:</p>
-                        <ul>
-                            <li>Purchase Orders to vendors</li>
-                            <li>Invoices to customers</li>
-                            <li>Reminders to patients</li>
-                            <li>And more!</li>
-                        </ul>
-                        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;">
-                        <p style="font-size: 12px; color: #64748b;">
-                            This email was sent from ${emailAccount.email} via HopeRx Pharma
-                        </p>
+                    <head>
+                        <meta charset="utf-8">
+                        <style>
+                            @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap');
+                        </style>
+                    </head>
+                    <body style="margin: 0; padding: 0; background-color: #f4f7f9; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                        <table width="100%" border="0" cellspacing="0" cellpadding="0" style="background-color: #f4f7f9; padding: 40px 20px;">
+                            <tr>
+                                <td align="center">
+                                    <table width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width: 600px; background-color: #ffffff; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 40px rgba(0,0,0,0.05); border: 1px solid #eef2f6;">
+                                        <!-- Header with Gradient -->
+                                        <tr>
+                                            <td style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 60px 40px; text-align: center;">
+                                                <div style="background: rgba(255,255,255,0.2); width: 80px; height: 80px; border-radius: 20px; margin: 0 auto 24px; display: inline-block; line-height: 80px;">
+                                                    <span style="font-size: 40px;">🚀</span>
+                                                </div>
+                                                <h1 style="color: #ffffff; margin: 0; font-size: 32px; font-weight: 800; letter-spacing: -1px; line-height: 1.2;">
+                                                    Connection established.<br/>Power levels: Optimal.
+                                                </h1>
+                                            </td>
+                                        </tr>
+
+                                        <!-- Content Section -->
+                                        <tr>
+                                            <td style="padding: 40px 50px;">
+                                                <h2 style="color: #1e293b; font-size: 24px; font-weight: 700; margin: 0 0 20px 0;">Hello there! 👋</h2>
+                                                <p style="color: #475569; font-size: 16px; line-height: 1.7; margin: 0 0 24px 0;">
+                                                    This isn't just another boring technical test. It's the sound of your pharmacy breaking the "efficiency barrier." 
+                                                    By connecting your Gmail, you've just given your business a voice.
+                                                </p>
+
+                                                <!-- Features Card -->
+                                                <div style="background-color: #f8fafc; border-radius: 20px; padding: 30px; margin-bottom: 30px; border: 1px solid #e2e8f0;">
+                                                    <h3 style="color: #0f172a; font-size: 14px; text-transform: uppercase; letter-spacing: 1px; margin: 0 0 20px 0; font-weight: 800;">Your store can now:</h3>
+                                                    <table width="100%" border="0" cellspacing="0" cellpadding="0">
+                                                        <tr>
+                                                            <td width="32" style="padding-bottom: 12px; vertical-align: top;"><span style="font-size: 18px;">📦</span></td>
+                                                            <td style="padding-bottom: 12px; color: #1e293b; font-size: 15px;"><strong>Blast out</strong> Purchase Orders to vendors in seconds.</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td width="32" style="padding-bottom: 12px; vertical-align: top;"><span style="font-size: 18px;">🧾</span></td>
+                                                            <td style="padding-bottom: 12px; color: #1e293b; font-size: 15px;"><strong>Beam</strong> digital invoices directly into patient hands.</td>
+                                                        </tr>
+                                                        <tr>
+                                                            <td width="32" style="padding-bottom: 12px; vertical-align: top;"><span style="font-size: 18px;">📊</span></td>
+                                                            <td style="padding-bottom: 12px; color: #1e293b; font-size: 15px;"><strong>Auto-dispatch</strong> daily reports while you sleep.</td>
+                                                        </tr>
+                                                    </table>
+                                                </div>
+
+                                                <!-- Humorous Note -->
+                                                <div style="text-align: center; padding: 20px; border-top: 1px dashed #e2e8f0;">
+                                                    <p style="color: #64748b; font-size: 14px; font-style: italic; margin: 0;">
+                                                        "Fun fact: While you were reading this, our servers did 1,000 digital pushups just to make sure your email gets delivered. They're very ripped now. 💪"
+                                                    </p>
+                                                </div>
+                                            </td>
+                                        </tr>
+
+                                        <!-- Signature/Team Note -->
+                                        <tr>
+                                            <td style="padding: 0 50px 50px;">
+                                                <div style="border-radius: 16px; background: #111827; color: #ffffff; padding: 30px; text-align: center;">
+                                                    <p style="margin: 0 0 8px 0; font-size: 16px; font-weight: 700;">We're thrilled to have you onboard!</p>
+                                                    <p style="margin: 0; color: #94a3b8; font-size: 14px;">The HopeRx Team is dedicated to making your pharmacy life easier, better, and maybe even a little more fun.</p>
+                                                    <div style="margin-top: 20px; font-weight: 700; color: #10b981;">Best, <br/>The HopeRx Team</div>
+                                                </div>
+                                            </td>
+                                        </tr>
+
+                                        <!-- Footer -->
+                                        <tr>
+                                            <td style="background-color: #f8fafc; padding: 30px 50px; text-align: center;">
+                                                <p style="margin: 0 0 8px 0; font-size: 12px; color: #94a3b8; font-weight: 600;">
+                                                    Sent from <strong>${fromEmail}</strong>
+                                                </p>
+                                                <p style="margin: 0; font-size: 12px; color: #cbd5e1;">
+                                                    &copy; ${new Date().getFullYear()} HopeRx Pharma. Built for the modern pharmacy.
+                                                </p>
+                                            </td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
                     </body>
                 </html>
             `,
         };
 
-        return await this.sendEmail(storeId, emailData, userId);
+        return await storeGmailOAuthService.sendEmailDirect(auth, fromEmail, emailData);
     }
 
     /**
@@ -318,22 +414,28 @@ class EmailService {
         let emailAccount;
         if (accountId) {
             emailAccount = await emailRepository.getEmailAccountById(accountId);
-            logger.info('[EmailService] Retrieved specific account:', {
-                found: !!emailAccount,
-                id: emailAccount?.id,
-                storeId: emailAccount?.storeId,
-                matchStore: emailAccount?.storeId === storeId
-            });
-
             if (!emailAccount || emailAccount.storeId !== storeId) {
                 throw new ApiError(404, 'Email account not found or access denied');
             }
         } else {
             emailAccount = await emailRepository.getPrimaryEmailAccount(storeId);
-            logger.info('[EmailService] Retrieved primary account:', {
-                found: !!emailAccount,
-                id: emailAccount?.id
-            });
+
+            // Onboarding Fallback: If no store account, check onboarding progress
+            if (!emailAccount && !storeId && sentBy) {
+                const progress = await prisma.onboardingProgress.findUnique({ where: { userId: sentBy } });
+                const emailInt = progress?.data?.integrations?.email;
+                if (emailInt && emailInt.connected && emailInt.gmailRefreshToken) {
+                    emailAccount = {
+                        id: 'onboarding-virtual-account',
+                        email: emailInt.email,
+                        authMethod: 'OAUTH',
+                        isActive: true,
+                        gmailRefreshToken: emailInt.gmailRefreshToken,
+                        gmailAccessToken: emailInt.gmailAccessToken,
+                        gmailTokenExpiry: emailInt.gmailTokenExpiry
+                    };
+                }
+            }
 
             if (!emailAccount) {
                 throw new ApiError(404, 'No email account configured for this store');
@@ -346,7 +448,7 @@ class EmailService {
 
         // Create log entry with PENDING status
         const logEntry = await emailRepository.createEmailLog({
-            emailAccountId: emailAccount.id,
+            emailAccountId: emailAccount.id === 'onboarding-virtual-account' ? null : emailAccount.id,
             to: Array.isArray(to) ? to : [to],
             cc: Array.isArray(cc) ? cc : (cc ? [cc] : []),
             bcc: Array.isArray(bcc) ? bcc : (bcc ? [bcc] : []),
@@ -367,7 +469,21 @@ class EmailService {
 
             // Send via Gmail API (OAuth)
             logger.info(`Sending email via Gmail OAuth for account ${emailAccount.id}`);
-            const result = await storeGmailOAuthService.sendEmail(emailAccount.id, {
+
+            let auth;
+            if (emailAccount.id === 'onboarding-virtual-account') {
+                auth = await storeGmailOAuthService.getAuthenticatedClientFromTokens({
+                    refreshToken: emailAccount.gmailRefreshToken,
+                    accessToken: emailAccount.gmailAccessToken,
+                    expiryDate: emailAccount.gmailTokenExpiry
+                });
+            } else {
+                auth = await storeGmailOAuthService.getAuthenticatedClient(emailAccount.id);
+            }
+
+            if (!auth) throw new ApiError(401, 'Gmail authentication failed. Please reconnect.');
+
+            const result = await storeGmailOAuthService.sendEmailDirect(auth, emailAccount.email, {
                 to,
                 subject,
                 html: bodyHtml,

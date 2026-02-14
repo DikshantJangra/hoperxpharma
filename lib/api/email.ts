@@ -41,5 +41,13 @@ export const emailApi = {
     async testGmailConnection(accountId: string) {
         const response = await apiClient.post(`/email/gmail/test/${accountId}`);
         return response.data;
+    },
+
+    /**
+     * Send a test email to the user
+     */
+    async sendTestEmail() {
+        const response = await apiClient.post('/email/send-test');
+        return response.data;
     }
 };
