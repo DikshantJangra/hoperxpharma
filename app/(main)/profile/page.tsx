@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { FiUser, FiMail, FiPhone, FiMapPin, FiBriefcase, FiCalendar, FiEdit2, FiSave, FiCamera, FiX, FiAward, FiClock, FiCheckCircle } from "react-icons/fi";
+import { FiUser, FiMail, FiPhone, FiMapPin, FiBriefcase, FiCalendar, FiEdit2, FiSave, FiCamera, FiX, FiAward, FiClock, FiCheckCircle, FiLock, FiUnlock, FiShield } from "react-icons/fi";
 import { HiOutlineShoppingBag } from "react-icons/hi";
+import { toast } from "sonner";
 
 import { useAuthStore } from "@/lib/store/auth-store";
 import { userApi, getUserInitials, getStoreGSTIN } from "@/lib/api/user";
@@ -38,6 +39,15 @@ export default function ProfilePage() {
         accuracyRate: 0,
         timeSavedHours: 0
     });
+
+    // Password change state
+    const [showPasswordChange, setShowPasswordChange] = useState(false);
+    const [passwordData, setPasswordData] = useState({
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: ""
+    });
+    const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
 
     // Redirect if not authenticated
@@ -281,6 +291,40 @@ export default function ProfilePage() {
 
         fetchStats();
     }, [user]);
+
+    const handlePasswordChange = async (e: React.FormEvent) => {
+        e.preventDefault();
+
+        if (passwordData.newPassword !== passwordData.confirmPassword) {
+            toast.error("New passwords do not match!");
+            return;
+        }
+
+        if (passwordData.newPassword.length < 8) {
+            toast.error("Password must be at least 8 characters long");
+            return;
+        }
+
+        setIsUpdatingPassword(true);
+        try {
+            await userApi.changePassword({
+                currentPassword: passwordData.currentPassword,
+                newPassword: passwordData.newPassword
+            });
+            setShowPasswordChange(false);
+            setPasswordData({
+                currentPassword: "",
+                newPassword: "",
+                confirmPassword: ""
+            });
+            toast.success("Password updated successfully!");
+        } catch (error: any) {
+            console.error('Failed to update password:', error);
+            toast.error(error.message || 'Failed to update password. Please check your current password.');
+        } finally {
+            setIsUpdatingPassword(false);
+        }
+    };
 
     // Handle avatar upload
     const handleAvatarUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -622,6 +666,102 @@ export default function ProfilePage() {
                             <p className="text-sm font-semibold text-slate-900">approximately {userStats.timeSavedHours} hours saved</p>
                         </div>
                     </div>
+                </div>
+
+                {/* Security Section (Password Change) */}
+                <div className={`rounded-xl border p-6 mb-6 transition-all ${isPremium
+                    ? 'bg-white/80 backdrop-blur-xl border-white/20 shadow-[0_8px_30px_rgb(0,0,0,0.04)] hover:shadow-[0_20px_40px_-5px_rgba(16,185,129,0.1)] hover:border-emerald-500/20'
+                    : 'bg-white border-[#e2e8f0]'
+                    }`}>
+                    <div className="flex items-center justify-between mb-4">
+                        <h3 className="text-lg font-bold text-[#0f172a] flex items-center gap-2">
+                            <FiShield className="w-5 h-5 text-emerald-600" />
+                            Security & Access
+                        </h3>
+                        {!showPasswordChange && (
+                            <button
+                                onClick={() => setShowPasswordChange(true)}
+                                className="text-sm font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1.5"
+                            >
+                                <FiLock className="w-4 h-4" />
+                                {user?.hasPassword === false ? 'Set Account Password' : 'Change Password'}
+                            </button>
+                        )}
+                    </div>
+
+                    {!showPasswordChange ? (
+                        <div className="bg-slate-50 border border-slate-100 rounded-lg p-4">
+                            <p className="text-sm text-slate-600">
+                                {user?.hasPassword === false
+                                    ? "You're currently using a third-party login (Google/Link). Setting a password allows you to sign in with email/password too."
+                                    : "Keep your account secure by using a strong, unique password. We recommend updating it every few months."}
+                            </p>
+                        </div>
+                    ) : (
+                        <form onSubmit={handlePasswordChange} className="space-y-4 animate-in fade-in slide-in-from-top-2 duration-300">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Current Password</label>
+                                    <input
+                                        type="password"
+                                        placeholder="Required for security"
+                                        className="w-full px-4 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        value={passwordData.currentPassword}
+                                        onChange={(e) => setPasswordData({ ...passwordData, currentPassword: e.target.value })}
+                                    />
+                                    <p className="text-[10px] text-slate-400 mt-1">Leave empty if setting for the first time</p>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">New Password</label>
+                                    <input
+                                        type="password"
+                                        placeholder="Min 8 characters"
+                                        required
+                                        className="w-full px-4 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        value={passwordData.newPassword}
+                                        onChange={(e) => setPasswordData({ ...passwordData, newPassword: e.target.value })}
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Confirm New Password</label>
+                                    <input
+                                        type="password"
+                                        placeholder="Match new password"
+                                        required
+                                        className="w-full px-4 py-3 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                                        value={passwordData.confirmPassword}
+                                        onChange={(e) => setPasswordData({ ...passwordData, confirmPassword: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+                            <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPasswordChange(false)}
+                                    className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isUpdatingPassword}
+                                    className="px-4 py-2 bg-emerald-600 text-white text-sm font-bold rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-50 flex items-center gap-2"
+                                >
+                                    {isUpdatingPassword ? (
+                                        <>
+                                            <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                            Updating...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <FiUnlock className="w-4 h-4" />
+                                            Update Password
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    )}
                 </div>
 
 

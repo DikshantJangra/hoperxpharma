@@ -48,17 +48,19 @@ class StoreGmailOAuthService {
     }
 
     /**
-     * Generate OAuth authorization URL for a store
+     * Generate OAuth authorization URL for a store or user (onboarding)
      * @param {string} storeId - Store ID to include in state
+     * @param {string} returnPath - Optional path to redirect to after callback
+     * @param {string} userId - Optional user ID for onboarding early binding
      * @returns {string} Authorization URL
      */
-    getAuthUrl(storeId) {
+    getAuthUrl(storeId, returnPath = null, userId = null) {
         if (!this.oauth2Client) {
             throw new Error('Gmail OAuth not configured. Contact administrator.');
         }
 
-        // Include storeId in state to identify which store on callback
-        const state = Buffer.from(JSON.stringify({ storeId })).toString('base64');
+        // Include storeId, userId and returnPath in state to identify context on callback
+        const state = Buffer.from(JSON.stringify({ storeId, userId, returnPath })).toString('base64');
 
         return this.oauth2Client.generateAuthUrl({
             access_type: 'offline',
@@ -69,12 +71,13 @@ class StoreGmailOAuthService {
     }
 
     /**
-     * Handle OAuth callback - exchange code for tokens and save to store
+     * Handle OAuth callback - exchange code for tokens and save
      * @param {string} code - Authorization code from Google
      * @param {string} storeId - Store ID from state
+     * @param {string} userId - User ID from state (onboarding)
      * @returns {Promise<Object>} Result with email
      */
-    async handleCallback(code, storeId) {
+    async handleCallback(code, storeId, userId = null) {
         if (!this.oauth2Client) {
             throw new Error('Gmail OAuth not configured');
         }
@@ -84,8 +87,7 @@ class StoreGmailOAuthService {
             const { tokens } = await this.oauth2Client.getToken(code);
             this.oauth2Client.setCredentials(tokens);
 
-            // Get user's email address from token info (doesn't require extra scopes)
-            // Use oauth2 tokeninfo to get email from the access token
+            // Get user's email address from token info
             const oauth2 = google.oauth2({ version: 'v2', auth: this.oauth2Client });
             const userInfo = await oauth2.userinfo.get();
             const email = userInfo.data.email;
@@ -99,7 +101,47 @@ class StoreGmailOAuthService {
                 ? encryptSMTPPassword(tokens.refresh_token)
                 : null;
             const encryptedAccessToken = encryptSMTPPassword(tokens.access_token);
+            const tokenExpiry = tokens.expiry_date ? new Date(tokens.expiry_date) : null;
 
+            // Handle Onboarding Flow (No Store created yet)
+            if (!storeId && userId) {
+                logger.info(`Gmail OAuth handled via userId for onboarding: ${userId}`, { email });
+
+                // Update OnboardingProgress data directly 
+                const progress = await prisma.onboardingProgress.findUnique({
+                    where: { userId }
+                });
+
+                if (progress) {
+                    const existingData = progress.data || {};
+                    const integrations = existingData.integrations || {};
+
+                    const updatedData = {
+                        ...existingData,
+                        integrations: {
+                            ...integrations,
+                            email: {
+                                connected: true,
+                                provider: 'GMAIL',
+                                email,
+                                gmailRefreshToken: encryptedRefreshToken,
+                                gmailAccessToken: encryptedAccessToken,
+                                gmailTokenExpiry: tokenExpiry,
+                                oauthConnectedAt: new Date()
+                            }
+                        }
+                    };
+
+                    await prisma.onboardingProgress.update({
+                        where: { userId },
+                        data: { data: updatedData }
+                    });
+                }
+
+                return { success: true, email };
+            }
+
+            // Normal Flow (Store exists)
             // Check if this email already exists for this store
             const existingAccount = await prisma.emailAccount.findFirst({
                 where: { storeId, email }
@@ -113,7 +155,7 @@ class StoreGmailOAuthService {
                         authMethod: 'OAUTH',
                         gmailRefreshToken: encryptedRefreshToken || existingAccount.gmailRefreshToken,
                         gmailAccessToken: encryptedAccessToken,
-                        gmailTokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+                        gmailTokenExpiry: tokenExpiry,
                         oauthConnectedAt: new Date(),
                         isVerified: true,
                         isActive: true
@@ -134,7 +176,7 @@ class StoreGmailOAuthService {
                         authMethod: 'OAUTH',
                         gmailRefreshToken: encryptedRefreshToken,
                         gmailAccessToken: encryptedAccessToken,
-                        gmailTokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
+                        gmailTokenExpiry: tokenExpiry,
                         oauthConnectedAt: new Date(),
                         isPrimary: accountCount === 0,
                         isVerified: true,

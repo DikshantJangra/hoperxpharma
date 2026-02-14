@@ -96,43 +96,61 @@ export default function Step2Page() {
     const validate = () => {
         const newErrors: Record<string, string> = {};
 
-        if (!formData.dlNumberForm20 || formData.dlNumberForm20.length < 5) {
+        // Trim string values
+        const trimmedData = {
+            ...formData,
+            dlNumberForm20: formData.dlNumberForm20.trim(),
+            dlNumberForm21: formData.dlNumberForm21.trim(),
+            gstin: formData.gstin.trim(),
+            pan: formData.pan.trim()
+        };
+
+        if (!trimmedData.dlNumberForm20 || trimmedData.dlNumberForm20.length < 5) {
             newErrors.dlNumberForm20 = "Form 20 number is required";
+        } else if (trimmedData.dlNumberForm20.length > 50) {
+            newErrors.dlNumberForm20 = "Form 20 number is too long";
         }
 
-        if (!formData.dlNumberForm21 || formData.dlNumberForm21.length < 5) {
+        if (!trimmedData.dlNumberForm21 || trimmedData.dlNumberForm21.length < 5) {
             newErrors.dlNumberForm21 = "Form 21 number is required";
+        } else if (trimmedData.dlNumberForm21.length > 50) {
+            newErrors.dlNumberForm21 = "Form 21 number is too long";
         }
 
-        if (!formData.dlValidityStart) {
+        if (!trimmedData.dlValidityStart) {
             newErrors.dlValidityStart = "Start date is required";
         }
 
-        if (!formData.dlValidityEnd) {
+        if (!trimmedData.dlValidityEnd) {
             newErrors.dlValidityEnd = "End date is required";
         }
 
-        if (formData.dlValidityStart && formData.dlValidityEnd) {
-            if (new Date(formData.dlValidityEnd) <= new Date(formData.dlValidityStart)) {
+        if (trimmedData.dlValidityStart && trimmedData.dlValidityEnd) {
+            if (new Date(trimmedData.dlValidityEnd) <= new Date(trimmedData.dlValidityStart)) {
                 newErrors.dlValidityEnd = "End date must be after start date";
             }
-            if (new Date(formData.dlValidityEnd) <= new Date()) {
+            if (new Date(trimmedData.dlValidityEnd) <= new Date()) {
                 newErrors.dlValidityEnd = "License must be valid (not expired)";
             }
         }
 
-        if (!formData.gstin) {
+        if (!trimmedData.gstin) {
             newErrors.gstin = "GSTIN is required";
-        } else if (!validateGSTIN(formData.gstin)) {
+        } else if (!validateGSTIN(trimmedData.gstin)) {
             newErrors.gstin = "Please enter a valid 15-character GSTIN";
         }
 
-        if (formData.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(formData.pan)) {
+        if (trimmedData.pan && !/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(trimmedData.pan)) {
             newErrors.pan = "Please enter a valid PAN (e.g., ABCDE1234F)";
         }
 
         setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
+
+        if (Object.keys(newErrors).length === 0) {
+            setFormData(prev => ({ ...prev, ...trimmedData }));
+            return true;
+        }
+        return false;
     };
 
     const handleFileUpload = async (
@@ -314,15 +332,15 @@ export default function Step2Page() {
                                     type="text"
                                     value={formData.dlNumberForm20}
                                     onChange={(e) => {
-                                        const val = e.target.value.toUpperCase();
-                                        const nextF20 = val;
-                                        const dlNum = [
-                                            nextF20 ? `FORM 20: ${nextF20}` : null,
-                                            formData.dlNumberForm21 ? `FORM 21: ${formData.dlNumberForm21}` : null
-                                        ].filter(Boolean).join(' | ');
-                                        setFormData({ ...formData, dlNumberForm20: nextF20, dlNumber: dlNum });
+                                        const val = e.target.value.toUpperCase().slice(0, 50);
+                                        setFormData(prev => ({
+                                            ...prev,
+                                            dlNumberForm20: val,
+                                            dlNumber: val // Set as primary DL number
+                                        }));
                                     }}
                                     placeholder="DL No."
+                                    maxLength={50}
                                     className="w-full pl-11 pr-4 py-2.5 bg-transparent focus:outline-none text-sm text-gray-900 placeholder:text-gray-400 font-mono"
                                 />
                             </div>
@@ -339,15 +357,16 @@ export default function Step2Page() {
                                     type="text"
                                     value={formData.dlNumberForm21}
                                     onChange={(e) => {
-                                        const val = e.target.value.toUpperCase();
-                                        const nextF21 = val;
-                                        const dlNum = [
-                                            formData.dlNumberForm20 ? `FORM 20: ${formData.dlNumberForm20}` : null,
-                                            nextF21 ? `FORM 21: ${nextF21}` : null
-                                        ].filter(Boolean).join(' | ');
-                                        setFormData({ ...formData, dlNumberForm21: nextF21, dlNumber: dlNum });
+                                        const val = e.target.value.toUpperCase().slice(0, 50);
+                                        setFormData(prev => ({
+                                            ...prev,
+                                            dlNumberForm21: val,
+                                            // Only update primary dlNumber if Form 20 is empty
+                                            dlNumber: prev.dlNumberForm20 ? prev.dlNumberForm20 : val
+                                        }));
                                     }}
                                     placeholder="DL No."
+                                    maxLength={50}
                                     className="w-full pl-11 pr-4 py-2.5 bg-transparent focus:outline-none text-sm text-gray-900 placeholder:text-gray-400 font-mono"
                                 />
                             </div>

@@ -7,6 +7,7 @@ const { authenticate } = require('../middlewares/auth');
 const emailValidator = require('../validators/emailValidator');
 const storeGmailOAuthService = require('../services/storeGmailOAuthService');
 const logger = require('../config/logger');
+const ApiResponse = require('../utils/ApiResponse');
 
 // ============================================================================
 // Gmail OAuth Routes (callback must be before auth middleware)
@@ -14,10 +15,9 @@ const logger = require('../config/logger');
 
 // Check if OAuth is available (public)
 router.get('/gmail/status', (req, res) => {
-    res.json({
-        success: true,
+    res.json(ApiResponse.success({
         available: storeGmailOAuthService.isConfigured()
-    });
+    }));
 });
 
 // Gmail OAuth callback (no auth - redirect from Google)
@@ -31,31 +31,43 @@ router.get('/gmail/callback', async (req, res) => {
     }
 
     try {
-        // Decode state to get storeId
+        // Decode state to get context (storeId OR userId for onboarding)
         const stateData = JSON.parse(Buffer.from(state, 'base64').toString());
-        const { storeId } = stateData;
+        const { storeId, userId, returnPath } = stateData;
 
-        if (!storeId) {
-            throw new Error('Missing store context');
+        if (!storeId && !userId) {
+            throw new Error('Missing identification context');
         }
 
-        const result = await storeGmailOAuthService.handleCallback(code, storeId);
+        const result = await storeGmailOAuthService.handleCallback(code, storeId, userId);
 
-        return res.redirect(`${frontendUrl}/messages/email?success=gmail_connected&email=${encodeURIComponent(result.email)}`);
+        // Determine final redirect URL
+        let finalRedirect;
+        if (returnPath) {
+            const separator = returnPath.includes('?') ? '&' : '?';
+            finalRedirect = `${frontendUrl}${returnPath}${separator}success=gmail_connected&email=${encodeURIComponent(result.email)}`;
+        } else {
+            finalRedirect = `${frontendUrl}/messages/email?success=gmail_connected&email=${encodeURIComponent(result.email)}`;
+        }
+
+        return res.redirect(finalRedirect);
     } catch (err) {
         logger.error('Gmail OAuth callback failed:', err);
-        return res.redirect(`${frontendUrl}/messages/email?error=${encodeURIComponent(err.message)}`);
+        const errorPath = '/messages/email'; // Fallback error path
+        return res.redirect(`${frontendUrl}${errorPath}?error=${encodeURIComponent(err.message)}`);
     }
 });
 
 // All routes below require authentication
 router.use(authenticate);
 
-// Get Gmail OAuth URL (requires auth to get storeId)
+// Get Gmail OAuth URL (handles both existing stores and onboarding)
 router.get('/gmail/auth-url', asyncHandler(async (req, res) => {
-    // Get storeId from authenticated user - handle various structures
-    let storeId = null;
+    // Optional returnPath from query
+    const { returnPath } = req.query;
 
+    // Try to get storeId from authenticated user
+    let storeId = null;
     if (req.user) {
         storeId = req.user.storeId ||
             req.user.primaryStore?.id ||
@@ -67,13 +79,11 @@ router.get('/gmail/auth-url', asyncHandler(async (req, res) => {
         storeId = req.storeId;
     }
 
+    // If still no storeId, we use userId (onboarding case)
+    let userId = null;
     if (!storeId) {
-        logger.warn('Gmail OAuth: No store context found for user', { userId: req.user?.id });
-        return res.status(400).json({
-            success: false,
-            message: 'No store found. Please complete onboarding first.',
-            code: 'NO_STORE_CONTEXT'
-        });
+        userId = req.user.id;
+        logger.info('Gmail OAuth: Using userId context for onboarding', { userId });
     }
 
     if (!storeGmailOAuthService.isConfigured()) {
@@ -84,12 +94,11 @@ router.get('/gmail/auth-url', asyncHandler(async (req, res) => {
         });
     }
 
-    const authUrl = storeGmailOAuthService.getAuthUrl(storeId);
+    const authUrl = storeGmailOAuthService.getAuthUrl(storeId, returnPath, userId);
 
-    res.json({
-        success: true,
+    res.json(ApiResponse.success({
         authUrl
-    });
+    }));
 }));
 
 // Disconnect Gmail OAuth account

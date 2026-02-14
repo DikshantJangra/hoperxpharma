@@ -121,6 +121,8 @@ export const onboardingApi = {
         users?: any[];
         pos?: any;
         inventory?: any;
+        integrations?: any;
+        imports?: any;
     }) {
         const response = await apiClient.post('/onboarding/complete', data);
         return response.data;
@@ -165,10 +167,10 @@ export const onboardingApi = {
     },
 
     /**
-     * Download import template
+     * Download import instructions
      */
-    async getImportTemplate(type: string) {
-        const response = await apiClient.get(`/onboarding/import/template/${type}`, {
+    async getImportInstructions(type: string) {
+        const response = await apiClient.get(`/onboarding/import/instructions/${type}`, {
             responseType: 'blob'
         });
         return response;

@@ -61,6 +61,7 @@ class UserRepository {
                 lastName: true,
                 role: true,
                 isActive: true,
+                isEmailVerified: true,
             },
         });
     }
@@ -80,6 +81,7 @@ class UserRepository {
                 lastName: true,
                 role: true,
                 isActive: true,
+                isEmailVerified: true,
                 updatedAt: true,
             },
         });
@@ -155,6 +157,7 @@ class UserRepository {
                 lastName: true,
                 role: true,
                 isActive: true,
+                isEmailVerified: true,
                 createdAt: true,
             },
             orderBy: { createdAt: 'desc' },

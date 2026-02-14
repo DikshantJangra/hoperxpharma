@@ -25,14 +25,63 @@ class OnboardingRepository {
         });
 
         if (progress) {
+            // Fetch connected email accounts for this store if storeId exists in progress data
+            // (During wizard, storeId might be in the data JSON)
+            const storeId = progress.data?.storeId;
+            let connectedEmail = null;
+
+            if (storeId) {
+                const emailAccount = await prisma.emailAccount.findFirst({
+                    where: { storeId, isPrimary: true },
+                    select: { email: true, provider: true, authMethod: true, isActive: true }
+                });
+                if (emailAccount) {
+                    connectedEmail = {
+                        connected: emailAccount.isActive,
+                        provider: emailAccount.provider,
+                        email: emailAccount.email,
+                        authMethod: emailAccount.authMethod
+                    };
+                }
+            }
+
+            // Also check if user has a store already associated (Step 1 might have finished)
+            const storeUser = await prisma.storeUser.findFirst({
+                where: { userId, isPrimary: true },
+                include: { store: true }
+            });
+
+            if (storeUser && storeUser.store && !connectedEmail) {
+                const emailAccount = await prisma.emailAccount.findFirst({
+                    where: { storeId: storeUser.storeId, isPrimary: true },
+                    select: { email: true, provider: true, authMethod: true, isActive: true }
+                });
+                if (emailAccount) {
+                    connectedEmail = {
+                        connected: emailAccount.isActive,
+                        provider: emailAccount.provider,
+                        email: emailAccount.email,
+                        authMethod: emailAccount.authMethod
+                    };
+                }
+            }
+
+            const mergedData = { ...progress.data };
+            if (connectedEmail) {
+                mergedData.integrations = {
+                    ...mergedData.integrations,
+                    email: connectedEmail
+                };
+            }
+
             return {
                 completed: progress.isComplete,
-                steps: {}, // Can optionally populate derived steps if needed
+                steps: {},
                 currentStep: progress.currentStep,
                 completedSteps: progress.completedSteps || [],
-                data: progress.data || {},
-                mode: progress.mode, // Return value: NULL, "REAL", "DEMO"
-                storeId: null // Store might not exist yet if in wizard
+                data: mergedData,
+                mode: progress.mode,
+                storeId: storeUser?.storeId || progress.data?.storeId || null
             };
         }
 
@@ -53,6 +102,12 @@ class OnboardingRepository {
         });
 
         if (stores.length === 0) {
+            // Get user info to pre-fill step 1
+            const user = await prisma.user.findUnique({
+                where: { id: userId },
+                select: { email: true, firstName: true, lastName: true, phoneNumber: true }
+            });
+
             return {
                 completed: false,
                 steps: {
@@ -61,7 +116,15 @@ class OnboardingRepository {
                     hoursConfigured: false,
                     subscriptionActive: false,
                 },
-                currentStep: 1, // Default to 1 (numeric) for frontend consistency
+                currentStep: 1,
+                data: {
+                    storeIdentity: {
+                        email: user?.email || '',
+                        pharmacyName: user?.firstName ? `${user.firstName}'s Pharmacy` : '',
+                        displayName: user?.firstName ? `${user.firstName}'s Pharmacy` : '',
+                        phoneNumber: user?.phoneNumber || ''
+                    }
+                },
                 mode: null
             };
         }
@@ -105,7 +168,7 @@ class OnboardingRepository {
     /**
      * Create complete store setup (atomic)
      */
-    async createCompleteStore(storeData, licenses, hours, suppliers, users, userId) {
+    async createCompleteStore(storeData, licenses, hours, suppliers, users, userId, integrations = null) {
         return await prisma.$transaction(async (tx) => {
             // Ensure required fields are present with defaults
             const storeDataWithDefaults = {
@@ -115,13 +178,25 @@ class OnboardingRepository {
                 state: storeData.state || 'Not specified',
                 pinCode: storeData.pinCode || '000000'
             };
-            
+
             // Create store
             const store = await tx.store.create({
                 data: storeDataWithDefaults,
             });
 
-            // Associate user
+            // 2. Associate user & Update profile if it contains placeholders
+            const owner = await tx.user.findUnique({ where: { id: userId } });
+            if (owner && (owner.firstName === 'User' || owner.phoneNumber.startsWith('TEMP-') || owner.phoneNumber.startsWith('000-'))) {
+                await tx.user.update({
+                    where: { id: userId },
+                    data: {
+                        firstName: storeData.contactName?.split(' ')[0] || owner.firstName,
+                        lastName: storeData.contactName?.split(' ').slice(1).join(' ') || owner.lastName,
+                        phoneNumber: storeData.phoneNumber || owner.phoneNumber
+                    }
+                });
+            }
+
             await tx.storeUser.create({
                 data: {
                     storeId: store.id,
@@ -129,6 +204,42 @@ class OnboardingRepository {
                     isPrimary: true, // This is the owner/primary user
                 },
             });
+
+            // Save integrations (Email account)
+            if (integrations && integrations.email && integrations.email.connected) {
+                const { encryptSMTPPassword } = require('../utils/encryption');
+                const {
+                    email,
+                    password,
+                    provider,
+                    host,
+                    port,
+                    authMethod,
+                    gmailAccessToken,
+                    gmailRefreshToken,
+                    gmailTokenExpiry,
+                    oauthConnectedAt
+                } = integrations.email;
+
+                await tx.emailAccount.create({
+                    data: {
+                        storeId: store.id,
+                        email,
+                        smtpPassword: password ? encryptSMTPPassword(password) : null,
+                        smtpHost: host || (provider === 'GMAIL' ? 'smtp.gmail.com' : null),
+                        smtpPort: port ? parseInt(port) : 587,
+                        provider: provider || 'GMAIL',
+                        authMethod: authMethod || (gmailAccessToken ? 'OAUTH' : 'PASSWORD'),
+                        gmailAccessToken: gmailAccessToken || null,
+                        gmailRefreshToken: gmailRefreshToken || null,
+                        gmailTokenExpiry: gmailTokenExpiry ? new Date(gmailTokenExpiry) : null,
+                        oauthConnectedAt: oauthConnectedAt ? new Date(oauthConnectedAt) : null,
+                        isPrimary: true,
+                        isVerified: true,
+                        isActive: true
+                    }
+                });
+            }
 
             // Add licenses if provided
             if (licenses && licenses.length > 0) {
@@ -216,9 +327,9 @@ class OnboardingRepository {
                         // Create user account
                         const newUser = await tx.user.create({
                             data: {
-                                email: `${user.phone} @temp.hoperx.com`,
+                                email: user.email,
                                 phoneNumber: user.phone,
-                                passwordHash: defaultPassword,
+                                passwordHash: user.password ? await bcrypt.hash(user.password, 10) : defaultPassword,
                                 firstName: user.name.split(' ')[0] || user.name,
                                 lastName: user.name.split(' ').slice(1).join(' ') || '',
                                 role: mappedRole,
@@ -250,8 +361,8 @@ class OnboardingRepository {
         const settingsData = {
             storeId,
             // Inventory settings
-            lowStockThreshold: inventoryData?.lowStockThreshold || 10,
-            nearExpiryThreshold: inventoryData?.nearExpiryThreshold || 90,
+            lowStockThreshold: inventoryData?.lowStockThreshold || 100,
+            nearExpiryThreshold: inventoryData?.nearExpiryThreshold || 50,
             defaultUoM: inventoryData?.defaultUoM || 'Units',
             defaultGSTSlab: inventoryData?.defaultGSTSlab || '5',
             batchTracking: inventoryData?.batchTracking !== false,
@@ -269,12 +380,30 @@ class OnboardingRepository {
             footerText: posData?.footerText || 'Thank you for your business!',
             autoRounding: posData?.autoRounding !== false,
             defaultCustomerType: posData?.defaultCustomerType || 'Walk-in',
-            enableGSTBilling: posData?.enableGSTBilling !== false,
+            // Note: enableGSTBilling is implicitly true now as per user request
+            enableGSTBilling: true,
         };
 
-        return await prisma.storeSettings.create({
+        const settings = await prisma.storeSettings.create({
             data: settingsData,
         });
+
+        // Create initial credit policy if credit sales are enabled
+        if (posData?.allowCreditSales) {
+            try {
+                await prisma.storeCreditPolicy.create({
+                    data: {
+                        storeId,
+                        maxCreditEstablished: posData.creditLimitPerCustomer || 5000,
+                    }
+                });
+            } catch (err) {
+                // Log but don't fail onboarding if policy creation fails
+                console.warn('Failed to create store credit policy during onboarding:', err);
+            }
+        }
+
+        return settings;
     }
 }
 

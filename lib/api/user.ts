@@ -102,6 +102,8 @@ export interface UserProfile {
     lastName: string;
     role: string;
     isActive: boolean;
+    isEmailVerified: boolean;
+    hasPassword?: boolean;
     storeUsers: StoreUser[];
     preferences?: any;
     createdAt: string;
@@ -150,6 +152,14 @@ export const userApi = {
     async updateUserProfile(data: UpdateUserProfileData): Promise<UserProfile> {
         const response = await apiClient.patch('/users/me', data);
         return response.data;
+    },
+
+    /**
+     * Change current user's password
+     */
+    async changePassword(data: { currentPassword?: string; newPassword: string }): Promise<{ success: boolean; message: string }> {
+        const response = await apiClient.post('/users/me/password', data);
+        return response;
     },
 
     /**

@@ -103,33 +103,55 @@ export default function Step5Page() {
     const handleAdd = () => {
         const newErrors: Record<string, string> = {};
 
-        // Required field validations
-        if (!formData.name.trim()) {
+        // Required field validations with trimming
+        const trimmedData = {
+            ...formData,
+            name: formData.name.trim(),
+            contactName: formData.contactName.trim(),
+            phone: formData.phone.trim(),
+            addressLine1: formData.addressLine1.trim(),
+            addressLine2: formData.addressLine2.trim(),
+            city: formData.city.trim(),
+            deliveryArea: formData.deliveryArea.trim()
+        };
+
+        if (!trimmedData.name) {
             newErrors.name = "Supplier name is required";
+        } else if (trimmedData.name.length > 100) {
+            newErrors.name = "Name is too long";
         }
-        if (!formData.contactName.trim()) {
+
+        if (!trimmedData.contactName) {
             newErrors.contactName = "Contact person name is required";
+        } else if (trimmedData.contactName.length > 100) {
+            newErrors.contactName = "Contact name is too long";
         }
-        const phoneError = validatePhone(formData.phone);
+
+        const phoneError = validatePhone(trimmedData.phone);
         if (phoneError) {
             newErrors.phone = phoneError;
         }
 
         // Optional field validations
-        const emailError = validateEmail(formData.email);
+        const emailError = validateEmail(trimmedData.email);
         if (emailError) newErrors.email = emailError;
 
-        const whatsappError = validateWhatsApp(formData.whatsapp);
+        const whatsappError = validateWhatsApp(trimmedData.whatsapp);
         if (whatsappError) newErrors.whatsapp = whatsappError;
 
-        const gstinError = validateGSTIN(formData.gstin);
+        const gstinError = validateGSTIN(trimmedData.gstin);
         if (gstinError) newErrors.gstin = gstinError;
 
-        const panError = validatePAN(formData.pan);
+        const panError = validatePAN(trimmedData.pan);
         if (panError) newErrors.pan = panError;
 
-        const pinCodeError = validatePinCode(formData.pinCode);
+        const pinCodeError = validatePinCode(trimmedData.pinCode);
         if (pinCodeError) newErrors.pinCode = pinCodeError;
+
+        if (trimmedData.addressLine1.length > 255) newErrors.addressLine1 = "Address is too long";
+        if (trimmedData.addressLine2.length > 255) newErrors.addressLine2 = "Address is too long";
+        if (trimmedData.city.length > 100) newErrors.city = "City name is too long";
+        if (trimmedData.deliveryArea.length > 255) newErrors.deliveryArea = "Area name is too long";
 
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
@@ -138,10 +160,10 @@ export default function Step5Page() {
 
         if (editIndex !== null) {
             removeSupplier(editIndex);
-            addSupplier(formData);
+            addSupplier(trimmedData);
             setEditIndex(null);
         } else {
-            addSupplier(formData);
+            addSupplier(trimmedData);
         }
 
         // Reset form
@@ -290,6 +312,7 @@ export default function Step5Page() {
                                                 type="text"
                                                 value={formData.name}
                                                 onChange={(e) => handleFieldChange('name', e.target.value)}
+                                                maxLength={100}
                                                 className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.name ? 'border-red-500' : 'border-gray-200'}`}
                                                 placeholder="e.g. MediCore Distributors"
                                             />
@@ -370,6 +393,7 @@ export default function Step5Page() {
                                                 type="text"
                                                 value={formData.contactName}
                                                 onChange={(e) => handleFieldChange('contactName', e.target.value)}
+                                                maxLength={100}
                                                 className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.contactName ? 'border-red-500' : 'border-gray-200'}`}
                                                 placeholder="Contact person name"
                                             />
@@ -450,7 +474,8 @@ export default function Step5Page() {
                                             type="text"
                                             value={formData.addressLine1}
                                             onChange={(e) => handleFieldChange('addressLine1', e.target.value)}
-                                            className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
+                                            maxLength={255}
+                                            className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.addressLine1 ? 'border-red-500' : 'border-gray-200'}`}
                                             placeholder="Building, Street"
                                         />
                                     </div>

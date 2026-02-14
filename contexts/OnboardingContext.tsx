@@ -81,7 +81,8 @@ export interface POSData {
     footerText: string;
     autoRounding: boolean;
     defaultCustomerType: string;
-    enableGSTBilling: boolean;
+    allowCreditSales: boolean;
+    creditLimitPerCustomer: number;
     upiId?: string;
 }
 
@@ -96,16 +97,23 @@ export interface UserData {
 
 export interface IntegrationData {
     whatsapp: { connected: boolean; number: string; verified: boolean };
-    email: { connected: boolean; provider: string };
+    email: {
+        connected: boolean;
+        provider: string;
+        email?: string;
+        password?: string;
+        host?: string;
+        port?: string;
+    };
     sms: { connected: boolean; provider: string };
     payment: { connected: boolean; provider: string; apiKey: string };
 }
 
 export interface ImportData {
-    inventory: { uploaded: boolean; count: number };
-    patients: { uploaded: boolean; count: number };
-    suppliers: { uploaded: boolean; count: number };
-    sales: { uploaded: boolean; count: number };
+    inventory: { uploaded: boolean; count: number; data?: any[] };
+    patients: { uploaded: boolean; count: number; data?: any[] };
+    suppliers: { uploaded: boolean; count: number; data?: any[] };
+    sales: { uploaded: boolean; count: number; data?: any[] };
 }
 
 export interface OnboardingState {
@@ -167,8 +175,8 @@ const initialState: OnboardingState = {
             deliveryAvailable: false
         },
         inventory: {
-            lowStockThreshold: 10,
-            nearExpiryThreshold: 90,
+            lowStockThreshold: 100,
+            nearExpiryThreshold: 50,
             defaultUoM: "Units",
             purchaseRounding: true,
             batchTracking: true,
@@ -179,16 +187,20 @@ const initialState: OnboardingState = {
         suppliers: [],
         pos: {
             invoiceFormat: "INV-{YY}{MM}-{SEQ:4}",
-            paymentMethods: ["Cash"],
+            paymentMethods: ["Cash", "UPI"],
+            billingType: "MRP-based",
+            printFormat: "Thermal",
+            footerText: "Thank you for your business!",
             autoRounding: true,
             defaultCustomerType: "Walk-in",
-            enableGSTBilling: true,
+            allowCreditSales: true,
+            creditLimitPerCustomer: 5000,
             upiId: ""
         },
         users: [],
         integrations: {
             whatsapp: { connected: false, number: "", verified: false },
-            email: { connected: false, provider: "resend" },
+            email: { connected: false, provider: "GMAIL" },
             sms: { connected: false, provider: "" },
             payment: { connected: false, provider: "", apiKey: "" }
         },

@@ -20,6 +20,9 @@ class UserService {
         // Remove sensitive data
         const { passwordHash, approvalPin, ...userProfile } = user;
 
+        // Add helper flag for frontend (checking if they have a real password)
+        userProfile.hasPassword = !!passwordHash && passwordHash !== 'oauth_user' && passwordHash !== 'magic_link_user';
+
         return userProfile;
     }
 
@@ -492,6 +495,55 @@ class UserService {
             auditLogs,
             accessLogs,
         };
+    }
+
+    /**
+     * Change user password
+     * Supports standard change (requires old password) and 
+     * initial password setting for OAuth/Magic Link users
+     */
+    async changePassword(userId, { currentPassword, newPassword }) {
+        const user = await prisma.user.findUnique({
+            where: { id: userId }
+        });
+
+        if (!user) {
+            throw ApiError.notFound('User not found');
+        }
+
+        const isOAuthUser = !user.passwordHash || user.passwordHash === 'oauth_user' || user.passwordHash === 'magic_link_user';
+
+        // If not an OAuth user, verify current password
+        if (!isOAuthUser) {
+            if (!currentPassword) {
+                throw ApiError.badRequest('Current password is required to set a new one');
+            }
+
+            const bcrypt = require('bcrypt');
+            try {
+                const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+                if (!isMatch) {
+                    throw ApiError.unauthorized('Current password incorrect');
+                }
+            } catch (err) {
+                logger.error('Password comparison failed:', err);
+                throw ApiError.internal('Failed to verify current password');
+            }
+        }
+
+        // Hash new password
+        const bcrypt = require('bcrypt');
+        const salt = await bcrypt.genSalt(10);
+        const passwordHash = await bcrypt.hash(newPassword, salt);
+
+        // Update user
+        await prisma.user.update({
+            where: { id: userId },
+            data: { passwordHash }
+        });
+
+        logger.info(`Password successfully updated for user: ${userId}`);
+        return true;
     }
 
     /**

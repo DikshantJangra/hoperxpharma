@@ -69,17 +69,9 @@ router.post('/send-magic-link', async (req, res) => {
     } catch (error) {
         logger.error('Send magic link error:', error);
 
-        // Handle rate-limit errors from the service layer
-        if (error.statusCode === 429) {
-            return res.status(429).json({
-                success: false,
-                message: error.message
-            });
-        }
-
-        // Handle SMTP not configured
-        if (error.statusCode === 503) {
-            return res.status(503).json({
+        // Handle specific service errors
+        if (error.statusCode === 404 || error.statusCode === 409 || error.statusCode === 429 || error.statusCode === 503) {
+            return res.status(error.statusCode).json({
                 success: false,
                 message: error.message
             });

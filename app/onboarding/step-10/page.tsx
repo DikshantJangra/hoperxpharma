@@ -3,11 +3,12 @@
 import { useState, useEffect } from "react";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
-import { FiArrowLeft, FiCheck, FiEdit, FiMapPin, FiShield, FiClock, FiUsers, FiTruck, FiArrowRight, FiAward } from "react-icons/fi";
+import { FiArrowLeft, FiCheck, FiEdit, FiMapPin, FiShield, FiClock, FiUsers, FiTruck, FiArrowRight, FiAward, FiSettings, FiShoppingCart, FiDatabase, FiLink, FiPhone, FiMail } from "react-icons/fi";
 import { onboardingApi } from "@/lib/api/onboarding";
 import { toast } from "react-hot-toast";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 import { useAuthStore } from "@/lib/store/auth-store";
+import confetti from "canvas-confetti";
 
 export default function Step10Page() {
     const { state, setCurrentStep, completeOnboarding } = useOnboarding();
@@ -22,7 +23,6 @@ export default function Step10Page() {
     const handleFinish = async () => {
         setIsSubmitting(true);
         try {
-            // Validate required fields
             if (!state.data.storeIdentity.pharmacyName || !state.data.storeIdentity.address ||
                 !state.data.storeIdentity.city || !state.data.storeIdentity.state ||
                 !state.data.storeIdentity.pinCode || !state.data.storeIdentity.phoneNumber) {
@@ -31,21 +31,18 @@ export default function Step10Page() {
                 return;
             }
 
-            // Validate PIN code format
             if (!/^\d{6}$/.test(state.data.storeIdentity.pinCode)) {
                 toast.error("Invalid PIN code. Must be 6 digits");
                 setIsSubmitting(false);
                 return;
             }
 
-            // Validate phone number format
             if (!/^[6-9]\d{9}$/.test(state.data.storeIdentity.phoneNumber)) {
                 toast.error("Invalid phone number. Must be 10 digits starting with 6-9");
                 setIsSubmitting(false);
                 return;
             }
 
-            // Prepare licenses array
             const licenses: any[] = [];
             if (state.data.licensing.dlNumber) {
                 licenses.push({
@@ -66,7 +63,6 @@ export default function Step10Page() {
                 });
             }
 
-            // Prepare operating hours
             const operatingHours: any[] = state.data.timings?.is24x7 ? [] :
                 (state.data.timings?.operatingDays || []).map(day => ({
                     dayOfWeek: day as any,
@@ -77,7 +73,6 @@ export default function Step10Page() {
                     lunchEnd: state.data.timings?.lunchBreak ? state.data.timings?.lunchEnd : null,
                 }));
 
-            // Prepare suppliers
             const suppliers = (state.data.suppliers || []).map(sup => ({
                 name: sup.name,
                 phone: sup.phone,
@@ -88,20 +83,22 @@ export default function Step10Page() {
                 creditTerms: sup.creditTerms || null,
             }));
 
-            // Prepare users
             const users = (state.data.users || []).map(user => ({
                 name: user.name,
+                email: user.email,
                 phone: user.phone,
                 role: user.role,
                 pin: user.pin,
+                password: user.password,
             }));
 
-            // Call the backend to create the store with all collected data
             await onboardingApi.completeOnboarding({
                 store: {
                     name: state.data.storeIdentity.pharmacyName,
                     displayName: state.data.storeIdentity.displayName || state.data.storeIdentity.pharmacyName,
-                    businessType: state.data.storeIdentity.businessType || "Retail Pharmacy",
+                    businessType: Array.isArray(state.data.storeIdentity.businessType)
+                        ? state.data.storeIdentity.businessType.join(',')
+                        : (state.data.storeIdentity.businessType || "Retail Pharmacy"),
                     addressLine1: state.data.storeIdentity.address,
                     city: state.data.storeIdentity.city,
                     state: state.data.storeIdentity.state,
@@ -118,22 +115,18 @@ export default function Step10Page() {
                 operatingHours,
                 suppliers,
                 users,
-                pos: state.data.pos, // Add POS configuration
-                inventory: state.data.inventory, // Add inventory settings
+                pos: state.data.pos,
+                inventory: state.data.inventory,
+                integrations: state.data.integrations,
+                imports: state.data.imports,
             });
 
-            // Mark onboarding as complete in the context
             completeOnboarding();
-
-            // Refresh user data to update store information
             await refreshUserData();
 
-            // Wait a bit for the auth state to update
-            await new Promise(resolve => setTimeout(resolve, 300));
 
             toast.success("Store setup completed successfully!");
-
-            // Force navigation to dashboard
+            sessionStorage.setItem('show_welcome_blast', 'true');
             window.location.href = "/dashboard/overview";
         } catch (error: any) {
             console.error("Failed to complete onboarding:", error);
@@ -143,128 +136,251 @@ export default function Step10Page() {
         }
     };
 
-    const ReviewSection = ({ title, icon, onEdit, children }: { title: string, icon: React.ReactNode, onEdit: () => void, children: React.ReactNode }) => (
-        <div className="p-5 border border-gray-100 rounded-xl bg-gray-50/50 hover:bg-white hover:shadow-md hover:shadow-emerald-500/5 hover:border-emerald-100 transition-all duration-300 group">
-            <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2.5">
-                    <div className="text-emerald-500 bg-emerald-50 p-1.5 rounded-lg">
-                        {icon}
-                    </div>
-                    <h3 className="font-semibold text-gray-900">{title}</h3>
+    // Helpers
+    const Field = ({ label, value, span2 }: { label: string; value?: string | null; span2?: boolean }) => (
+        <div className={span2 ? "col-span-2" : ""}>
+            <div className="text-[11px] text-gray-400 uppercase tracking-wider font-medium mb-0.5">{label}</div>
+            <div className={`text-sm font-medium ${value ? 'text-gray-800' : 'text-gray-300 italic'}`}>
+                {value || "—"}
+            </div>
+        </div>
+    );
+
+    const Pill = ({ children, color = "gray" }: { children: React.ReactNode; color?: string }) => {
+        const colorMap: Record<string, string> = {
+            emerald: "bg-emerald-50 text-emerald-700 border-emerald-200",
+            blue: "bg-blue-50 text-blue-700 border-blue-200",
+            purple: "bg-purple-50 text-purple-700 border-purple-200",
+            amber: "bg-amber-50 text-amber-700 border-amber-200",
+            gray: "bg-gray-50 text-gray-600 border-gray-200",
+        };
+        return <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium border ${colorMap[color] || colorMap.gray}`}>{children}</span>;
+    };
+
+    const ReviewSection = ({ title, icon, step, children }: { title: string; icon: React.ReactNode; step: number; children: React.ReactNode }) => (
+        <div className="p-4 border border-gray-100 rounded-xl bg-gray-50/30 hover:bg-white hover:shadow-md hover:shadow-emerald-500/5 hover:border-emerald-100 transition-all duration-300 group">
+            <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                    <div className="text-emerald-500 bg-emerald-50 p-1.5 rounded-lg">{icon}</div>
+                    <h3 className="font-semibold text-gray-800 text-sm">{title}</h3>
                 </div>
                 <button
-                    onClick={onEdit}
-                    className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 px-2.5 py-1 rounded-lg transition-colors flex items-center gap-1.5 text-xs font-medium opacity-0 group-hover:opacity-100"
+                    onClick={() => router.push(`/onboarding/step-${step}`)}
+                    className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 px-2 py-1 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium opacity-0 group-hover:opacity-100"
                 >
-                    <FiEdit size={12} />
-                    Edit
+                    <FiEdit size={11} /> Edit
                 </button>
             </div>
             {children}
         </div>
     );
 
+    const si = state.data.storeIdentity;
+    const lic = state.data.licensing;
+    const tim = state.data.timings;
+    const inv = state.data.inventory;
+    const pos = state.data.pos;
+    const sups = state.data.suppliers || [];
+    const usrs = state.data.users || [];
+    const intg = state.data.integrations;
+    const imp = state.data.imports;
+
+    // Compute active integrations
+    const activeIntegrations = [
+        intg?.whatsapp?.connected && 'WhatsApp',
+        intg?.email?.connected && 'Email',
+        intg?.sms?.connected && 'SMS',
+        intg?.payment?.connected && 'Payments',
+    ].filter(Boolean);
+
+    // Compute import counts
+    const importTotal = (imp?.inventory?.count || 0) + (imp?.patients?.count || 0) + (imp?.suppliers?.count || 0) + (imp?.sales?.count || 0);
+
     return (
         <OnboardingCard
-            title="Review & Finalize"
-            description="Review your setup before entering the dashboard"
+            title="Review & Launch"
+            description="Everything at a glance before you go live"
             icon={<FiCheck size={28} />}
         >
-            <div className="space-y-6">
-                <div className="grid grid-cols-1 gap-4">
-                    {/* Store Identity */}
-                    <ReviewSection
-                        title="Store Identity"
-                        icon={<FiMapPin size={18} />}
-                        onEdit={() => router.push("/onboarding/step-1")}
-                    >
-                        <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-sm">
-                            <div>
-                                <div className="text-xs text-gray-500 mb-0.5">Pharmacy Name</div>
-                                <div className="font-medium text-gray-900">{state.data.storeIdentity.pharmacyName || "Not set"}</div>
+            <div className="space-y-4">
+                {/* ── Summary Stats Bar ── */}
+                <div className="grid grid-cols-4 gap-3">
+                    {[
+                        { label: "Steps Done", value: `${state.completedSteps.length}/10`, color: "text-emerald-600", bg: "bg-emerald-50 border-emerald-100", icon: <FiCheck size={14} /> },
+                        { label: "Suppliers", value: sups.length, color: "text-blue-600", bg: "bg-blue-50 border-blue-100", icon: <FiTruck size={14} /> },
+                        { label: "Team", value: usrs.length + 1, color: "text-purple-600", bg: "bg-purple-50 border-purple-100", icon: <FiUsers size={14} /> },
+                        { label: "Imported", value: importTotal, color: "text-amber-600", bg: "bg-amber-50 border-amber-100", icon: <FiDatabase size={14} /> },
+                    ].map(s => (
+                        <div key={s.label} className={`p-3 rounded-xl text-center border ${s.bg}`}>
+                            <div className={`text-xl font-bold ${s.color}`}>{s.value}</div>
+                            <div className={`text-[10px] uppercase tracking-wider font-medium mt-0.5 flex items-center justify-center gap-1 ${s.color} opacity-70`}>
+                                {s.icon} {s.label}
                             </div>
-                            <div>
-                                <div className="text-xs text-gray-500 mb-0.5">Business Type</div>
-                                <div className="font-medium text-gray-900">{state.data.storeIdentity.businessType || "Not set"}</div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* ── Store Identity ── */}
+                <ReviewSection title="Store Identity" icon={<FiMapPin size={16} />} step={1}>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                        <Field label="Pharmacy Name" value={si.pharmacyName} />
+                        <Field label="Display Name" value={si.displayName} />
+                        <Field label="Phone" value={si.phoneNumber} />
+                        <Field label="Email" value={si.email} />
+                        <Field label="Business Type" value={Array.isArray(si.businessType) ? si.businessType.join(', ') : si.businessType} />
+                        <Field label="Location" value={[si.city, si.state, si.pinCode].filter(Boolean).join(', ')} />
+                        <Field label="Address" value={si.address} span2 />
+                    </div>
+                </ReviewSection>
+
+                {/* ── Licensing ── */}
+                <ReviewSection title="Licensing & Compliance" icon={<FiShield size={16} />} step={2}>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                        <Field label="Drug License (DL)" value={lic.dlNumber} />
+                        <Field label="DL Validity" value={
+                            lic.dlValidityStart && lic.dlValidityEnd
+                                ? `${new Date(lic.dlValidityStart).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} → ${new Date(lic.dlValidityEnd).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}`
+                                : undefined
+                        } />
+                        <Field label="GSTIN" value={lic.gstin} />
+                        <Field label="PAN" value={lic.pan} />
+                    </div>
+                </ReviewSection>
+
+                {/* ── Timings ── */}
+                <ReviewSection title="Operating Hours" icon={<FiClock size={16} />} step={3}>
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap gap-1.5">
+                            {tim?.is24x7 ? (
+                                <Pill color="emerald">24×7 Open</Pill>
+                            ) : (
+                                <>
+                                    <Pill color="blue">{tim?.openTime || "09:00"} – {tim?.closeTime || "21:00"}</Pill>
+                                    {tim?.lunchBreak && <Pill color="amber">Lunch: {tim?.lunchStart} – {tim?.lunchEnd}</Pill>}
+                                </>
+                            )}
+                            {tim?.deliveryAvailable && <Pill color="purple">🚚 Home Delivery</Pill>}
+                        </div>
+                        {tim?.operatingDays && tim.operatingDays.length > 0 && !tim.is24x7 && (
+                            <div className="flex flex-wrap gap-1 mt-1">
+                                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => {
+                                    const isActive = tim.operatingDays?.some(d => d.toLowerCase().startsWith(day.toLowerCase()));
+                                    return (
+                                        <span key={day} className={`text-[10px] px-2 py-0.5 rounded-md font-medium ${isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400 line-through'}`}>
+                                            {day}
+                                        </span>
+                                    );
+                                })}
                             </div>
-                            <div className="col-span-2">
-                                <div className="text-xs text-gray-500 mb-0.5">Location</div>
-                                <div className="font-medium text-gray-900">
-                                    {[state.data.storeIdentity.city, state.data.storeIdentity.state].filter(Boolean).join(", ") || "Not set"}
+                        )}
+                    </div>
+                </ReviewSection>
+
+                {/* ── Inventory & POS (side by side) ── */}
+                <div className="grid grid-cols-2 gap-4">
+                    <ReviewSection title="Inventory" icon={<FiSettings size={16} />} step={4}>
+                        <div className="space-y-1.5 text-xs">
+                            <div className="flex justify-between"><span className="text-gray-500">Low Stock Alert</span><span className="font-medium text-gray-800">{inv?.lowStockThreshold ?? 10} units</span></div>
+                            <div className="flex justify-between"><span className="text-gray-500">Near Expiry</span><span className="font-medium text-gray-800">{inv?.nearExpiryThreshold ?? 90} days</span></div>
+                            <div className="flex justify-between"><span className="text-gray-500">Batch Tracking</span><span className="font-medium text-gray-800">{inv?.batchTracking !== false ? '✓' : '✗'}</span></div>
+                            <div className="flex justify-between"><span className="text-gray-500">Default GST</span><span className="font-medium text-gray-800">{inv?.defaultGSTSlab || '12%'}</span></div>
+                        </div>
+                    </ReviewSection>
+
+                    <ReviewSection title="Point of Sale" icon={<FiShoppingCart size={16} />} step={6}>
+                        <div className="space-y-1.5 text-xs">
+                            <div className="flex justify-between"><span className="text-gray-500">Invoice Format</span><span className="font-medium text-gray-800">{pos?.invoiceFormat || 'Auto'}</span></div>
+                            <div className="flex justify-between"><span className="text-gray-500">Print Format</span><span className="font-medium text-gray-800">{pos?.printFormat || 'A4'}</span></div>
+                            <div className="flex justify-between"><span className="text-gray-500">Credit Sales</span><span className="font-medium text-gray-800">{pos?.allowCreditSales ? '✓' : '✗'}</span></div>
+                            {pos?.paymentMethods && pos.paymentMethods.length > 0 && (
+                                <div className="flex flex-wrap gap-1 pt-1">
+                                    {pos.paymentMethods.map(m => <Pill key={m}>{m}</Pill>)}
                                 </div>
-                            </div>
-                        </div>
-                    </ReviewSection>
-
-                    {/* Licensing */}
-                    <ReviewSection
-                        title="Licensing"
-                        icon={<FiShield size={18} />}
-                        onEdit={() => router.push("/onboarding/step-2")}
-                    >
-                        <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-sm">
-                            <div>
-                                <div className="text-xs text-gray-500 mb-0.5">Drug License</div>
-                                <div className="font-medium text-gray-900">{state.data.licensing.dlNumber || "Not set"}</div>
-                            </div>
-                            <div>
-                                <div className="text-xs text-gray-500 mb-0.5">GSTIN</div>
-                                <div className="font-medium text-gray-900">{state.data.licensing.gstin || "Not set"}</div>
-                            </div>
-                        </div>
-                    </ReviewSection>
-
-                    {/* Timings */}
-                    <ReviewSection
-                        title="Timings"
-                        icon={<FiClock size={18} />}
-                        onEdit={() => router.push("/onboarding/step-3")}
-                    >
-                        <div className="text-sm">
-                            <div className="text-xs text-gray-500 mb-0.5">Operating Hours</div>
-                            <div className="font-medium text-gray-900">
-                                {state.data.timings?.is24x7
-                                    ? "24x7 Operation"
-                                    : `${state.data.timings?.openTime || "09:00"} - ${state.data.timings?.closeTime || "21:00"}`}
-                            </div>
+                            )}
                         </div>
                     </ReviewSection>
                 </div>
 
-                {/* Summary Stats */}
-                <div className="grid grid-cols-3 gap-4">
-                    <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-xl text-center">
-                        <div className="text-2xl font-bold text-emerald-600">{state.data.suppliers.length}</div>
-                        <div className="text-xs font-medium text-emerald-800 mt-1 flex items-center justify-center gap-1">
-                            <FiTruck size={12} /> Suppliers
+                {/* ── Suppliers ── */}
+                <ReviewSection title={`Suppliers (${sups.length})`} icon={<FiTruck size={16} />} step={5}>
+                    {sups.length > 0 ? (
+                        <div className="space-y-1.5">
+                            {sups.slice(0, 5).map((s, i) => (
+                                <div key={i} className="flex items-center justify-between text-xs bg-white border border-gray-100 rounded-lg px-3 py-2">
+                                    <div>
+                                        <span className="font-medium text-gray-800">{s.name}</span>
+                                        {s.category && <span className="text-gray-400 ml-2">· {s.category}</span>}
+                                    </div>
+                                    <span className="text-gray-400 flex items-center gap-1"><FiPhone size={10} />{s.phone}</span>
+                                </div>
+                            ))}
+                            {sups.length > 5 && <p className="text-xs text-gray-400 text-center pt-1">+{sups.length - 5} more</p>}
                         </div>
-                    </div>
-                    <div className="p-4 bg-blue-50/50 border border-blue-100 rounded-xl text-center">
-                        <div className="text-2xl font-bold text-blue-600">{state.data.users.length + 1}</div>
-                        <div className="text-xs font-medium text-blue-800 mt-1 flex items-center justify-center gap-1">
-                            <FiUsers size={12} /> Team
-                        </div>
-                    </div>
-                    <div className="p-4 bg-purple-50/50 border border-purple-100 rounded-xl text-center">
-                        <div className="text-2xl font-bold text-purple-600">{state.completedSteps.length}/10</div>
-                        <div className="text-xs font-medium text-purple-800 mt-1 flex items-center justify-center gap-1">
-                            <FiCheck size={12} /> Steps
-                        </div>
-                    </div>
-                </div>
+                    ) : (
+                        <p className="text-xs text-gray-400 italic">No suppliers added yet</p>
+                    )}
+                </ReviewSection>
 
-                {/* Success Message */}
+                {/* ── Team ── */}
+                <ReviewSection title={`Team (${usrs.length + 1})`} icon={<FiUsers size={16} />} step={7}>
+                    <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs bg-emerald-50 border border-emerald-100 rounded-lg px-3 py-2">
+                            <span className="font-medium text-emerald-700">You (Owner)</span>
+                            <Pill color="emerald">Admin</Pill>
+                        </div>
+                        {usrs.slice(0, 5).map((u, i) => (
+                            <div key={i} className="flex items-center justify-between text-xs bg-white border border-gray-100 rounded-lg px-3 py-2">
+                                <div>
+                                    <span className="font-medium text-gray-800">{u.name}</span>
+                                    <span className="text-gray-400 ml-2">· {u.phone}</span>
+                                </div>
+                                <Pill color="blue">{u.role}</Pill>
+                            </div>
+                        ))}
+                        {usrs.length > 5 && <p className="text-xs text-gray-400 text-center pt-1">+{usrs.length - 5} more</p>}
+                    </div>
+                </ReviewSection>
+
+                {/* ── Integrations ── */}
+                <ReviewSection title="Integrations" icon={<FiLink size={16} />} step={8}>
+                    {activeIntegrations.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                            {activeIntegrations.map(name => <Pill key={name as string} color="emerald">✓ {name}</Pill>)}
+                        </div>
+                    ) : (
+                        <p className="text-xs text-gray-400 italic">No integrations connected</p>
+                    )}
+                </ReviewSection>
+
+                {/* ── Data Import Summary ── */}
+                <ReviewSection title="Data Imports" icon={<FiDatabase size={16} />} step={9}>
+                    <div className="grid grid-cols-4 gap-2">
+                        {[
+                            { label: 'Inventory', count: imp?.inventory?.count || 0, done: imp?.inventory?.uploaded },
+                            { label: 'Patients', count: imp?.patients?.count || 0, done: imp?.patients?.uploaded },
+                            { label: 'Suppliers', count: imp?.suppliers?.count || 0, done: imp?.suppliers?.uploaded },
+                            { label: 'Sales', count: imp?.sales?.count || 0, done: imp?.sales?.uploaded },
+                        ].map(d => (
+                            <div key={d.label} className={`text-center p-2 rounded-lg border text-xs ${d.done ? 'bg-emerald-50 border-emerald-200' : 'bg-gray-50 border-gray-100'}`}>
+                                <div className={`font-bold text-base ${d.done ? 'text-emerald-600' : 'text-gray-300'}`}>{d.count}</div>
+                                <div className={`${d.done ? 'text-emerald-600' : 'text-gray-400'} font-medium`}>{d.label}</div>
+                            </div>
+                        ))}
+                    </div>
+                </ReviewSection>
+
+                {/* ── Launch Card ── */}
                 <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl p-6 text-center text-white shadow-lg shadow-emerald-500/20 relative overflow-hidden">
                     <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full blur-2xl"></div>
 
                     <div className="flex justify-center mb-3">
                         <div className="p-3 bg-white/20 rounded-full backdrop-blur-sm">
-                            <FiAward size={32} className="text-white" />
+                            <FiAward size={28} className="text-white" />
                         </div>
                     </div>
-                    <div className="font-bold text-lg mb-2">Setup Finalized!</div>
-                    <p className="text-emerald-50 text-sm mb-6 max-w-sm mx-auto">
-                        Your pharmacy is ready to go. Click below to enter your dashboard and start managing your store.
+                    <div className="font-bold text-lg mb-1">Ready to Launch!</div>
+                    <p className="text-emerald-50 text-sm mb-5 max-w-sm mx-auto">
+                        Your pharmacy is fully configured. Click below to enter your dashboard.
                     </p>
                     <button
                         onClick={handleFinish}
@@ -285,7 +401,7 @@ export default function Step10Page() {
                     </button>
                 </div>
 
-                {/* Back Button */}
+                {/* Back */}
                 <div className="text-center">
                     <button
                         onClick={() => router.push("/onboarding/step-9")}

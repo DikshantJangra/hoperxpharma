@@ -33,7 +33,7 @@ router.post('/reset', authenticate, onboardingController.resetMode);
 const multer = require('multer');
 const upload = multer({ dest: 'uploads/' });
 
-router.get('/import/template/:type', authenticate, onboardingController.getImportTemplate);
+router.get('/import/instructions/:type', authenticate, onboardingController.getImportInstructions);
 router.post('/import/data/:type', authenticate, upload.single('file'), onboardingController.importData);
 
 module.exports = router;

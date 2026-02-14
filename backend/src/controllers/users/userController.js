@@ -166,6 +166,24 @@ const getMyStats = asyncHandler(async (req, res) => {
     );
 });
 
+/**
+ * Change current user password
+ * @route POST /api/v1/users/me/password
+ */
+const changeMyPassword = asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!newPassword || newPassword.length < 8) {
+        throw new ApiError(400, 'New password must be at least 8 characters long');
+    }
+
+    await userService.changePassword(req.user.id, { currentPassword, newPassword });
+
+    res.status(200).json(
+        new ApiResponse(200, null, 'Password updated successfully')
+    );
+});
+
 module.exports = {
     getMyProfile,
     getMyPrimaryStore,
@@ -179,4 +197,5 @@ module.exports = {
     deleteUser,
     resetUserPin,
     getUserActivity,
+    changeMyPassword,
 };

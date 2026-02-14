@@ -16,10 +16,11 @@ export default function Step6Page() {
         paymentMethods: state.data.pos?.paymentMethods?.length ? state.data.pos.paymentMethods : ["Cash", "UPI", "Card", "Wallet"],
         billingType: state.data.pos?.billingType || "MRP-based",
         printFormat: state.data.pos?.printFormat || "Thermal",
-        footerText: state.data.pos?.footerText || "Thank you for your business!", // Keep for backward compatibility/other uses
+        footerText: state.data.pos?.footerText || "Thank you for your business!",
         autoRounding: state.data.pos?.autoRounding !== undefined ? state.data.pos.autoRounding : true,
         defaultCustomerType: state.data.pos?.defaultCustomerType || "Walk-in",
-        enableGSTBilling: state.data.pos?.enableGSTBilling !== undefined ? state.data.pos.enableGSTBilling : true,
+        allowCreditSales: state.data.pos?.allowCreditSales !== undefined ? state.data.pos.allowCreditSales : true,
+        creditLimitPerCustomer: state.data.pos?.creditLimitPerCustomer || 5000,
         upiId: state.data.pos?.upiId || ""
     });
 
@@ -40,7 +41,8 @@ export default function Step6Page() {
                     footerText: state.data.pos?.footerText || prev.footerText,
                     autoRounding: state.data.pos?.autoRounding !== undefined ? state.data.pos.autoRounding : prev.autoRounding,
                     defaultCustomerType: state.data.pos?.defaultCustomerType || prev.defaultCustomerType,
-                    enableGSTBilling: state.data.pos?.enableGSTBilling !== undefined ? state.data.pos.enableGSTBilling : prev.enableGSTBilling,
+                    allowCreditSales: state.data.pos?.allowCreditSales !== undefined ? state.data.pos.allowCreditSales : prev.allowCreditSales,
+                    creditLimitPerCustomer: state.data.pos?.creditLimitPerCustomer || prev.creditLimitPerCustomer,
                     upiId: state.data.pos?.upiId || prev.upiId
                 };
 
@@ -101,6 +103,7 @@ export default function Step6Page() {
                                 value={formData.invoiceFormat}
                                 onChange={(e) => setFormData({ ...formData, invoiceFormat: e.target.value })}
                                 placeholder="INV-{YY}{MM}-{SEQ:4}"
+                                maxLength={50}
                                 className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 font-mono mb-2"
                             />
 
@@ -112,6 +115,8 @@ export default function Step6Page() {
                                         {formData.invoiceFormat
                                             .replace('{YYYY}', new Date().getFullYear().toString())
                                             .replace('{YY}', new Date().getFullYear().toString().slice(-2))
+                                            .replace('{NYYYY}', (new Date().getFullYear() + 1).toString())
+                                            .replace('{NYY}', (new Date().getFullYear() + 1).toString().slice(-2))
                                             .replace('{MM}', String(new Date().getMonth() + 1).padStart(2, '0'))
                                             .replace('{DD}', String(new Date().getDate()).padStart(2, '0'))
                                             .replace('{SEQ:4}', '0001')
@@ -149,8 +154,8 @@ export default function Step6Page() {
                                 {[
                                     { token: '{YYYY}', desc: 'Year (2025)' },
                                     { token: '{YY}', desc: 'Year (25)' },
+                                    { token: '{NYY}', desc: 'Next Year (26)' },
                                     { token: '{MM}', desc: 'Month (01-12)' },
-                                    { token: '{DD}', desc: 'Day (01-31)' },
                                     { token: '{SEQ:4}', desc: 'Sequence (0001)' }
                                 ].map((item) => (
                                     <button
@@ -179,7 +184,6 @@ export default function Step6Page() {
                             >
                                 <option value="MRP-based">Standard (MRP)</option>
                                 <option value="Discount-based">Discount on MRP</option>
-                                <option value="Manual">Manual Rate</option>
                             </select>
                             <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
@@ -201,13 +205,6 @@ export default function Step6Page() {
                                         <span className="block font-semibold text-emerald-600 mb-0.5">Discount Billing</span>
                                         Automatically applies a store-wide discount percentage on the MRP for all items.
                                         <span className="block mt-1 font-medium text-gray-400">Example: MRP ₹100 (10% Off) → Bill ₹90</span>
-                                    </>
-                                )}
-                                {formData.billingType === "Manual" && (
-                                    <>
-                                        <span className="block font-semibold text-emerald-600 mb-0.5">Manual Rate</span>
-                                        Requires the cashier to manually enter the sale price for every item (Open Pricing).
-                                        <span className="block mt-1 font-medium text-gray-400">Example: MRP ₹100 → Bill ₹[Enter Price]</span>
                                     </>
                                 )}
                             </p>
@@ -265,6 +262,7 @@ export default function Step6Page() {
                                 value={formData.footerText}
                                 onChange={(e) => setFormData({ ...formData, footerText: e.target.value })}
                                 placeholder="Thank you for your business!"
+                                maxLength={255}
                                 className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900"
                             />
                         </div>
@@ -291,6 +289,7 @@ export default function Step6Page() {
                                     type="text"
                                     value={formData.upiId}
                                     onChange={(e) => setFormData({ ...formData, upiId: e.target.value })}
+                                    maxLength={100}
                                     placeholder="merchant@upi"
                                     className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:bg-white transition-all text-sm text-gray-900 ${formData.upiId && /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test(formData.upiId)
                                         ? "border-emerald-200 focus:border-emerald-500"
@@ -319,23 +318,53 @@ export default function Step6Page() {
 
                 {/* Toggles */}
                 <div className="space-y-4">
-                    {[
-                        { key: "autoRounding", label: "Auto-rounding", description: "Automatically round invoice totals" },
-                        { key: "enableGSTBilling", label: "Enable GST Billing", description: "Include GST details on invoices" }
-                    ].map(({ key, label, description }) => (
-                        <div key={key} className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100 hover:border-emerald-100 transition-colors">
-                            <div>
-                                <div className="text-sm font-semibold text-gray-900">{label}</div>
-                                <div className="text-xs text-gray-500 mt-0.5">{description}</div>
-                            </div>
-                            <button
-                                onClick={() => setFormData({ ...formData, [key]: !formData[key as keyof typeof formData] })}
-                                className={`relative w-12 h-6 rounded-full transition-colors duration-300 focus:outline-none ${formData[key as keyof typeof formData] ? "bg-emerald-500" : "bg-gray-300"}`}
-                            >
-                                <div className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-300 shadow-sm ${formData[key as keyof typeof formData] ? "translate-x-6" : ""}`}></div>
-                            </button>
+                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100 hover:border-emerald-100 transition-colors">
+                        <div>
+                            <div className="text-sm font-semibold text-gray-900">Auto-rounding</div>
+                            <div className="text-xs text-gray-500 mt-0.5">Automatically round invoice totals to nearest rupee (0.50 ↑, 0.49 ↓)</div>
                         </div>
-                    ))}
+                        <button
+                            onClick={() => setFormData({ ...formData, autoRounding: !formData.autoRounding })}
+                            className={`relative w-12 h-6 rounded-full transition-colors duration-300 focus:outline-none ${formData.autoRounding ? "bg-emerald-500" : "bg-gray-300"}`}
+                        >
+                            <div className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-300 shadow-sm ${formData.autoRounding ? "translate-x-6" : ""}`}></div>
+                        </button>
+                    </div>
+
+                    <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100 hover:border-emerald-100 transition-colors">
+                        <div>
+                            <div className="text-sm font-semibold text-gray-900">Allow Credit Sales (Pay Later)</div>
+                            <div className="text-xs text-gray-500 mt-0.5">Permit trusted customers to pay for their purchases later</div>
+                        </div>
+                        <button
+                            onClick={() => setFormData({ ...formData, allowCreditSales: !formData.allowCreditSales })}
+                            className={`relative w-12 h-6 rounded-full transition-colors duration-300 focus:outline-none ${formData.allowCreditSales ? "bg-emerald-500" : "bg-gray-300"}`}
+                        >
+                            <div className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform duration-300 shadow-sm ${formData.allowCreditSales ? "translate-x-6" : ""}`}></div>
+                        </button>
+                    </div>
+
+                    {formData.allowCreditSales && (
+                        <div className="p-4 bg-gray-50 rounded-xl border border-gray-100 animate-in fade-in slide-in-from-top-2">
+                            <label className="block text-gray-700 text-xs font-semibold mb-2 ml-1">Default Credit Limit per Customer (₹)</label>
+                            <div className="relative">
+                                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-medium text-sm">₹</span>
+                                <input
+                                    type="text"
+                                    value={formData.creditLimitPerCustomer}
+                                    onChange={(e) => {
+                                        const value = e.target.value.replace(/\D/g, '').slice(0, 7);
+                                        setFormData({ ...formData, creditLimitPerCustomer: parseInt(value) || 0 });
+                                    }}
+                                    onFocus={(e) => e.target.select()}
+                                    maxLength={7}
+                                    className="w-full pl-8 pr-4 py-2.5 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-emerald-500 transition-all font-medium"
+                                    placeholder="5000"
+                                />
+                            </div>
+                            <p className="mt-1.5 ml-1 text-[10px] text-gray-400 italic">This is the maximum balance a customer can carry by default.</p>
+                        </div>
+                    )}
                 </div>
 
                 {/* Navigation */}

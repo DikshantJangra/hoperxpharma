@@ -26,6 +26,13 @@ router.get('/me', userController.getMyProfile);
 router.patch('/me', userController.updateMyProfile);
 
 /**
+ * @route   POST /api/v1/users/me/password
+ * @desc    Change current user password
+ * @access  Private
+ */
+router.post('/me/password', userController.changeMyPassword);
+
+/**
  * @route   GET /api/v1/users/me/primary-store
  * @desc    Get current user's primary store
  * @access  Private

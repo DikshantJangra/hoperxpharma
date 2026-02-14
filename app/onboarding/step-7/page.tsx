@@ -24,7 +24,16 @@ export default function Step7Page() {
         pin: ""
     });
     const [phoneError, setPhoneError] = useState("");
+    const [emailError, setEmailError] = useState("");
     const [passwordError, setPasswordError] = useState("");
+
+    const validateEmail = (email: string) => {
+        if (!email) return "Email is required";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return "Invalid email format";
+        }
+        return "";
+    };
 
     const validatePhone = (phone: string) => {
         if (!phone) return "";
@@ -73,7 +82,13 @@ export default function Step7Page() {
             return;
         }
 
-        if (formData.name && formData.phone && formData.password && formData.pin) {
+        const emailValidation = validateEmail(formData.email);
+        if (emailValidation) {
+            setEmailError(emailValidation);
+            return;
+        }
+
+        if (formData.name && formData.phone && formData.email && formData.password && formData.pin) {
             if (editIndex !== null) {
                 removeUser(editIndex);
                 addUser(formData);
@@ -83,6 +98,7 @@ export default function Step7Page() {
             }
             setFormData({ name: "", email: "", phone: "", role: "Pharmacist", password: "", confirmPassword: "", pin: "" });
             setPhoneError("");
+            setEmailError("");
             setPasswordError("");
             setShowForm(false);
         }
@@ -100,6 +116,7 @@ export default function Step7Page() {
             pin: user.pin
         });
         setPhoneError("");
+        setEmailError("");
         setEditIndex(index);
         setShowForm(true);
     };
@@ -198,6 +215,7 @@ export default function Step7Page() {
                                             type="text"
                                             value={formData.name}
                                             onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                            maxLength={100}
                                             className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
                                             placeholder="Enter full name"
                                         />
@@ -227,7 +245,7 @@ export default function Step7Page() {
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="group">
-                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Email</label>
+                                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Email <span className="text-red-500">*</span></label>
                                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
                                             <FiUser size={18} />
@@ -235,11 +253,19 @@ export default function Step7Page() {
                                         <input
                                             type="email"
                                             value={formData.email}
-                                            onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                                            className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
-                                            placeholder="user@example.com (optional)"
+                                            onChange={(e) => {
+                                                setFormData({ ...formData, email: e.target.value });
+                                                setEmailError(validateEmail(e.target.value));
+                                            }}
+                                            maxLength={100}
+                                            className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none transition-all text-sm text-gray-900 ${emailError ? 'border-red-500 focus:border-red-500' : 'border-gray-200 focus:border-emerald-500'
+                                                }`}
+                                            placeholder="user@example.com"
                                         />
                                     </div>
+                                    {emailError && (
+                                        <p className="text-xs text-red-500 mt-1 ml-1">{emailError}</p>
+                                    )}
                                 </div>
                                 <div className="group">
                                     <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Password <span className="text-red-500">*</span></label>
@@ -254,6 +280,7 @@ export default function Step7Page() {
                                                 setFormData({ ...formData, password: e.target.value });
                                                 setPasswordError(validatePassword(e.target.value, formData.confirmPassword));
                                             }}
+                                            maxLength={100}
                                             className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none transition-all text-sm text-gray-900 ${passwordError ? 'border-red-500 focus:border-red-500' : 'border-gray-200 focus:border-emerald-500'
                                                 }`}
                                             placeholder="Enter password"
@@ -279,6 +306,7 @@ export default function Step7Page() {
                                                 setFormData({ ...formData, confirmPassword: e.target.value });
                                                 setPasswordError(validatePassword(formData.password, e.target.value));
                                             }}
+                                            maxLength={100}
                                             className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none transition-all text-sm text-gray-900 ${passwordError ? 'border-red-500 focus:border-red-500' : 'border-gray-200 focus:border-emerald-500'
                                                 }`}
                                             placeholder="Confirm password"
@@ -342,7 +370,7 @@ export default function Step7Page() {
                                 </button>
                                 <button
                                     onClick={handleAdd}
-                                    disabled={!formData.name || !formData.phone || !formData.pin || !!phoneError}
+                                    disabled={!formData.name || !formData.phone || !formData.email || !formData.pin || !!phoneError || !!emailError}
                                     className="flex-1 px-4 py-3 bg-emerald-500 text-white rounded-xl font-medium hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
                                 >
                                     {editIndex !== null ? 'Update User' : 'Add User'}

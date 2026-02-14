@@ -115,46 +115,71 @@ export default function Step1Page() {
     const validate = () => {
         const newErrors: Record<string, string> = {};
 
-        if (!formData.pharmacyName || formData.pharmacyName.length < 3) {
+        // Trim all string values in formData for validation and storage
+        const trimmedData = {
+            ...formData,
+            pharmacyName: formData.pharmacyName.trim(),
+            address: formData.address.trim(),
+            city: formData.city.trim(),
+            displayName: formData.displayName.trim(),
+            landmark: formData.landmark.trim(),
+            email: formData.email.trim()
+        };
+
+        if (!trimmedData.pharmacyName || trimmedData.pharmacyName.length < 3) {
             newErrors.pharmacyName = "Pharmacy name must be at least 3 characters";
+        } else if (trimmedData.pharmacyName.length > 100) {
+            newErrors.pharmacyName = "Pharmacy name cannot exceed 100 characters";
         }
 
-        if (!formData.address || formData.address.length < 10) {
-            newErrors.address = "Please provide a complete address";
+        if (!trimmedData.address || trimmedData.address.length < 10) {
+            newErrors.address = "Please provide a complete address (min 10 characters)";
+        } else if (trimmedData.address.length > 500) {
+            newErrors.address = "Address is too long (max 500 characters)";
         }
 
-        if (!formData.city) {
+        if (!trimmedData.city) {
             newErrors.city = "City is required";
+        } else if (trimmedData.city.length > 50) {
+            newErrors.city = "City name is too long";
         }
 
-        if (!formData.pinCode || !/^\d{6}$/.test(formData.pinCode)) {
+        if (!trimmedData.pinCode || !/^\d{6}$/.test(trimmedData.pinCode)) {
             newErrors.pinCode = "Please enter a valid 6-digit PIN code";
         }
 
-        if (!formData.state) {
+        if (!trimmedData.state) {
             newErrors.state = "State is required";
         }
 
-        if (!formData.displayName || formData.displayName.length < 3) {
+        if (!trimmedData.displayName || trimmedData.displayName.length < 3) {
             newErrors.displayName = "Display name must be at least 3 characters";
+        } else if (trimmedData.displayName.length > 100) {
+            newErrors.displayName = "Display name cannot exceed 100 characters";
         }
 
-        if (!formData.phoneNumber) {
+        if (!trimmedData.phoneNumber) {
             newErrors.phoneNumber = "Phone number is required";
-        } else if (formData.phoneNumber.length !== 10) {
+        } else if (trimmedData.phoneNumber.length !== 10) {
             newErrors.phoneNumber = "Phone number must be exactly 10 digits";
-        } else if (!/^[6-9]\d{9}$/.test(formData.phoneNumber)) {
+        } else if (!/^[6-9]\d{9}$/.test(trimmedData.phoneNumber)) {
             newErrors.phoneNumber = "Phone number must start with 6, 7, 8, or 9";
         }
 
-        if (!formData.email) {
+        if (!trimmedData.email) {
             newErrors.email = "Store email is required";
-        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+        } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedData.email)) {
             newErrors.email = "Please enter a valid email address";
         }
 
         setErrors(newErrors);
-        return Object.keys(newErrors).length === 0;
+
+        // Update state with trimmed data if valid
+        if (Object.keys(newErrors).length === 0) {
+            setFormData(trimmedData);
+            return true;
+        }
+        return false;
     };
 
     const handleNext = () => {
@@ -177,8 +202,11 @@ export default function Step1Page() {
             >
                 {/* Pharmacy Name */}
                 <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        Pharmacy Name <span className="text-red-500">*</span>
+                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                        <span>Pharmacy Name <span className="text-red-500">*</span></span>
+                        <span className={`text-[10px] ${formData.pharmacyName.length > 90 ? 'text-amber-500' : 'text-gray-400'}`}>
+                            {formData.pharmacyName.length}/100
+                        </span>
                     </label>
                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
@@ -188,6 +216,7 @@ export default function Step1Page() {
                             type="text"
                             value={formData.pharmacyName}
                             onChange={(e) => setFormData({ ...formData, pharmacyName: e.target.value })}
+                            maxLength={100}
                             className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.pharmacyName ? "border-red-500" : "border-gray-200"}`}
                             placeholder="e.g., Hope Medical Store"
                         />
@@ -238,9 +267,19 @@ export default function Step1Page() {
 
                 {/* Store Email */}
                 <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        Store Email <span className="text-red-500">*</span>
-                    </label>
+                    <div className="flex justify-between items-center mb-1.5 ml-1">
+                        <label className="text-gray-700 text-xs font-semibold">
+                            Pharmacy Business Email <span className="text-red-500">*</span>
+                        </label>
+                        {state.data.storeIdentity.email && (
+                            <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => setFormData({ ...formData, email: state.data.storeIdentity.email || "" })}>
+                                <div className={`w-3 h-3 rounded-full border flex items-center justify-center ${formData.email === state.data.storeIdentity.email ? 'bg-emerald-500 border-emerald-500' : 'border-gray-300'}`}>
+                                    {formData.email === state.data.storeIdentity.email && <div className="w-1 h-1 bg-white rounded-full" />}
+                                </div>
+                                <span className="text-[10px] text-gray-500 hover:text-emerald-600 transition-colors">Same as registration</span>
+                            </div>
+                        )}
+                    </div>
                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                         <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
                             <FiMail size={18} />
@@ -254,13 +293,16 @@ export default function Step1Page() {
                         />
                     </div>
                     {errors.email && <p className="mt-1 ml-1 text-xs text-red-500">{errors.email}</p>}
-                    <p className="mt-1 ml-1 text-xs text-gray-500">This will be used for store communications and invoices</p>
+                    <p className="mt-1 ml-1 text-xs text-gray-500">Business communications and invoices will be sent here</p>
                 </div>
 
                 {/* Address */}
                 <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        Complete Address <span className="text-red-500">*</span>
+                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                        <span>Complete Address <span className="text-red-500">*</span></span>
+                        <span className={`text-[10px] ${formData.address.length > 450 ? 'text-amber-500' : 'text-gray-400'}`}>
+                            {formData.address.length}/500
+                        </span>
                     </label>
                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                         <div className="absolute left-4 top-4 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
@@ -271,6 +313,7 @@ export default function Step1Page() {
                             onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                             placeholder="Building number, street name, area..."
                             rows={3}
+                            maxLength={500}
                             className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.address ? "border-red-500" : "border-gray-200"}`}
                         />
                     </div>
@@ -288,6 +331,7 @@ export default function Step1Page() {
                             value={formData.city}
                             onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                             placeholder="Mumbai"
+                            maxLength={50}
                             className={`w-full px-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.city ? "border-red-500" : "border-gray-200"}`}
                         />
                         {errors.city && <p className="mt-1 ml-1 text-xs text-red-500">{errors.city}</p>}
@@ -348,24 +392,33 @@ export default function Step1Page() {
 
                 {/* Landmark */}
                 <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        Landmark <span className="text-gray-400 font-normal">(Optional)</span>
+                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                        <span>Landmark <span className="text-gray-400 font-normal">(Optional)</span></span>
+                        <span className={`text-[10px] ${formData.landmark.length >= 100 ? 'text-red-500' : 'text-gray-400'}`}>
+                            {formData.landmark.length}/100
+                        </span>
                     </label>
                     <input
                         type="text"
                         value={formData.landmark}
                         onChange={(e) => setFormData({ ...formData, landmark: e.target.value })}
                         placeholder="Near City Hospital"
+                        maxLength={100}
                         className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400"
                     />
                 </div>
 
                 {/* Display Name */}
                 <div className="group">
-                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                        Store Display Name <span className="text-red-500">*</span>
-                        <span className="ml-2 text-xs font-normal text-gray-400">
-                            (This will appear on invoices and receipts)
+                    <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                        <span>
+                            Store Display Name <span className="text-red-500">*</span>
+                            <span className="ml-2 text-[10px] font-normal text-gray-400 italic">
+                                (Appears on invoices)
+                            </span>
+                        </span>
+                        <span className={`text-[10px] ${formData.displayName.length > 90 ? 'text-amber-500' : 'text-gray-400'}`}>
+                            {formData.displayName.length}/100
                         </span>
                     </label>
                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
@@ -377,6 +430,7 @@ export default function Step1Page() {
                             value={formData.displayName}
                             onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
                             placeholder="Hope Medical Store"
+                            maxLength={100}
                             className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.displayName ? "border-red-500" : "border-gray-200"}`}
                         />
                     </div>

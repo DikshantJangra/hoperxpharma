@@ -18,6 +18,7 @@ model User {
   role                          UserRole                 @default(PHARMACIST)
   approvalPin                   String?
   isActive                      Boolean                  @default(true)
+  isEmailVerified               Boolean                  @default(false)
   pinHash                       String?
   pinAttempts                   Int                      @default(0)
   pinLockedUntil                DateTime?

@@ -27,6 +27,7 @@ export interface AuthResponse {
             lastName: string;
             role: string;
             isActive: boolean;
+            isEmailVerified: boolean;
             createdAt: string;
         };
         accessToken: string;
@@ -42,6 +43,7 @@ export interface UserProfile {
     lastName: string;
     role: string;
     isActive: boolean;
+    isEmailVerified: boolean;
     createdAt: string;
     updatedAt: string;
     storeUsers: any[];

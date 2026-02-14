@@ -2,6 +2,7 @@ const onboardingService = require('../../services/onboarding/onboardingService')
 const asyncHandler = require('../../middlewares/asyncHandler');
 const ApiResponse = require('../../utils/ApiResponse');
 const ApiError = require('../../utils/ApiError');
+const onboardingValidator = require('../../validators/onboardingValidator');
 
 /**
  * Get onboarding progress
@@ -17,6 +18,9 @@ const getProgress = asyncHandler(async (req, res) => {
  * Create store (Step 1)
  */
 const createStore = asyncHandler(async (req, res) => {
+    // Validate Store Identity Step
+    onboardingValidator.validateStoreIdentity(req.body);
+
     const store = await onboardingService.createStore(req.body, req.user.id);
 
     const response = ApiResponse.created(store, 'Store created successfully with trial subscription');
@@ -66,6 +70,16 @@ const selectPlan = asyncHandler(async (req, res) => {
  * Complete onboarding (all at once)
  */
 const completeOnboarding = asyncHandler(async (req, res) => {
+    const { store, licensing, suppliers, inventory, pos, users, imports } = req.body;
+
+    // Comprehensive validation
+    if (store) onboardingValidator.validateStoreIdentity(store);
+    if (licensing) onboardingValidator.validateLicensing(licensing);
+    if (suppliers) onboardingValidator.validateSuppliers(suppliers);
+    if (inventory) onboardingValidator.validateInventory(inventory);
+    if (pos) onboardingValidator.validatePOS(pos);
+    if (users) onboardingValidator.validateUsers(users);
+
     const result = await onboardingService.completeOnboarding(req.body, req.user.id);
 
     const response = ApiResponse.created(result, 'Onboarding completed successfully');
@@ -301,50 +315,66 @@ const resetMode = asyncHandler(async (req, res) => {
 });
 
 /**
- * Get import template
+ * Get import instructions PDF
  */
-const getImportTemplate = asyncHandler(async (req, res) => {
+const getImportInstructions = asyncHandler(async (req, res) => {
     const { type } = req.params;
-    const dataImportService = require('../../services/onboarding/dataImportService');
+    const validTypes = ['INVENTORY', 'PATIENTS', 'SUPPLIERS', 'SALES'];
+
+    if (!validTypes.includes(type)) {
+        throw ApiError.badRequest(`Invalid import type. Must be one of: ${validTypes.join(', ')}`);
+    }
+
+    const smartImportService = require('../../services/onboarding/smartImportService');
 
     try {
-        const csvContent = dataImportService.getTemplate(type);
-        res.setHeader('Content-Type', 'text/csv');
-        res.setHeader('Content-Disposition', `attachment; filename=${type.toLowerCase()}_template.csv`);
-        res.status(200).send(csvContent);
+        const pdfBuffer = await smartImportService.generateInstructionPdf(type);
+        const filename = `${type.toLowerCase()}_import_guide.pdf`;
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename=${filename}`);
+        res.status(200).send(pdfBuffer);
     } catch (error) {
         throw ApiError.badRequest(error.message);
     }
 });
 
 /**
- * Import data
+ * Import data (Smart Import)
  */
 const importData = asyncHandler(async (req, res) => {
     const { type } = req.params;
     const file = req.file;
+    const validTypes = ['INVENTORY', 'PATIENTS', 'SUPPLIERS', 'SALES'];
 
     if (!file) throw ApiError.badRequest('No file uploaded');
 
-    const prisma = require('../../db/prisma');
-    console.log('DEBUG: importData called for user:', req.user.id);
-
-    const storeUser = await prisma.storeUser.findFirst({
-        where: { userId: req.user.id }
-    });
-    console.log('DEBUG: Found storeUser:', storeUser);
-
-    if (!storeUser) {
-        // Cleanup file if no store context
+    if (!validTypes.includes(type)) {
         require('fs').unlinkSync(file.path);
-        throw ApiError.badRequest('No active store found for user');
+        throw ApiError.badRequest(`Invalid import type. Must be one of: ${validTypes.join(', ')}`);
     }
 
-    const dataImportService = require('../../services/onboarding/dataImportService');
-    const result = await dataImportService.processImport(type, file.path, storeUser.storeId, req.user.id);
+    const smartImportService = require('../../services/onboarding/smartImportService');
 
-    const response = ApiResponse.success(result, 'Data imported successfully');
-    res.status(response.statusCode).json(response);
+    // Multer strips the original extension — rename to preserve it
+    const originalExt = require('path').extname(file.originalname).toLowerCase();
+    const newPath = file.path + originalExt;
+    require('fs').renameSync(file.path, newPath);
+
+    try {
+        const result = await smartImportService.processImport(newPath, type);
+
+        // Clean up file
+        require('fs').unlinkSync(newPath);
+
+        const response = ApiResponse.success(result, 'Data analyzed successfully');
+        res.status(response.statusCode).json(response);
+    } catch (error) {
+        // Clean up file on error too
+        if (require('fs').existsSync(newPath)) {
+            require('fs').unlinkSync(newPath);
+        }
+        throw ApiError.badRequest(error.message);
+    }
 });
 
 module.exports = {
@@ -361,6 +391,6 @@ module.exports = {
     processLicenseUpload,
     setSetupMode,
     resetMode,
-    getImportTemplate,
+    getImportInstructions,
     importData
 };

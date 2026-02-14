@@ -20,8 +20,8 @@ export default function Step4Page() {
         allowNegativeStock: boolean;
         defaultGSTSlab: string;
     }>({
-        lowStockThreshold: state.data.inventory?.lowStockThreshold || 10,
-        nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold || 90,
+        lowStockThreshold: state.data.inventory?.lowStockThreshold || 100,
+        nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold || 50,
         defaultUoM: state.data.inventory?.defaultUoM || "Units",
         purchaseRounding: state.data.inventory?.purchaseRounding ?? true,
         batchTracking: state.data.inventory?.batchTracking ?? true,
@@ -36,8 +36,8 @@ export default function Step4Page() {
             setFormData(prev => {
                 const next = {
                     ...prev,
-                    lowStockThreshold: state.data.inventory?.lowStockThreshold ?? 10,
-                    nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold ?? 90,
+                    lowStockThreshold: state.data.inventory?.lowStockThreshold ?? 100,
+                    nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold ?? 50,
                     defaultUoM: state.data.inventory?.defaultUoM || "Units",
                     purchaseRounding: state.data.inventory?.purchaseRounding ?? true,
                     batchTracking: state.data.inventory?.batchTracking ?? true,
@@ -100,7 +100,7 @@ export default function Step4Page() {
                                 type="text"
                                 value={formData.lowStockThreshold}
                                 onChange={(e) => {
-                                    const value = e.target.value;
+                                    const value = e.target.value.slice(0, 6);
                                     // Allow empty or valid positive integers only
                                     if (value === '') {
                                         setFormData({ ...formData, lowStockThreshold: 0 });
@@ -111,6 +111,7 @@ export default function Step4Page() {
                                     }
                                 }}
                                 onFocus={(e) => e.target.select()}
+                                maxLength={6}
                                 className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900"
                                 placeholder="10"
                             />
@@ -130,7 +131,7 @@ export default function Step4Page() {
                                 type="text"
                                 value={formData.nearExpiryThreshold}
                                 onChange={(e) => {
-                                    const value = e.target.value;
+                                    const value = e.target.value.slice(0, 4);
                                     // Allow empty or valid positive integers only
                                     if (value === '') {
                                         setFormData({ ...formData, nearExpiryThreshold: 0 });
@@ -141,6 +142,7 @@ export default function Step4Page() {
                                     }
                                 }}
                                 onFocus={(e) => e.target.select()}
+                                maxLength={4}
                                 className="w-full pl-11 pr-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900"
                                 placeholder="90"
                             />

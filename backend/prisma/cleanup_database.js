@@ -167,6 +167,8 @@ async function main() {
             `DELETE FROM "AlertPreference" WHERE "userId" NOT IN (${userIdList})`,
             `DELETE FROM "StoreUser" WHERE "userId" NOT IN (${userIdList})`,
             `DELETE FROM "User" WHERE id NOT IN (${userIdList})`,
+            // Mark protected users as verified so they can login immediately
+            `UPDATE "User" SET "isEmailVerified" = true WHERE id IN (${userIdList})`
         ];
 
         let count = 0;

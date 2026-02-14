@@ -205,6 +205,43 @@ const completeOnboarding = asyncHandler(async (req, res) => {
                 },
             });
 
+            // Create Email Account (New: Handled in Controller too now)
+            const integrations = req.body.integrations || {};
+            if (integrations.email && integrations.email.connected) {
+                const { encryptSMTPPassword } = require('../../utils/encryption');
+                const {
+                    email,
+                    password,
+                    provider,
+                    host,
+                    port,
+                    authMethod,
+                    gmailAccessToken,
+                    gmailRefreshToken,
+                    gmailTokenExpiry,
+                    oauthConnectedAt
+                } = integrations.email;
+
+                await tx.emailAccount.create({
+                    data: {
+                        storeId: createdStore.id,
+                        email,
+                        smtpPassword: password ? encryptSMTPPassword(password) : null,
+                        smtpHost: host || (provider === 'GMAIL' ? 'smtp.gmail.com' : null),
+                        smtpPort: port ? parseInt(port) : 587,
+                        provider: provider || 'GMAIL',
+                        authMethod: authMethod || (gmailAccessToken ? 'OAUTH' : 'PASSWORD'),
+                        gmailAccessToken: gmailAccessToken || null,
+                        gmailRefreshToken: gmailRefreshToken || null,
+                        gmailTokenExpiry: gmailTokenExpiry ? new Date(gmailTokenExpiry) : null,
+                        oauthConnectedAt: oauthConnectedAt ? new Date(oauthConnectedAt) : null,
+                        isPrimary: true,
+                        isVerified: true,
+                        isActive: true
+                    }
+                });
+            }
+
             // Create Store Settings with inventory and POS configuration
             const inventory = req.body.inventory || {};
             const pos = req.body.pos || {};

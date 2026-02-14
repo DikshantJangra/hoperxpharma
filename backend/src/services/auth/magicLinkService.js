@@ -33,7 +33,7 @@ class MagicLinkService {
         // STRICT LOGIN ENFORCEMENT: Check if user exists before sending login link
         const existingUser = await prisma.user.findUnique({
             where: { email: normalizedEmail },
-            select: { id: true, firstName: true }
+            select: { id: true, firstName: true, isEmailVerified: true }
         });
 
         if (mode === 'login' && !existingUser) {
@@ -41,7 +41,11 @@ class MagicLinkService {
         }
 
         if (mode === 'signup' && existingUser) {
-            throw ApiError.conflict('An account already exists with this email. Please sign in instead.');
+            // If user already exists but isn't verified, we can still send a "verification" link
+            if (existingUser.isEmailVerified) {
+                throw ApiError.conflict('An account already exists with this email. Please sign in instead.');
+            }
+            // If not verified, fall through to send another link (effectively a retry)
         }
 
         // Rate limiting: Check if a recent magic link was sent
@@ -183,6 +187,15 @@ class MagicLinkService {
             });
 
             logger.info(`New user created via magic link: ${email}`);
+        }
+
+        // AUTO-VERIFICATION: If someone successfully uses a magic link, their email is verified
+        if (!user.isEmailVerified) {
+            await prisma.user.update({
+                where: { id: user.id },
+                data: { isEmailVerified: true }
+            });
+            logger.info(`Email auto-verified for user: ${email} (via magic link)`);
         }
 
         // Update last login

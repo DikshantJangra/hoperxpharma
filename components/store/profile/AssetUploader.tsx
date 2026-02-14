@@ -47,6 +47,56 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
         }
     };
 
+    const resizeImage = (file: File): Promise<Blob> => {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = (event) => {
+                const img = new Image();
+                img.src = event.target?.result as string;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+
+                    // Maximum dimensions for logo
+                    const MAX_WIDTH = type === 'logo' ? 800 : 1200;
+                    const MAX_HEIGHT = type === 'logo' ? 800 : 600;
+
+                    if (width > height) {
+                        if (width > MAX_WIDTH) {
+                            height *= MAX_WIDTH / width;
+                            width = MAX_WIDTH;
+                        }
+                    } else {
+                        if (height > MAX_HEIGHT) {
+                            width *= MAX_HEIGHT / height;
+                            height = MAX_HEIGHT;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx?.drawImage(img, 0, 0, width, height);
+
+                    canvas.toBlob(
+                        (blob) => {
+                            if (blob) {
+                                resolve(blob);
+                            } else {
+                                reject(new Error('Canvas to Blob conversion failed'));
+                            }
+                        },
+                        file.type,
+                        0.85 // Quality - 85% is a good balance
+                    );
+                };
+            };
+            reader.onerror = (error) => reject(error);
+        });
+    };
+
     const handleFile = async (file: File) => {
         // Validate file type - explicitly reject SVG
         if (file.type === 'image/svg+xml' || file.name.toLowerCase().endsWith('.svg')) {
@@ -59,40 +109,43 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
             return;
         }
 
-        // Validate file size
-        if (file.size > maxSize * 1024 * 1024) {
-            toast.error(`File size must be less than ${maxSize}MB`);
-            return;
-        }
-
-        // Validate storeId for store mode
-        if (mode === 'store' && !storeId) {
-            toast.error('Store ID is missing');
+        // Standard validation (keep large limit for initial selection, but we will compress)
+        if (file.size > 15 * 1024 * 1024) {
+            toast.error(`File size is too large. Please select a file under 15MB.`);
             return;
         }
 
         setUploading(true);
 
         try {
+            // STEP 0: Client-side resize and compress
+            setDragActive(false); // UI state
+            const processedBlob = await resizeImage(file);
+            const processedFile = new File([processedBlob], file.name, { type: file.type });
+
+            console.log(`Resized: ${(file.size / 1024).toFixed(1)}KB -> ${(processedFile.size / 1024).toFixed(1)}KB`);
+
             // Step 1: Request presigned URL
             let requestEndpoint = '';
             if (mode === 'store') {
                 requestEndpoint = `/stores/${storeId}/${type}/upload-request`;
             } else {
-                // Onboarding mode - only supports logo currently
                 if (type !== 'logo') {
                     throw new Error('Only logo upload is supported in onboarding mode');
                 }
                 requestEndpoint = `/onboarding/logo/upload-request`;
             }
 
-            const requestResponse = await apiClient.post(requestEndpoint, { fileName: file.name });
+            const requestResponse = await apiClient.post(requestEndpoint, {
+                fileName: file.name,
+                contentType: file.type
+            });
             const { data: { uploadUrl, tempKey } } = requestResponse;
 
             // Step 2: Upload file to R2
             const uploadResponse = await fetch(uploadUrl, {
                 method: 'PUT',
-                body: file,
+                body: processedFile,
                 headers: {
                     'Content-Type': file.type
                 }
@@ -116,7 +169,7 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
             // Update preview and notify parent
             setPreview(url);
             onUploadComplete(url);
-            toast.success(`${label} uploaded successfully`);
+            toast.success(`${label} optimized and uploaded!`);
         } catch (error) {
             console.error('Upload error:', error);
             const errorMessage = error instanceof Error ? error.message : 'Upload failed';

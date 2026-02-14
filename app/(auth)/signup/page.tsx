@@ -19,7 +19,10 @@ export default function Signup() {
     const [authMethod, setAuthMethod] = useState<AuthMethod>(null);
     const router = useRouter();
 
-    // Simplified signup state - only email and password
+    // Expanded signup state to capture real user data
+    const [firstName, setFirstName] = useState("");
+    const [lastName, setLastName] = useState("");
+    const [phoneNumber, setPhoneNumber] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [err, setErr] = useState("");
@@ -29,11 +32,8 @@ export default function Signup() {
 
     const handleMethodSelect = (method: 'google' | 'magic' | 'password') => {
         if (method === 'google') {
-            // TODO: Implement Google OAuth
-            toast('Google OAuth coming soon!', {
-                icon: <IoMdBriefcase className="text-blue-500" size={20} />,
-                duration: 3000
-            });
+            const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
+            window.location.href = `${apiUrl}/auth/google?intent=signup`;
         } else if (method === 'magic') {
             setAuthMethod('link');
         } else if (method === 'password') {
@@ -44,12 +44,17 @@ export default function Signup() {
     const signupuser = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (loading) return; // Prevent double submission
+        if (loading) return;
 
         setErr("");
 
-        if (!email || !password) {
-            setErr("Email and password are required.");
+        if (!email || !password || !firstName || !phoneNumber) {
+            setErr("All fields are required.");
+            return;
+        }
+
+        if (phoneNumber.length !== 10 || !/^[6-9]\d{9}$/.test(phoneNumber)) {
+            setErr("Please enter a valid 10-digit phone number.");
             return;
         }
 
@@ -70,26 +75,25 @@ export default function Signup() {
             const { authApi } = await import('@/lib/api/auth');
             const toast = (await import('react-hot-toast')).default;
 
-            // Simple signup with just email and password
-            // Name and phone will be collected during onboarding
             await authApi.signup({
-                firstName: 'User', // Placeholder - will be updated during onboarding
+                firstName,
+                lastName,
+                phoneNumber,
                 email,
                 password,
             });
 
-            toast.success('Account created! Please check your email to verify.');
+            toast.success('Account created! Please login.');
 
             setTimeout(() => {
                 router.push('/login');
             }, 1500);
         } catch (error: any) {
             const toast = (await import('react-hot-toast')).default;
-
             console.error('Signup error:', error);
 
             if (error.statusCode === 409) {
-                setErr("User already exists. Please login.");
+                setErr("User already exists with this email or phone.");
                 toast.error("User already exists!");
             } else {
                 setErr(error.message || "Signup failed! Please try again.");
@@ -145,9 +149,58 @@ export default function Signup() {
                         </div>
 
                         <form onSubmit={signupuser} className="space-y-4" onKeyDown={handleKeyDown}>
+                            {/* Name Section */}
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="block text-black/70 text-xs font-semibold ml-1 text-left uppercase tracking-wider">
+                                        First Name
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={firstName}
+                                        onChange={(e) => setFirstName(e.target.value)}
+                                        className="w-full px-4 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium placeholder:text-gray-400"
+                                        placeholder="John"
+                                        required
+                                    />
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="block text-black/70 text-xs font-semibold ml-1 text-left uppercase tracking-wider">
+                                        Last Name
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={lastName}
+                                        onChange={(e) => setLastName(e.target.value)}
+                                        className="w-full px-4 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium placeholder:text-gray-400"
+                                        placeholder="Doe"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Phone Number */}
+                            <div className="space-y-1.5">
+                                <label className="block text-black/70 text-xs font-semibold ml-1 text-left uppercase tracking-wider">
+                                    Phone Number
+                                </label>
+                                <div className="relative">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold text-[13px] border-r border-gray-300 pr-2">
+                                        +91
+                                    </div>
+                                    <input
+                                        type="tel"
+                                        value={phoneNumber}
+                                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                                        className="w-full pl-14 pr-4 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium tracking-widest placeholder:text-gray-400 placeholder:tracking-normal"
+                                        placeholder="00000 00000"
+                                        required
+                                    />
+                                </div>
+                            </div>
+
                             {/* Email */}
-                            <div>
-                                <label className="block text-black/70 text-sm font-medium mb-1.5 text-left">
+                            <div className="space-y-1.5">
+                                <label className="block text-black/70 text-xs font-semibold ml-1 text-left uppercase tracking-wider">
                                     Email Address
                                 </label>
                                 <div className="relative">
@@ -157,7 +210,7 @@ export default function Signup() {
                                         type="email"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
-                                        className="w-full pl-12 pr-4 py-2.5 border-transparent rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-black/5 text-gray-700 placeholder:text-gray-400 text-[15px]"
+                                        className="w-full pl-12 pr-4 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium placeholder:text-gray-400"
                                         placeholder="pharmacy@example.com"
                                         required
                                     />
@@ -165,8 +218,8 @@ export default function Signup() {
                             </div>
 
                             {/* Password */}
-                            <div>
-                                <label className="block text-black/70 text-sm font-medium mb-1.5 text-left">
+                            <div className="space-y-1.5">
+                                <label className="block text-black/70 text-xs font-semibold ml-1 text-left uppercase tracking-wider">
                                     Password
                                 </label>
                                 <div className="relative">
@@ -176,15 +229,14 @@ export default function Signup() {
                                         type={showPass ? "text" : "password"}
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
-                                        className="w-full pl-12 pr-12 py-2.5 border-transparent rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-black/5 text-gray-700 placeholder:text-gray-400 text-[15px]"
-                                        placeholder="At least 8 characters"
+                                        className="w-full pl-12 pr-12 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium placeholder:text-gray-400"
+                                        placeholder="Min. 8 characters"
                                         required
                                     />
                                     <div className="absolute right-4 top-1/2 -translate-y-1/2 cursor-pointer" onClick={() => setShowPass(!showPass)}>
                                         {showPass ? <HiEyeOff className="text-[#000000]/20" size={18} /> : <HiEye className="text-[#000000]/20" size={18} />}
                                     </div>
                                 </div>
-                                <p className="text-xs text-gray-500 mt-1.5">Min. 8 characters, at least 1 uppercase letter and 1 number</p>
                             </div>
 
                             <div className="h-5 text-center">

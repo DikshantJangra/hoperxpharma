@@ -1,4 +1,5 @@
 const bcrypt = require('bcrypt');
+const crypto = require('crypto');
 const userRepository = require('../../repositories/userRepository');
 const { generateTokens, verifyRefreshToken } = require('./tokenService');
 const ApiError = require('../../utils/ApiError');
@@ -7,6 +8,7 @@ const logger = require('../../config/logger');
 const eventBus = require('../../events/eventBus');
 const { AUTH_EVENTS } = require('../../events/eventTypes');
 const accessLogService = require('../audit/accessLogService');
+const magicLinkService = require('./magicLinkService');
 
 /**
  * Authentication Service - Business logic for authentication
@@ -22,15 +24,14 @@ class AuthService {
         // Normalize email to lowercase for case-insensitive comparison
         const normalizedEmail = email.toLowerCase().trim();
 
-        // Generate unique placeholder phoneNumber if not provided
-        // This satisfies the @unique constraint; real phone is collected during onboarding
-        const crypto = require('crypto');
-        const phoneNumber = userData.phoneNumber || `PW-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+        // Enforce real phoneNumber - placeholder generation removed as frontend now collects it
+        const phoneNumber = userData.phoneNumber;
+        if (!phoneNumber) {
+            throw ApiError.badRequest('Phone number is required');
+        }
 
-        // Check if user already exists (only check phone if a real one was provided)
-        const existingUser = userData.phoneNumber
-            ? await userRepository.existsByEmailOrPhone(normalizedEmail, phoneNumber)
-            : await userRepository.existsByEmailOrPhone(normalizedEmail, null);
+        // Check if user already exists
+        const existingUser = await userRepository.existsByEmailOrPhone(normalizedEmail, phoneNumber);
         if (existingUser) {
             throw ApiError.conflict(MESSAGES.AUTH.USER_EXISTS);
         }
@@ -57,6 +58,16 @@ class AuthService {
             lastName,
             role: userRole,
         });
+
+        // SEND VERIFICATION EMAIL: Essential for premium apps
+        try {
+            await magicLinkService.sendMagicLink(normalizedEmail, 'signup');
+            logger.info(`Verification magic link sent to ${normalizedEmail} for new password account`);
+        } catch (emailError) {
+            // We log the error but don't fail the signup because the user is already created
+            // They can requested another link from the login page later
+            logger.error(`Failed to send verification email to ${normalizedEmail}:`, emailError);
+        }
 
         // Generate tokens
         const tokens = generateTokens(user.id, user.role);
@@ -90,6 +101,11 @@ class AuthService {
         // Check if user is active
         if (!user.isActive) {
             throw ApiError.forbidden('Account is inactive. Please contact support.');
+        }
+
+        // Enforce email verification for premium security
+        if (!user.isEmailVerified) {
+            throw ApiError.forbidden('Please verify your email address before logging in. Check your inbox for the verification link.');
         }
 
         // Verify password

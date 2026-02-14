@@ -21,8 +21,8 @@ passport.use(
 
                 // Robust profile extraction
                 const email = profile.emails?.[0]?.value;
-                const firstName = profile.name?.givenName || email?.split('@')[0] || 'User';
-                const lastName = profile.name?.familyName || ' ';
+                const firstName = profile.name?.givenName || email?.split('@')[0];
+                const lastName = profile.name?.familyName;
 
                 if (!email) {
                     logger.error('Google OAuth: No email provided');
