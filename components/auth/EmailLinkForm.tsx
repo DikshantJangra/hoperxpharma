@@ -54,18 +54,34 @@ export function EmailLinkForm({ mode, onBack }: EmailLinkFormProps) {
             localStorage.setItem('user_email', email);
         } catch (error: any) {
             console.error('Error sending magic link:', error);
-            const { default: toast } = await import('react-hot-toast');
+            const { toast } = await import('sonner');
 
             // Check for specific error message about existing account
             if (error.message?.includes('already exists')) {
-                toast.error(error.message, {
-                    duration: 5000,
-                    icon: '⚠️',
+                toast.error("Account already exists", {
+                    description: "An account with this email already exists. Please sign in instead.",
+                    duration: 6000,
+                    action: {
+                        label: 'Sign In',
+                        onClick: () => onBack() // Go back to choice screen
+                    }
                 });
-            } else if (error.message?.includes('No account found')) {
-                toast.error('No account found with this email. Please sign up first!', {
-                    duration: 5000,
-                    icon: '❌',
+            } else if (error.message?.includes('Account not found')) {
+                toast.error("Account Not Found", {
+                    description: "No account found with this email. Please sign up first!",
+                    duration: 8000,
+                    action: {
+                        label: 'Sign Up',
+                        onClick: () => {
+                            // Close form or redirect
+                            const router = window.location.href.includes('login') ? null : window;
+                            if (window.location.pathname.includes('login')) {
+                                window.location.href = '/signup';
+                            } else {
+                                onBack();
+                            }
+                        }
+                    }
                 });
             } else {
                 toast.error(error.message || 'Failed to send email. Please try again.');

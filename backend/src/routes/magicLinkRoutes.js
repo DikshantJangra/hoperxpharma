@@ -62,7 +62,8 @@ router.post('/send-magic-link', async (req, res) => {
         }
 
         // Send magic link — new service handles both signup & login transparently
-        const result = await magicLinkService.sendMagicLink(email);
+        const { mode } = req.body;
+        const result = await magicLinkService.sendMagicLink(email, mode);
 
         return res.status(200).json(result);
     } catch (error) {

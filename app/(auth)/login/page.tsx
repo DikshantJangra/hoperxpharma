@@ -3,7 +3,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { HiArrowLeft } from "react-icons/hi";
-import { toast } from 'react-hot-toast';
+// import { toast } from 'react-hot-toast';
 // import { FiAlertCircle } from 'react-icons/fi';
 import { IoMdBriefcase } from 'react-icons/io';
 
@@ -49,9 +49,20 @@ function LoginForm() {
             const message = decodeURIComponent(error);
             setErr(message);
 
-            // Async import toast to avoid hydration mismatch if possible, or just use if available
-            import('react-hot-toast').then(({ default: toast }) => {
-                toast.error(message);
+            // Use sonner for a more premium experience
+            import('sonner').then(({ toast }) => {
+                if (message.includes('Account not found')) {
+                    toast.error("Account Not Found", {
+                        description: "We couldn't find an account with that email. Please sign up to continue.",
+                        duration: 8000,
+                        action: {
+                            label: 'Sign Up',
+                            onClick: () => router.push('/signup')
+                        }
+                    });
+                } else {
+                    toast.error(message);
+                }
             });
 
             // Clean up URL
@@ -59,13 +70,14 @@ function LoginForm() {
         }
     }, [searchParams, router]);
 
-    const handleMethodSelect = (method: 'google' | 'magic' | 'password') => {
+    const handleMethodSelect = async (method: 'google' | 'magic' | 'password') => {
         if (method === 'google') {
-            // TODO: Implement Google OAuth
-            toast('Google OAuth coming soon!', {
-                icon: <IoMdBriefcase className="text-blue-500" size={20} />,
-                duration: 3000
+            const { toast } = await import('sonner');
+            toast.info('Google OAuth integration active', {
+                description: 'Connecting to secure authentication...',
+                duration: 2000
             });
+            // The actual logic is inside AuthChoiceScreen, this is just a fallback/message
         } else if (method === 'magic') {
             setAuthMethod('link');
         } else if (method === 'password') {
@@ -75,9 +87,9 @@ function LoginForm() {
 
     const handlePasswordLogin = async (e: React.FormEvent) => {
         e.preventDefault();
-        
+
         if (loading) return; // Prevent double submission
-        
+
         setErr("");
         setLoading(true);
 
@@ -100,7 +112,7 @@ function LoginForm() {
                 router.push('/dashboard/overview');
             }, 500);
         } catch (error: any) {
-            const toast = (await import('react-hot-toast')).default;
+            const { toast } = await import('sonner');
 
             console.error('Login error:', error);
 
@@ -111,8 +123,15 @@ function LoginForm() {
                 setErr("Too many login attempts. Please try again later.");
                 toast.error("Too many attempts. Please wait.");
             } else if (error.statusCode === 404) {
-                setErr("User profile not found. Please contact support.");
-                toast.error("Profile not found. Contact support.");
+                setErr("Account not found. Please sign up first.");
+                toast.error("Account Not Found", {
+                    description: "We couldn't find an account with that email. Would you like to create one?",
+                    duration: 8000,
+                    action: {
+                        label: 'Sign Up',
+                        onClick: () => router.push('/signup')
+                    }
+                });
             } else {
                 setErr(error.message || "Login failed! Please try again.");
                 toast.error(error.message || "Login failed!");

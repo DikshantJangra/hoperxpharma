@@ -24,10 +24,25 @@ class MagicLinkService {
      * Send magic link to email
      * Handles both signup (new users) and login (existing users) transparently
      * @param {string} email - User's email address
+     * @param {string} mode - 'login' or 'signup'
      * @returns {Promise<{success: boolean, message: string}>}
      */
-    async sendMagicLink(email) {
+    async sendMagicLink(email, mode = 'login') {
         const normalizedEmail = email.toLowerCase().trim();
+
+        // STRICT LOGIN ENFORCEMENT: Check if user exists before sending login link
+        const existingUser = await prisma.user.findUnique({
+            where: { email: normalizedEmail },
+            select: { id: true, firstName: true }
+        });
+
+        if (mode === 'login' && !existingUser) {
+            throw ApiError.notFound('Account not found. Please sign up first.');
+        }
+
+        if (mode === 'signup' && existingUser) {
+            throw ApiError.conflict('An account already exists with this email. Please sign in instead.');
+        }
 
         // Rate limiting: Check if a recent magic link was sent
         const recentLink = await prisma.magicLink.findFirst({
@@ -63,12 +78,6 @@ class MagicLinkService {
 
         // Create magic link URL
         const magicLinkUrl = `${process.env.FRONTEND_URL}/verify-magic-link?token=${token}`;
-
-        // Check if user exists to customize email messaging
-        const existingUser = await prisma.user.findUnique({
-            where: { email: normalizedEmail },
-            select: { id: true, firstName: true }
-        });
 
         // Determine email mode based on whether user exists
         const isNewUser = !existingUser;

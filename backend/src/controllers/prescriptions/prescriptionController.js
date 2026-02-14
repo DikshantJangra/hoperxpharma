@@ -27,27 +27,33 @@ class PrescriptionController {
                 // Files received successfully
             }
 
-            // Handle uploaded files (R2 Upload)
+            // Handle uploaded files (StorageService)
             const processedFiles = [];
             if (req.files && req.files.length > 0) {
-                const date = new Date();
-                const year = date.getFullYear();
-                const month = String(date.getMonth() + 1).padStart(2, '0');
-                const day = String(date.getDate()).padStart(2, '0');
+                const { storageService, FileCategory } = require('../../services/StorageService');
 
                 for (const file of req.files) {
-                    const fileExt = path.extname(file.originalname);
-                    const fileId = uuidv4();
-                    const key = `prescriptions/${year}/${month}/${day}/${fileId}${fileExt}`;
+                    try {
+                        const uploadResult = await storageService.uploadFile({
+                            category: FileCategory.CLINICAL,
+                            tenantId: storeId,
+                            entityId: req.body.prescriptionId || 'new', // If editing, we have ID, otherwise 'new'
+                            buffer: file.buffer,
+                            fileName: file.originalname,
+                            mimeType: file.mimetype
+                        });
 
-                    await r2Config.uploadObject(key, file.buffer, file.mimetype);
-                    const publicUrl = r2Config.getPublicUrl(key);
-
-                    processedFiles.push({
-                        url: publicUrl,
-                        key: key,
-                        ocrData: req.body.ocrData ? JSON.parse(req.body.ocrData) : null // Attach OCR only if passed
-                    });
+                        processedFiles.push({
+                            url: uploadResult.url,
+                            key: uploadResult.key,
+                            originalSize: uploadResult.originalSize,
+                            compressedSize: uploadResult.size,
+                            ocrData: req.body.ocrData ? JSON.parse(req.body.ocrData) : null
+                        });
+                    } catch (uploadError) {
+                        logger.error(`[PrescriptionController] File upload failed: ${file.originalname}`, uploadError);
+                        // Continue with other files or fail? For now, we continue but log error.
+                    }
                 }
             }
 
@@ -446,16 +452,16 @@ class PrescriptionController {
                 });
             }
 
-            // Extract R2 key from URL
-            const fileKey = file.fileUrl.split('.r2.dev/')[1]?.split('?')[0];
+            // Extract R2 key
+            const fileKey = file.r2Key || file.fileUrl.split('.r2.dev/')[1]?.split('?')[0];
 
             // Delete from R2
             if (fileKey) {
+                const { storageService } = require('../../services/StorageService');
                 try {
-                    await r2Config.deleteObject(fileKey);
+                    await storageService.deleteFile(fileKey);
                 } catch (r2Error) {
-                    logger.error('R2 delete error:', r2Error);
-                    // Continue with database delete even if R2 fails
+                    logger.error('StorageService delete error:', r2Error);
                 }
             }
 

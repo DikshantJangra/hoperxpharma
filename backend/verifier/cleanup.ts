@@ -11,30 +11,21 @@ export async function cleanupDPFVData() {
     console.log('\n🧹 [DPFV] Starting cleanup of test data...');
 
     try {
-        // 1. Identify Test Users and Stores
+        // Universal catch-all: ANY user with @test.hoperx.com email is a test user
         const usersToDelete = await prisma.user.findMany({
             where: {
-                OR: [
-                    { email: { startsWith: 'dpfv-test-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'report-admin-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'dpfv-audit-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'consol-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'credit-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'pdf-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'draft-user-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'refund-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'gdpr-', endsWith: '@test.hoperx.com' } },
-                    { email: { startsWith: 'test-', endsWith: '@test.hoperx.com' } },
-                ]
+                email: { endsWith: '@test.hoperx.com' }
             },
-            select: { id: true }
+            select: { id: true, email: true }
         });
 
+        // Universal catch-all: ANY store with @test.hoperx.com email OR test-pattern name
         const storesToDelete = await prisma.store.findMany({
             where: {
                 OR: [
-                    { name: { startsWith: 'DPFV Test Pharmacy' } },
-                    { email: { startsWith: 'store-', endsWith: '@test.hoperx.com' } }
+                    { email: { endsWith: '@test.hoperx.com' } },
+                    { name: { startsWith: 'DPFV Test' } },
+                    { name: { contains: 'Test Store' } },
                 ]
             },
             select: { id: true, name: true }

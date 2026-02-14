@@ -3,10 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider     = "postgresql"
-  url          = env("DATABASE_URL")
-  directUrl    = env("DIRECT_URL")
-  relationMode = "prisma"
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model User {
@@ -60,8 +59,6 @@ model User {
   saltMappingAudits             SaltMappingAudit[]
   creditNotesIssued             CreditNote[]             @relation("CreditNoteIssuer")
 
-  @@index([email])
-  @@index([phoneNumber])
   @@index([deletedAt])
 }
 
@@ -88,7 +85,6 @@ model MagicLink {
   createdAt DateTime @default(now())
 
   @@index([email])
-  @@index([token])
   @@index([expiresAt])
 }
 
@@ -174,7 +170,6 @@ model AdminPin {
   lastUsedAt     DateTime?
   user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
 }
 
 model BusinessTypeConfig {
@@ -188,7 +183,6 @@ model BusinessTypeConfig {
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  @@index([businessType])
 }
 
 model Store {
@@ -267,7 +261,6 @@ model Store {
   gstSnapshots        GSTPeriodSnapshot[]
   gstErrorLogs        GSTErrorLog[]
 
-  @@index([email])
   @@index([deletedAt])
 }
 
@@ -289,7 +282,6 @@ model StoreCreditPolicy {
   updatedAt              DateTime      @updatedAt
   store                  Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([storeId])
 }
 
 model StoreLicense {
@@ -348,7 +340,6 @@ model StoreSettings {
   upiId               String?
   store               Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
-  @@index([storeId])
 }
 
 model HardwareDevice {
@@ -701,16 +692,9 @@ model Drug {
   marginLedger             MarginLedger[]
   auditLogs                SaltMappingAudit[]
 
-  @@index([name])
-  @@index([hsnCode])
-  @@index([hsnCodeId])
-  @@index([storeId])
   @@index([storeId, name])
   @@index([storeId, hsnCode])
-  @@index([storeId, baseUnit])
   @@index([storeId, ingestionStatus])
-  @@index([confirmedBy])
-  @@index([canonicalId])
   @@index([storeId, canonicalId])
 }
 
@@ -798,12 +782,7 @@ model InventoryBatch {
   marginLedger             MarginLedger[]
 
   @@unique([storeId, batchNumber, drugId])
-  @@index([storeId, drugId])
   @@index([storeId, expiryDate, baseUnitQuantity])
-  @@index([drugId, expiryDate])
-  @@index([supplierId, createdAt])
-  @@index([batchNumber])
-  @@index([storeId, deletedAt])
   @@index([storeId, drugId, baseUnitQuantity])
 }
 
@@ -920,13 +899,6 @@ model Prescription {
   @@index([storeId, status, expiryDate])
   @@index([patientId, status, createdAt])
   @@index([prescriberId, createdAt])
-  @@index([storeId])
-  @@index([patientId])
-  @@index([prescriberId])
-  @@index([status])
-  @@index([type])
-  @@index([createdAt])
-  @@index([deletedAt])
 }
 
 model PrescriptionItem {
@@ -964,10 +936,6 @@ model Prescriber {
   prescriptions Prescription[]
 
   @@unique([storeId, licenseNumber])
-  @@index([storeId])
-  @@index([licenseNumber])
-  @@index([name])
-  @@index([clinic])
   @@index([storeId, name])
 }
 
@@ -987,7 +955,6 @@ model PrescriptionVersion {
 
   @@unique([prescriptionId, versionNumber])
   @@index([prescriptionId])
-  @@index([createdAt])
 }
 
 model PrescriptionItemVersion {
@@ -1030,7 +997,6 @@ model Refill {
 
   @@unique([prescriptionId, refillNumber])
   @@index([prescriptionId])
-  @@index([status])
   @@index([expiresAt])
 }
 
@@ -1077,16 +1043,16 @@ model Dispense {
 
   @@index([refillId])
   @@index([prescriptionVersionId])
-  @@index([status])
-  @@index([queuedAt])
-  @@index([completedAt])
 }
 
 model PrescriptionFile {
   id             String       @id @default(cuid())
   prescriptionId String
+  r2Key          String?
   fileUrl        String
   thumbnailUrl   String?
+  originalSize   BigInt?
+  compressedSize BigInt?
   ocrData        Json?
   uploadedBy     String
   createdAt      DateTime     @default(now())
@@ -1241,9 +1207,6 @@ model Supplier {
   ConsolidatedInvoice ConsolidatedInvoice[]
   inventory           InventoryBatch[]
 
-  @@index([gstin])
-  @@index([deletedAt])
-  @@index([storeId])
   @@index([storeId, status])
   @@index([storeId, deletedAt])
 }
@@ -1403,8 +1366,7 @@ model GoodsReceivedNote {
   ConsolidatedInvoiceGRN ConsolidatedInvoiceGRN[]
 
   @@index([poId])
-  @@index([storeId])
-  @@index([status])
+  @@index([storeId, status])
 }
 
 model GRNAttachment {
@@ -1605,11 +1567,8 @@ model SupplierReturn {
   requestedByUser User                 @relation("ReturnRequester", fields: [requestedBy], references: [id])
   approvedByUser  User?                @relation("ReturnApprover", fields: [approvedBy], references: [id])
 
+  @@index([storeId, status])
   @@index([poId])
-  @@index([storeId])
-  @@index([supplierId])
-  @@index([status])
-  @@index([deletedAt])
 }
 
 model SupplierReturnItem {
@@ -1680,16 +1639,8 @@ model Sale {
 
   @@index([storeId, createdAt, status])
   @@index([storeId, patientId, createdAt])
-  @@index([createdAt, status])
   @@index([soldBy, createdAt])
   @@index([storeId, createdAt])
-  @@index([storeId, patientId])
-  @@index([storeId, status])
-  @@index([invoiceNumber])
-  @@index([storeId, deletedAt])
-  @@index([paymentStatus])
-  @@index([placeOfSupply])
-  @@index([gstrCategory])
 }
 
 model SaleItem {
@@ -2159,7 +2110,6 @@ model IRN {
   qrCode    String?
   createdAt DateTime @default(now())
 
-  @@index([irn])
 }
 
 model ComplianceCheck {
@@ -2195,7 +2145,6 @@ model WhatsAppAccount {
   conversations             Conversation[]
   templates                 WhatsAppTemplate[]
 
-  @@index([phoneNumberId])
   @@index([storeId, status])
 }
 
@@ -2229,7 +2178,6 @@ model MarginLedger {
   @@index([saleId])
   @@index([drugId])
   @@index([batchId])
-  @@index([type])
 }
 
 model Conversation {
@@ -2288,8 +2236,6 @@ model Message {
 
   @@index([conversationId, createdAt])
   @@index([storeId, direction, createdAt])
-  @@index([providerMessageId])
-  @@index([wabaPhoneNumberId])
 }
 
 model WhatsAppTemplate {
@@ -2430,7 +2376,6 @@ model Coupon {
   updatedAt  DateTime      @updatedAt
   usages     CouponUsage[]
 
-  @@index([code])
   @@index([validFrom, validTo])
 }
 
@@ -2473,7 +2418,6 @@ model AuditLog {
 
   @@index([storeId, userId, createdAt])
   @@index([storeId, entityType, entityId])
-  @@index([createdAt])
 }
 
 model AccessLog {
@@ -2523,9 +2467,6 @@ model Alert {
   @@index([storeId, status, priority])
   @@index([storeId, category])
   @@index([storeId, status, severity])
-  @@index([snoozeUntil])
-  @@index([seenAt])
-  @@index([expiresAt])
   @@index([relatedType, relatedId])
 }
 
@@ -2560,9 +2501,7 @@ model BarcodeRegistry {
   batch            InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
   scans            ScanAudit[]
 
-  @@index([barcode])
   @@index([batchId])
-  @@index([barcodeType])
 }
 
 model ScanAudit {
@@ -2846,11 +2785,6 @@ model Salt {
   drugSaltLinks     DrugSaltLink[]
   medicineSaltLinks MedicineSaltLink[]
 
-  @@index([name])
-  @@index([category])
-  @@index([highRisk])
-  @@index([createdById])
-  @@index([status])
 }
 
 model DrugSaltLink {
@@ -2914,7 +2848,6 @@ model AvatarObject {
   createdAt    DateTime @default(now())
   lastAccessed DateTime @updatedAt
 
-  @@index([refCount])
 }
 
 model EmailAccount {
@@ -3481,12 +3414,8 @@ model MedicineMaster {
   drugs            Drug[] // Store-specific drugs linked to this master
 
   @@index([name])
-  @@index([primaryBarcode])
   @@index([manufacturerName])
   @@index([status])
-  @@index([compositionText])
-  @@index([usageCount])
-  @@index([createdAt])
   @@map("medicine_master")
 }
 
@@ -3618,8 +3547,6 @@ model PendingMedicine {
   @@index([status])
   @@index([sourceStoreId])
   @@index([resolvedCanonicalId])
-  @@index([createdAt])
-  @@index([confidenceScore])
   @@map("pending_medicine")
 }
 
@@ -3682,6 +3609,8 @@ model MedicineImage {
   imageType   ImageType @default(FRONT)
 
   // Storage
+  r2Key       String?
+  fileUrl     String?
   url         String
   contentHash String
   fileSize    Int

@@ -58,10 +58,14 @@ async function main() {
             process.exit(0);
         }
 
-        // Find associated stores
+        // Find associated stores (email OR name pattern)
         const testStores = await prisma.store.findMany({
             where: {
-                email: { endsWith: '@test.hoperx.com' }
+                OR: [
+                    { email: { endsWith: '@test.hoperx.com' } },
+                    { name: { startsWith: 'DPFV Test' } },
+                    { name: { contains: 'Test Store' } },
+                ]
             },
             select: { id: true, name: true }
         });
@@ -73,20 +77,51 @@ async function main() {
         const userIdList = `'${userIds.join("','")}'`;
         const storeIdList = storeIds.length > 0 ? `'${storeIds.join("','")}'` : "''";
 
-        // Execute deletion in dependency order
+        // Execute deletion in dependency order (comprehensive — mirrors verifier cleanup.ts)
         const deleteQueries = [
             // Store-linked data
             ...(storeIds.length > 0 ? [
+                // Sales chain
+                `DELETE FROM "IRN" WHERE "saleId" IN (SELECT id FROM "Sale" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "InvoiceAllocation" WHERE "saleId" IN (SELECT id FROM "Sale" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "PaymentSplit" WHERE "saleId" IN (SELECT id FROM "Sale" WHERE "storeId" IN (${storeIdList}))`,
                 `DELETE FROM "SaleItem" WHERE "saleId" IN (SELECT id FROM "Sale" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "SaleRefundItem" WHERE "refundId" IN (SELECT id FROM "SaleRefund" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "SaleRefund" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "SaleDraft" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "Sale" WHERE "storeId" IN (${storeIdList})`,
+                // Prescriptions
+                `DELETE FROM "PrescriptionFile" WHERE "prescriptionId" IN (SELECT id FROM "Prescription" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "DispenseItem" WHERE "dispenseEventId" IN (SELECT id FROM "DispenseEvent" WHERE "prescriptionId" IN (SELECT id FROM "Prescription" WHERE "storeId" IN (${storeIdList})))`,
+                `DELETE FROM "DispenseEvent" WHERE "prescriptionId" IN (SELECT id FROM "Prescription" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "PrescriptionItem" WHERE "prescriptionId" IN (SELECT id FROM "Prescription" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "Prescription" WHERE "storeId" IN (${storeIdList})`,
+                // Procurement
+                `DELETE FROM "GRNItem" WHERE "grnId" IN (SELECT id FROM "GoodsReceivedNote" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "GoodsReceivedNote" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "PurchaseOrderItem" WHERE "poId" IN (SELECT id FROM "PurchaseOrder" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "PurchaseOrder" WHERE "storeId" IN (${storeIdList})`,
+                // Inventory
+                `DELETE FROM "StockMovement" WHERE "batchId" IN (SELECT id FROM "InventoryBatch" WHERE "storeId" IN (${storeIdList}))`,
                 `DELETE FROM "InventoryBatch" WHERE "storeId" IN (${storeIdList})`,
+                // Parties
+                `DELETE FROM "SupplierLicense" WHERE "supplierId" IN (SELECT id FROM "Supplier" WHERE "storeId" IN (${storeIdList}))`,
                 `DELETE FROM "Supplier" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "Patient" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "Prescriber" WHERE "storeId" IN (${storeIdList})`,
+                // Settings & config
                 `DELETE FROM "AuditLog" WHERE "storeId" IN (${storeIdList})`,
-                `DELETE FROM "StoreSettings" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "Alert" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "AlertPreference" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "UsageQuota" WHERE "subscriptionId" IN (SELECT id FROM "Subscription" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "Payment" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "Subscription" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "StoreSettings" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "StoreOperatingHours" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "StoreLicense" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "UserRoleAssignment" WHERE "storeId" IN (${storeIdList})`,
+                `DELETE FROM "RolePermission" WHERE "roleId" IN (SELECT id FROM "Role" WHERE "storeId" IN (${storeIdList}))`,
+                `DELETE FROM "Role" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "StoreUser" WHERE "storeId" IN (${storeIdList})`,
                 `DELETE FROM "Store" WHERE id IN (${storeIdList})`,
             ] : []),

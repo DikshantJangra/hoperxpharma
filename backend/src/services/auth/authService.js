@@ -84,7 +84,7 @@ class AuthService {
         const user = await userRepository.findByEmail(normalizedEmail);
 
         if (!user) {
-            throw ApiError.unauthorized(MESSAGES.AUTH.INVALID_CREDENTIALS);
+            throw ApiError.notFound('Account not found. Please sign up first.');
         }
 
         // Check if user is active
