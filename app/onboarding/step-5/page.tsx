@@ -153,6 +153,32 @@ export default function Step5Page() {
         if (trimmedData.city.length > 100) newErrors.city = "City name is too long";
         if (trimmedData.deliveryArea.length > 255) newErrors.deliveryArea = "Area name is too long";
 
+        if (trimmedData.deliveryArea.length > 255) newErrors.deliveryArea = "Area name is too long";
+
+        // Check for duplicates
+        const isDuplicateName = state.data.suppliers.some((s, i) =>
+            s.name.toLowerCase() === trimmedData.name.toLowerCase() && i !== editIndex
+        );
+        if (isDuplicateName) {
+            newErrors.name = "Supplier with this name already exists";
+        }
+
+        const isDuplicatePhone = state.data.suppliers.some((s, i) =>
+            s.phone === trimmedData.phone && i !== editIndex
+        );
+        if (isDuplicatePhone) {
+            newErrors.phone = "Supplier with this phone number already exists";
+        }
+
+        if (trimmedData.gstin) {
+            const isDuplicateGST = state.data.suppliers.some((s, i) =>
+                s.gstin === trimmedData.gstin && i !== editIndex
+            );
+            if (isDuplicateGST) {
+                newErrors.gstin = "Supplier with this GSTIN already exists";
+            }
+        }
+
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
             return;

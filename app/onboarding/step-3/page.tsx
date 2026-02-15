@@ -75,9 +75,11 @@ export default function Step3Page() {
             newErrors.operatingDays = "Please select at least one operating day";
         }
 
-        if (!formData.is24x7 && formData.closeTime <= formData.openTime) {
-            newErrors.closeTime = "Close time must be after open time";
+        if (formData.lunchBreak && formData.lunchEnd <= formData.lunchStart) {
+            newErrors.lunchEnd = "Lunch end must be after lunch start";
         }
+
+        // We allow closeTime < openTime for overnight shifts (e.g. 6 PM to 2 AM)
 
         setErrors(newErrors);
         return Object.keys(newErrors).length === 0;
@@ -210,6 +212,12 @@ export default function Step3Page() {
                                             className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900"
                                         />
                                     </div>
+                                    {errors.lunchEnd && (
+                                        <p className="text-xs text-red-500 ml-1 col-span-2 font-medium flex items-center gap-1">
+                                            <span className="block w-1 h-1 rounded-full bg-red-500" />
+                                            {errors.lunchEnd}
+                                        </p>
+                                    )}
                                 </div>
                             )}
                         </div>

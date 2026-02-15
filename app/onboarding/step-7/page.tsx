@@ -91,6 +91,23 @@ export default function Step7Page() {
             return;
         }
 
+        // Check for duplicates
+        const isDuplicateEmail = state.data.users.some((user, index) =>
+            user.email && formData.email && user.email.toLowerCase() === formData.email.toLowerCase() && index !== editIndex
+        );
+        if (isDuplicateEmail) {
+            setEmailError("This email is already added");
+            return;
+        }
+
+        const isDuplicatePhone = state.data.users.some((user, index) =>
+            user.phone === formData.phone && index !== editIndex
+        );
+        if (isDuplicatePhone) {
+            setPhoneError("This phone number is already added");
+            return;
+        }
+
         if (formData.name && formData.phone && formData.email && formData.password && formData.pin) {
             if (editIndex !== null) {
                 removeUser(editIndex);

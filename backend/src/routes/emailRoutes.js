@@ -53,8 +53,23 @@ router.get('/gmail/callback', async (req, res) => {
         return res.redirect(finalRedirect);
     } catch (err) {
         logger.error('Gmail OAuth callback failed:', err);
-        const errorPath = '/messages/email'; // Fallback error path
-        return res.redirect(`${frontendUrl}${errorPath}?error=${encodeURIComponent(err.message)}`);
+
+        // Try to recover returnPath from state to redirect back to origin
+        let redirectUrl = `${frontendUrl}/messages/email`;
+
+        if (state) {
+            try {
+                const decoded = JSON.parse(Buffer.from(state, 'base64').toString());
+                if (decoded.returnPath) {
+                    redirectUrl = `${frontendUrl}${decoded.returnPath}`;
+                }
+            } catch (e) {
+                // Ignore decode error in catch block
+            }
+        }
+
+        const separator = redirectUrl.includes('?') ? '&' : '?';
+        return res.redirect(`${redirectUrl}${separator}error=${encodeURIComponent(err.message || 'Unknown error')}`);
     }
 });
 

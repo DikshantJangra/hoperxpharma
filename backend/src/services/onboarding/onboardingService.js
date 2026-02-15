@@ -11,6 +11,8 @@ const supplierService = require('../suppliers/supplierService');
 const patientService = require('../patients/patientService');
 const saleService = require('../sales/saleService');
 const inventoryRepository = require('../../repositories/inventoryRepository');
+const supplierRepository = require('../../repositories/supplierRepository');
+const patientRepository = require('../../repositories/patientRepository');
 const emailService = require('../email/emailService');
 
 /**
@@ -457,20 +459,47 @@ class OnboardingService {
 
     async processSuppliers(storeId, data) {
         const chunkSize = 20;
+        let successCount = 0;
+        let failCount = 0;
+
         for (let i = 0; i < data.length; i += chunkSize) {
             const chunk = data.slice(i, i + chunkSize);
             await Promise.all(chunk.map(async (item) => {
                 try {
-                    await inventoryService.findOrCreateSupplierByName(
-                        item['Name'] || item['Supplier Name'],
-                        storeId,
-                        null // userId unknown in this context or pass userId if available
-                    );
+                    const name = item['Supplier Name'] || item['Name'];
+                    if (!name) return;
+
+                    // Improved: Map all available fields
+                    const supplierData = {
+                        name: name,
+                        phoneNumber: item['Phone Number'] || item['Phone'] || item['Mobile'] || '',
+                        email: item['Email'] || item['Email Address'] || null,
+                        gstin: item['GSTIN'] || item['GST Number'] || item['GST'] || null,
+                        dlNumber: item['Drug License'] || item['DL Number'] || item['DL'] || null,
+                        addressLine1: item['Address'] || item['Address Line 1'] || null,
+                        city: item['City'] || null,
+                        type: 'DISTRIBUTOR',
+                        status: 'ACTIVE'
+                    };
+
+                    // Use repository directly or service method that supports update
+                    // We'll try to find by name first
+                    const existing = await supplierRepository.findByName(name, storeId);
+
+                    if (existing) {
+                        // Update if we have more info now
+                        await supplierService.updateSupplier(existing.id, supplierData);
+                    } else {
+                        await supplierService.createSupplier(supplierData, storeId);
+                    }
+                    successCount++;
                 } catch (e) {
-                    logger.error(`Failed to import supplier ${item['Name']}`, e);
+                    logger.error(`Failed to import supplier ${item['Name']}`, e.message);
+                    failCount++;
                 }
             }));
         }
+        logger.info(`[Import] Supplier import finished. Success: ${successCount}, Failed: ${failCount}`);
     }
 
     async processPatients(storeId, data) {
@@ -600,9 +629,160 @@ class OnboardingService {
     }
 
     async processSales(storeId, data, userId) {
-        // Complex logic, skipping strictly for now to avoid errors, or implement basic placeholder
-        // Sales require linking to specific batches which is hard without batch IDs.
-        logger.info(`Sales import skipped: requires complex batch matching.`);
+        logger.info(`[Import] Processing ${data.length} sales rows for store ${storeId}`);
+
+        // 1. Group by Invoice Number
+        const invoices = {};
+        data.forEach(row => {
+            const invoiceNo = row['Invoice Number'] || row['Invoice No'] || `IMP-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+            if (!invoices[invoiceNo]) {
+                invoices[invoiceNo] = {
+                    invoiceNumber: invoiceNo,
+                    date: row['Date'] || new Date(),
+                    patientName: row['Patient Name'] || row['Customer Name'] || 'Walk-in Customer',
+                    doctorName: row['Doctor Name'] || row['Doctor'] || null,
+                    items: []
+                };
+            }
+            invoices[invoiceNo].items.push(row);
+        });
+
+        logger.info(`[Import] Found ${Object.keys(invoices).length} unique invoices.`);
+
+        let successCount = 0;
+        let failCount = 0;
+
+        // 2. Process each invoice
+        for (const invoiceNo of Object.keys(invoices)) {
+            const invoiceData = invoices[invoiceNo];
+
+            try {
+                // A. Find/Create Patient
+                let patientId = null;
+                if (invoiceData.patientName && invoiceData.patientName.toLowerCase() !== 'walk-in customer') {
+                    // Try to find by name (fuzzy) or create simple record
+                    // Ideally we should match by phone if provided in Sales row, but often it's just name
+                    // We'll create a lightweight patient if not found
+                    const patient = await patientRepository.searchPatients(storeId, invoiceData.patientName); // Simple search
+                    if (patient && patient.length > 0) {
+                        patientId = patient[0].id; // Best guess
+                    } else {
+                        // Create phantom patient? Or just leave null for walk-in
+                        const newPatient = await patientService.createPatient({
+                            storeId,
+                            firstName: invoiceData.patientName.split(' ')[0],
+                            lastName: invoiceData.patientName.split(' ').slice(1).join(' ') || '',
+                            phoneNumber: '0000000000', // Dummy for import
+                        }).catch(() => null); // Ignore if fails (e.g. phone dup)
+
+                        if (newPatient) patientId = newPatient.id;
+                    }
+                }
+
+                // B. Parse Date
+                let saleDate = new Date();
+                if (invoiceData.date) {
+                    // Handle "DD/MM/YYYY" or valid date string
+                    if (typeof invoiceData.date === 'string' && invoiceData.date.includes('/')) {
+                        const [d, m, y] = invoiceData.date.split('/');
+                        saleDate = new Date(`${y}-${m}-${d}`);
+                    } else {
+                        saleDate = new Date(invoiceData.date);
+                    }
+                    if (isNaN(saleDate.getTime())) saleDate = new Date();
+                }
+
+                // C. Prepare Items
+                const saleItems = [];
+                let totalAmount = 0;
+
+                for (const item of invoiceData.items) {
+                    const drugName = item['Product Name'] || item['Item Name'];
+                    if (!drugName) continue;
+
+                    // Find Drug
+                    const drug = await inventoryRepository.findDrugByNameAndManufacturer(drugName, '', storeId);
+                    if (!drug) {
+                        logger.warn(`[Import] Drug not found for sale: ${drugName}. Skipping item.`);
+                        continue;
+                    }
+
+                    // Handle Batch
+                    let batchId = null;
+                    const batchNo = item['Batch Number'] || item['Batch'];
+
+                    if (batchNo) {
+                        const batch = await prisma.inventoryBatch.findFirst({
+                            where: { storeId, drugId: drug.id, batchNumber: batchNo }
+                        });
+                        if (batch) batchId = batch.id;
+                    }
+
+                    // Fallback Batch (Migration)
+                    if (!batchId) {
+                        // Find "MIGRATED" batch or create it
+                        let migrationBatch = await prisma.inventoryBatch.findFirst({
+                            where: { storeId, drugId: drug.id, batchNumber: 'MIGRATED' }
+                        });
+
+                        if (!migrationBatch) {
+                            migrationBatch = await inventoryService.createBatch({
+                                storeId,
+                                drugId: drug.id,
+                                batchNumber: 'MIGRATED',
+                                expiryDate: new Date('2030-01-01'), // Far future
+                                mrp: parseFloat(item['MRP'] || item['Amount'] || 0),
+                                purchasePrice: 0,
+                                quantity: 0, // No stock impact really
+                                location: 'ARCHIVE'
+                            }, userId);
+                        }
+                        batchId = migrationBatch.id;
+                    }
+
+                    const qty = parseInt(item['Quantity'] || 1);
+                    const amount = parseFloat(item['Amount'] || 0);
+                    const unitPrice = amount / qty || 0;
+
+                    saleItems.push({
+                        drugId: drug.id,
+                        batchId: batchId,
+                        quantity: qty,
+                        mrp: parseFloat(item['MRP'] || unitPrice), // Fallback
+                        unitPrice: unitPrice,
+                        discount: 0,
+                        gstRate: 0, // Simplified
+                        lineTotal: amount
+                    });
+
+                    totalAmount += amount;
+                }
+
+                if (saleItems.length === 0) continue;
+
+                // D. Create Sale
+                await saleService.createSale({
+                    storeId,
+                    patientId,
+                    items: saleItems,
+                    paymentMethod: 'CASH', // Default
+                    discount: 0,
+                    subtotal: totalAmount,
+                    taxAmount: 0,
+                    totalAmount: totalAmount,
+                    status: 'COMPLETED',
+                    soldBy: userId,
+                    createdAt: saleDate // Backdated
+                });
+
+                successCount++;
+            } catch (err) {
+                logger.error(`[Import] Failed to import invoice ${invoiceNo}:`, err.message);
+                failCount++;
+            }
+        }
+
+        logger.info(`[Import] Sales import finished. Success: ${successCount} invoices, Failed: ${failCount}`);
     }
 }
 

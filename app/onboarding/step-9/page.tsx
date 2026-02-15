@@ -227,6 +227,14 @@ export default function Step9Page() {
                 icon={<FiDatabase size={28} />}
             >
                 <div className="space-y-4">
+                    {/* General Warning */}
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex gap-3 text-sm text-amber-800">
+                        <FiAlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5 text-amber-500" />
+                        <p>
+                            <span className="font-bold">Important:</span> download the guide for each type. Even though our system is smart, matching column names exactly as listed in the guide ensures the best results.
+                        </p>
+                    </div>
+
                     <input
                         type="file"
                         ref={fileInputRef}

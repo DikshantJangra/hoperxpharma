@@ -215,7 +215,8 @@ class OnboardingRepository {
                     data: {
                         firstName: storeData.contactName ? storeData.contactName.split(' ')[0] : undefined,
                         lastName: storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined,
-                        phoneNumber: storeData.phoneNumber || undefined
+                        phoneNumber: storeData.phoneNumber || undefined,
+                        faceDataUrl: storeData.profilePic || undefined,
                     }
                 });
             }
@@ -453,17 +454,16 @@ class OnboardingRepository {
 
         // Create initial credit policy if credit sales are enabled
         if (posData?.allowCreditSales) {
-            try {
-                await prisma.storeCreditPolicy.create({
-                    data: {
-                        storeId,
-                        maxCreditEstablished: posData.creditLimitPerCustomer || 5000,
-                    }
-                });
-            } catch (err) {
-                // Log but don't fail onboarding if policy creation fails
-                console.warn('Failed to create store credit policy during onboarding:', err);
-            }
+            await prisma.storeCreditPolicy.upsert({
+                where: { storeId },
+                update: {
+                    maxCreditEstablished: posData.creditLimitPerCustomer || 5000,
+                },
+                create: {
+                    storeId,
+                    maxCreditEstablished: posData.creditLimitPerCustomer || 5000,
+                }
+            });
         }
 
         return settings;

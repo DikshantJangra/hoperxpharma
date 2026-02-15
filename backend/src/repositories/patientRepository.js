@@ -1156,15 +1156,12 @@ class PatientRepository {
      * Get or create store credit policy
      */
     async getStoreCreditPolicy(storeId) {
-        let policy = await prisma.storeCreditPolicy.findUnique({
-            where: { storeId }
+        // Use upsert to handle race conditions gracefully
+        policy = await prisma.storeCreditPolicy.upsert({
+            where: { storeId },
+            update: {}, // No updates, just fetch if exists
+            create: { storeId }
         });
-
-        if (!policy) {
-            policy = await prisma.storeCreditPolicy.create({
-                data: { storeId }
-            });
-        }
 
         return policy;
     }

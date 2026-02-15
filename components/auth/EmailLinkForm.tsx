@@ -150,6 +150,11 @@ export function EmailLinkForm({ mode, onBack }: EmailLinkFormProps) {
     return (
         <div className="animate-in fade-in slide-in-from-right-4 duration-300">
             <div className="text-center space-y-2 mb-6">
+                <div className="flex justify-center mb-1">
+                    <span className={`px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full ${mode === 'login' ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+                        {mode === 'login' ? 'Login' : 'Signup'}
+                    </span>
+                </div>
                 <h2 className="text-[24px] font-black text-black/70">
                     {mode === 'signup' ? 'Create account with link' : 'Sign in with link'}
                 </h2>

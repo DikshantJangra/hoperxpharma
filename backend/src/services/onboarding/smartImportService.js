@@ -157,6 +157,13 @@ class SmartImportService {
 
         let currentY = 120;
 
+        // --- Warning ---
+        doc.fillColor('#EF4444')
+            .fontSize(10)
+            .font('Helvetica-Bold')
+            .text('IMPORTANT: Column names must match exactly as listed below.', 50, currentY);
+        currentY += 20;
+
         // --- Required Columns Section ---
         drawSectionHeader('1. MANDATORY COLUMNS (Files must contain these)', currentY);
         currentY += 30;
@@ -285,7 +292,7 @@ class SmartImportService {
     _parseExcel(filePath) {
         const workbook = xlsx.readFile(filePath);
         const sheetName = workbook.SheetNames[0];
-        return xlsx.utils.sheet_to_json(workbook.Sheets[sheetName]);
+        return xlsx.utils.sheet_to_json(workbook.Sheets[sheetName], { raw: false, dateNF: 'dd/mm/yyyy' });
     }
 
     _mapHeaders(headers, config) {
@@ -293,11 +300,17 @@ class SmartImportService {
         const usedColumns = new Set();
 
         headers.forEach(originalHeader => {
+            // Clean the header: lowercase, remove non-alphanumeric, etc.
             const normalized = originalHeader.toLowerCase().trim();
+            const cleanHeader = normalized.replace(/[^a-z0-9]/g, ''); // aggressive cleaning for fuzzy match
             let matched = false;
 
             for (const [standardCol, variations] of Object.entries(config.variations)) {
-                if (normalized === standardCol.toLowerCase() || variations.includes(normalized)) {
+                // Also clean variations for comparison
+                if (normalized === standardCol.toLowerCase() ||
+                    variations.some(v => v.toLowerCase() === normalized ||
+                        v.replace(/[^a-z0-9]/g, '') === cleanHeader)) {
+
                     if (!usedColumns.has(standardCol)) {
                         headerMap[originalHeader] = standardCol;
                         usedColumns.add(standardCol);
@@ -360,15 +373,19 @@ class SmartImportService {
             case 'Quantity':
             case 'Free Quantity':
             case 'Age': {
-                const parsedInt = Math.floor(parseFloat(stringValue.replace(/,/g, '')));
-                if (isNaN(parsedInt)) throw new Error('Must be a valid number');
+                if (typeof value === 'number') return Math.floor(value);
+                const cleanValue = stringValue.replace(/,/g, '');
+                const parsedInt = parseInt(cleanValue, 10);
+                if (isNaN(parsedInt)) throw new Error('Must be a valid integer');
                 return parsedInt;
             }
             case 'MRP':
             case 'Purchase Rate':
             case 'GST Rate':
             case 'Amount': {
-                const parsedFloat = parseFloat(stringValue.replace(/[^0-9.]/g, ''));
+                if (typeof value === 'number') return Math.max(0, value);
+                const cleanValue = stringValue.replace(/,/g, '');
+                const parsedFloat = parseFloat(cleanValue);
                 if (isNaN(parsedFloat)) return 0;
                 return Math.max(0, parsedFloat);
             }

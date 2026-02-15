@@ -61,14 +61,14 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
                 const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1';
                 const intent = isLogin ? 'login' : 'signup';
                 const googleAuthUrl = `${apiUrl}/auth/google?intent=${intent}`;
-                
+
                 // Test if route exists before redirecting
                 try {
                     const testResponse = await fetch(googleAuthUrl, {
                         method: 'HEAD',
                         redirect: 'manual'
                     });
-                    
+
                     // If we get 404, show error instead of redirecting
                     if (testResponse.status === 404) {
                         toast.error('Google sign-in is not available at the moment.');
@@ -79,7 +79,7 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
                 } catch (error) {
                     // Network error or CORS - proceed with redirect anyway
                 }
-                
+
                 window.location.href = googleAuthUrl;
             } else {
                 toast.error('Server is taking too long to respond.');
@@ -97,6 +97,11 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
             {/* Header - Simplified */}
             <div className="text-center space-y-2">
+                <div className="flex justify-center mb-1">
+                    <span className={`px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full ${isLogin ? 'bg-emerald-100 text-emerald-600' : 'bg-blue-50 text-blue-600'}`}>
+                        {isLogin ? 'Login' : 'Signup'}
+                    </span>
+                </div>
                 <h2 className="text-[26px] font-bold text-gray-900 leading-tight">
                     {isLogin ? 'Welcome back!' : 'Join HopeRxPharma'}
                 </h2>

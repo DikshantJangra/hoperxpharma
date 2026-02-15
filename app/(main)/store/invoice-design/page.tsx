@@ -40,7 +40,7 @@ export default function InvoiceDesignPage() {
                         footerText: store.settings?.footerText || '',
                         logoUrl: store.logoUrl || '',
                         signatureUrl: store.signatureUrl || '',
-                        upiId: store.bankDetails?.upiId || ''
+                        upiId: store.settings?.upiId || store.bankDetails?.upiId || ''
                     };
                     console.log('Setting formData to:', newFormData);
                     setFormData(newFormData);
@@ -68,16 +68,10 @@ export default function InvoiceDesignPage() {
             const updatePayload: any = {
                 settings: {
                     invoiceFormat: formData.invoiceFormat,
-                    footerText: formData.footerText
+                    footerText: formData.footerText,
+                    upiId: formData.upiId
                 }
             };
-
-            // Only include bankDetails if UPI ID is provided
-            if (formData.upiId) {
-                updatePayload.bankDetails = {
-                    upiId: formData.upiId
-                };
-            }
 
             console.log('=== SAVING INVOICE SETTINGS ===');
             console.log('Store ID:', storeId);

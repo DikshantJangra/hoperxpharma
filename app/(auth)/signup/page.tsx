@@ -144,6 +144,11 @@ export default function Signup() {
                     /* Password Signup Form - Simplified */
                     <div className="animate-in fade-in slide-in-from-right-4 duration-300">
                         <div className="text-center space-y-2 mb-6">
+                            <div className="flex justify-center mb-1">
+                                <span className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-blue-50 text-blue-600">
+                                    Signup
+                                </span>
+                            </div>
                             <h2 className="text-[24px] font-black text-black/70">Create your account</h2>
                             <p className="text-black/50 text-sm">Enter your email and password</p>
                         </div>
