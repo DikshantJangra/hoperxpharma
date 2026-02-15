@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
-import { FiDollarSign, FiAlertTriangle, FiClock, FiPackage } from "react-icons/fi"
+import { FiDollarSign, FiAlertTriangle, FiClock, FiPackage, FiRefreshCw, FiCheck, FiX } from "react-icons/fi"
 import { TbPrescription } from "react-icons/tb"
 import { MdStore } from "react-icons/md"
 import { useRouter } from "next/navigation"
@@ -14,6 +14,8 @@ import KeyboardShortcuts from "@/components/dashboard/KeyboardShortcuts"
 import OfflineIndicator from "@/components/dashboard/overview/OfflineIndicator"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { dashboardApi } from "@/lib/api/dashboard"
+import { useImportStatus } from "@/hooks/useImportStatus"
+import { motion, AnimatePresence } from "framer-motion"
 
 const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-IN', {
@@ -26,6 +28,16 @@ const formatCurrency = (amount: number) => {
 export default function OverviewPage() {
     const router = useRouter()
     const { user, primaryStore, hasStore } = useAuthStore()
+    const {
+        progress: importProgress,
+        isImporting,
+        isCompleted: importCompleted,
+        isFailed: importFailed,
+        summary: importSummary,
+        duration: importDuration,
+        dismissed: importDismissed,
+        dismiss: dismissImport,
+    } = useImportStatus();
     const [loading, setLoading] = useState(true)
     const [stats, setStats] = useState({
         revenue: 0,
@@ -154,6 +166,149 @@ export default function OverviewPage() {
                         <p className="text-xs text-emerald-600 mt-1">Auto-sync ON</p>
                     </div>
                 </div>
+
+                {/* Import In-Progress Banner */}
+                <AnimatePresence>
+                    {isImporting && (
+                        <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: 'auto' }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="bg-blue-50 border border-blue-100 rounded-2xl p-4 flex items-center gap-4 text-blue-900 mb-2"
+                        >
+                            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-sm">
+                                <FiRefreshCw className="animate-spin text-blue-600" />
+                            </div>
+                            <div className="flex-1">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-sm font-bold text-blue-900">Data Import In Progress...</h4>
+                                    {importSummary && (
+                                        <div className="flex gap-4">
+                                            {importSummary.suppliers && (
+                                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                                    Suppliers: {importSummary.suppliers.successCount}/{importSummary.suppliers.total}
+                                                </div>
+                                            )}
+                                            {importSummary.inventory && (
+                                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                                    Inventory: {importSummary.inventory.successCount}/{importSummary.inventory.total}
+                                                </div>
+                                            )}
+                                            {importSummary.patients && (
+                                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                                    Patients: {importSummary.patients.successCount}/{importSummary.patients.total}
+                                                </div>
+                                            )}
+                                            {importSummary.sales && (
+                                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                                    Sales: {importSummary.sales.successCount}/{importSummary.sales.total}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                                <p className="text-xs text-blue-700 mt-0.5">
+                                    {importProgress?.patients?.status === 'IN_PROGRESS'
+                                        ? `Importing patients${importProgress.patients.count ? ` (${importProgress.patients.count} records)` : ''}...`
+                                        : importProgress?.sales?.status === 'IN_PROGRESS'
+                                            ? 'Importing sales data...'
+                                            : importProgress?.inventory?.status === 'IN_PROGRESS'
+                                                ? 'Importing inventory...'
+                                                : importProgress?.suppliers?.status === 'IN_PROGRESS'
+                                                    ? 'Importing suppliers...'
+                                                    : 'Processing background imports...'
+                                    }
+                                </p>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* Import Completed Summary Banner */}
+                <AnimatePresence>
+                    {importCompleted && importSummary && !importDismissed && !isImporting && (
+                        <motion.div
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10 }}
+                            className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 mb-2"
+                        >
+                            <div className="flex items-start justify-between mb-3">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 bg-emerald-100 rounded-xl flex items-center justify-center">
+                                        <FiCheck className="w-5 h-5 text-emerald-600" />
+                                    </div>
+                                    <div>
+                                        <h4 className="text-sm font-bold text-emerald-900">Data Import Complete</h4>
+                                        <p className="text-xs text-emerald-700 mt-0.5">
+                                            Finished in {importDuration ? `${Math.round(importDuration)}s` : 'a moment'}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button onClick={dismissImport} className="text-emerald-400 hover:text-emerald-600 transition-colors p-1">
+                                    <FiX className="w-4 h-4" />
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                {importSummary.suppliers && (
+                                    <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Suppliers</p>
+                                        <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.suppliers.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.suppliers.total}</span></p>
+                                        {importSummary.suppliers.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.suppliers.failCount} failed</p>}
+                                    </div>
+                                )}
+                                {importSummary.inventory && (
+                                    <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Inventory</p>
+                                        <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.inventory.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.inventory.total}</span></p>
+                                        {importSummary.inventory.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.inventory.failCount} failed</p>}
+                                    </div>
+                                )}
+                                {importSummary.patients && (
+                                    <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Patients</p>
+                                        <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.patients.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.patients.total}</span></p>
+                                        {importSummary.patients.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.patients.failCount} failed</p>}
+                                    </div>
+                                )}
+                                {importSummary.sales && (
+                                    <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Sales</p>
+                                        <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.sales.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.sales.total}</span></p>
+                                        {importSummary.sales.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.sales.failCount} failed</p>}
+                                    </div>
+                                )}
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
+
+                {/* Import Failed Banner */}
+                <AnimatePresence>
+                    {importFailed && !importDismissed && !isImporting && (
+                        <motion.div
+                            initial={{ opacity: 0, y: -10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -10 }}
+                            className="bg-red-50 border border-red-200 rounded-2xl p-5 mb-2"
+                        >
+                            <div className="flex items-start justify-between">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 bg-red-100 rounded-xl flex items-center justify-center">
+                                        <FiAlertTriangle className="w-5 h-5 text-red-600" />
+                                    </div>
+                                    <div>
+                                        <h4 className="text-sm font-bold text-red-900">Import Failed</h4>
+                                        <p className="text-xs text-red-700 mt-0.5">{importProgress?.global?.error || 'A critical error occurred while importing your data.'}</p>
+                                    </div>
+                                </div>
+                                <button onClick={dismissImport} className="text-red-400 hover:text-red-600 transition-colors p-1">
+                                    <FiX className="w-4 h-4" />
+                                </button>
+                            </div>
+                        </motion.div>
+                    )}
+                </AnimatePresence>
 
                 {/* KPI Bar */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4" data-tour="metrics-cards">

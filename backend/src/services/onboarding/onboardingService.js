@@ -17,6 +17,9 @@ const emailService = require('../email/emailService');
 const platformEmailService = require('../emailService'); // Platform-wide email service (via ML Config)
 const alertService = require('../alertService');
 
+// Helper for throttling
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
 /**
  * Onboarding Service - Business logic for onboarding process
  */
@@ -446,7 +449,7 @@ class OnboardingService {
         const startTime = Date.now();
 
         // Helper to update progress - store in OnboardingProgress JSON
-        const updateProgress = async (stage, status, details = {}) => {
+        const updateProgress = async (stage, status, details = {}, currentSummary = null) => {
             try {
                 // Fetch current progress first to merge deep properties if needed
                 const current = await onboardingRepository.getProgress(userId);
@@ -460,7 +463,8 @@ class OnboardingService {
                             importStatus: {
                                 ...(currentData.importStatus || {}),
                                 [stage]: { status, ...details, updatedAt: new Date() },
-                                isImporting: status === 'IN_PROGRESS' || (currentData.importStatus?.isImporting === true && status !== 'COMPLETED' && status !== 'FAILED')
+                                isImporting: (stage === 'global') ? (status === 'IN_PROGRESS') : (currentData.importStatus?.isImporting !== false),
+                                summary: currentSummary || currentData.importStatus?.summary || summary
                             }
                         }
                     }
@@ -500,7 +504,7 @@ class OnboardingService {
                 const result = await this.processSuppliers(storeId, imports.suppliers.data);
                 summary.suppliers = { total: count, ...result };
 
-                await updateProgress('suppliers', 'COMPLETED', { count, ...result });
+                await updateProgress('suppliers', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished supplier import for store ${storeId}`);
             } else {
                 logger.info(`No supplier data provided for import(store: ${storeId})`);
@@ -515,7 +519,7 @@ class OnboardingService {
                 const result = await this.processInventory(storeId, imports.inventory.data, userId);
                 summary.inventory = { total: count, ...result };
 
-                await updateProgress('inventory', 'COMPLETED', { count, ...result });
+                await updateProgress('inventory', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished inventory import for store ${storeId}`);
             } else {
                 logger.info(`No inventory data provided for import(store: ${storeId})`);
@@ -530,7 +534,7 @@ class OnboardingService {
                 const result = await this.processPatients(storeId, imports.patients.data);
                 summary.patients = { total: count, ...result };
 
-                await updateProgress('patients', 'COMPLETED', { count, ...result });
+                await updateProgress('patients', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished patient import for store ${storeId}`);
             } else {
                 logger.info(`No patient data provided for import(store: ${storeId})`);
@@ -545,7 +549,7 @@ class OnboardingService {
                 const result = await this.processSales(storeId, imports.sales.data, userId);
                 summary.sales = { total: count, ...result };
 
-                await updateProgress('sales', 'COMPLETED', { count, ...result });
+                await updateProgress('sales', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished sales import for store ${storeId}`);
             } else {
                 logger.info(`No sales data provided for import(store: ${storeId})`);
@@ -640,7 +644,7 @@ class OnboardingService {
     }
 
     async processSuppliers(storeId, data) {
-        const chunkSize = 20;
+        const chunkSize = 10; // Reduced from 20 for memory safety
         let successCount = 0;
         let failCount = 0;
 
@@ -680,14 +684,17 @@ class OnboardingService {
                     failCount++;
                 }
             }));
+
+            // Throttling: Artificial delay between chunks to reduce CPU/DB load
+            if (i + chunkSize < data.length) await sleep(500);
         }
-        logger.info(`[Import] Supplier import finished. Success: ${successCount}, Failed: ${failCount}`);
+        logger.info(`[Import] Supplier import finished. Success: ${successCount}, Failed: ${failCount} `);
         return { successCount, failCount };
     }
 
     async processPatients(storeId, data) {
         logger.info(`[Import] Processing ${data.length} patients for store ${storeId}`);
-        const chunkSize = 20;
+        const chunkSize = 10; // Reduced from 20 for memory safety
         let successCount = 0;
         let failCount = 0;
 
@@ -768,8 +775,11 @@ class OnboardingService {
                     failCount++;
                 }
             }));
+
+            // Throttling: Artificial delay between chunks to reduce CPU/DB load
+            if (i + chunkSize < data.length) await sleep(500);
         }
-        logger.info(`[Import] Patient import finished. Success: ${successCount}, Failed: ${failCount}`);
+        logger.info(`[Import] Patient import finished.Success: ${successCount}, Failed: ${failCount} `);
         return { successCount, failCount };
     }
 
@@ -850,12 +860,16 @@ class OnboardingService {
                     }, userId);
                 }
                 successCount++;
+
+                // Throttling: Small delay after each record for inventory (strictly sequential)
+                // This keeps the CPU load low and prevents DB connection pool exhaustion
+                await sleep(100);
             } catch (err) {
                 logger.error(`Failed to import inventory item ${item['Product Name'] || item['Name']}: `, err.message);
                 failCount++;
             }
         }
-        logger.info(`[Import] Inventory import finished. Success: ${successCount}, Failed: ${failCount}`);
+        logger.info(`[Import] Inventory import finished.Success: ${successCount}, Failed: ${failCount} `);
         return { successCount, failCount };
     }
 
@@ -989,15 +1003,22 @@ class OnboardingService {
                         batchId = migrationBatch.id;
                     }
 
-                    const qty = parseInt(item['Quantity'] || 1);
-                    const amount = parseFloat(item['Amount'] || 0);
+                    let qty = parseInt(item['Quantity']);
+                    if (isNaN(qty) || qty <= 0) qty = 1;
+
+                    let amount = parseFloat(item['Amount']);
+                    if (isNaN(amount)) amount = 0;
+
                     const unitPrice = amount / qty || 0;
+
+                    let mrp = parseFloat(item['MRP'] || item['Amount']);
+                    if (isNaN(mrp)) mrp = unitPrice;
 
                     saleItems.push({
                         drugId: drug.id,
                         batchId: batchId,
                         quantity: qty,
-                        mrp: parseFloat(item['MRP'] || unitPrice), // Fallback
+                        mrp: mrp,
                         unitPrice: unitPrice,
                         discount: 0,
                         gstRate: 0, // Simplified
@@ -1009,37 +1030,49 @@ class OnboardingService {
 
                 if (saleItems.length === 0) continue;
 
-                // D. Create Sale
-                // D. Create Sale (Migrated to createQuickSale)
+                // D. Data Integrity Check (Hard Catch)
+                // This ensures we never send NaN or non-finite values to the sale service
+                const isDataInvalid = saleItems.some(it => !isFinite(it.mrp) || !isFinite(it.quantity) || !isFinite(it.lineTotal)) || !isFinite(totalAmount);
+                if (isDataInvalid) {
+                    throw new Error(`Data Integrity Error: Invoice ${invoiceNo} contains invalid or non - finite numeric values.Please check source data.`);
+                }
+
+                // E. Create Sale Payload
                 const salePayload = {
                     storeId,
                     items: saleItems.map(item => ({
                         drugId: item.drugId,
                         batchId: item.batchId,
                         quantity: item.quantity,
-                        price: item.unitPrice,
+                        mrp: item.mrp || item.unitPrice, // Use prepared mrp
                         gstRate: item.gstRate || 0,
                         discount: item.discount || 0
                     })),
                     patientId: patientId,
+                    subtotal: totalAmount, // Pre-calculate subtotal for Prisma safety
+                    total: totalAmount,    // Pre-calculate total
                     paymentSplits: [{
                         method: 'CASH',
                         amount: totalAmount
                     }],
-                    notes: `Imported Invoice: ${invoiceNo}`,
+                    notes: `Imported Invoice: ${invoiceNo} `,
                     date: saleDate
                 };
 
                 await saleService.createQuickSale(salePayload, userId);
 
                 successCount++;
+
+                // Throttling: Substantial delay after each invoice
+                // Sale creation is heavy (GST calculations, inventory updates, ledger entries)
+                await sleep(400);
             } catch (err) {
                 logger.error(`[Import] Failed to import invoice ${invoiceNo}: `, err.message);
                 failCount++;
             }
         }
 
-        logger.info(`[Import] Sales import finished. Success: ${successCount} invoices, Failed: ${failCount}`);
+        logger.info(`[Import] Sales import finished.Success: ${successCount} invoices, Failed: ${failCount} `);
         return { successCount, failCount };
     }
 }

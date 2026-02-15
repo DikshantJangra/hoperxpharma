@@ -86,8 +86,11 @@ const MIN_TOKEN_LIFETIME = 120000; // 2 minutes
 const MAX_CONSECUTIVE_FAILURES = 3;
 const CIRCUIT_BREAKER_RESET = 60000;
 
-async function refreshTokenIfNeeded(): Promise<void> {
-    // CRITICAL: If already refreshing, ALL callers must wait for the same promise
+// Exported function to ensure we have a valid token (refreshes if needed)
+// This is the SINGLE source of truth for refreshing tokens, with a shared promise
+// to prevent race conditions when multiple components call the API at once.
+export async function ensureValidToken(): Promise<void> {
+    // If already refreshing, ALL callers must wait for the same promise
     if (isRefreshing && refreshPromise) {
         return refreshPromise;
     }
@@ -104,25 +107,18 @@ async function refreshTokenIfNeeded(): Promise<void> {
         }
     }
 
-    // Aggressive cooldown to prevent spam
-    if (now - lastRefreshAttempt < REFRESH_COOLDOWN) {
-        return;
-    }
-
-    // Stop if too many failures
-    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-        circuitBreakerOpen = true;
-        tokenManager.clearTokens();
-        throw new Error('Max refresh failures reached');
-    }
-
-    // Don't refresh if we just did
-    if (lastSuccessfulRefresh > 0 && now - lastSuccessfulRefresh < MIN_TOKEN_LIFETIME) {
-        return;
-    }
-
     const token = tokenManager.getAccessToken();
-    if (token && !isTokenExpiringSoon(token)) {
+    const isExpiring = token && isTokenExpiringSoon(token);
+    const hasNoToken = !token;
+
+    // Only refresh if token is missing or expiring soon
+    if (!hasNoToken && !isExpiring) {
+        return;
+    }
+
+    // Cooldown: Don't spam refresh if one just failed a second ago
+    // But allow if we have no token at all (boot up)
+    if (!hasNoToken && now - lastRefreshAttempt < REFRESH_COOLDOWN) {
         return;
     }
 
@@ -132,6 +128,7 @@ async function refreshTokenIfNeeded(): Promise<void> {
 
     refreshPromise = (async () => {
         try {
+            console.log('🔄 Session refresh started...');
             const response = await fetch(`${config.baseURL}/auth/refresh`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -139,22 +136,39 @@ async function refreshTokenIfNeeded(): Promise<void> {
             });
 
             if (!response.ok) {
+                const status = response.status;
                 consecutiveFailures++;
-                throw new Error(`Refresh failed: ${response.status}`);
+
+                // If it's a 401 or 403, the session is definitely dead
+                if (status === 401 || status === 403) {
+                    throw new Error('Unauthorized');
+                }
+
+                const error: any = new Error(`Refresh failed: ${status}`);
+                error.statusCode = status;
+                throw error;
             }
 
             const data = await response.json();
-            if (data?.data?.accessToken) {
-                tokenManager.saveTokens(data.data.accessToken, data.data.refreshToken);
+            // Backend returns { success: true, data: { accessToken: "..." } }
+            const newAccessToken = data?.data?.accessToken || data?.accessToken;
+
+            if (newAccessToken) {
+                tokenManager.saveTokens(newAccessToken);
                 lastSuccessfulRefresh = Date.now();
                 consecutiveFailures = 0;
+                console.log('✅ Session refresh successful');
+            } else {
+                throw new Error('No token in refresh response');
             }
         } catch (error: any) {
             consecutiveFailures++;
-            if (error.message?.includes('Unauthorized') ||
-                error.message?.includes('unauthenticated') ||
-                error.message?.includes('expired')) {
+            // Don't log expected unauthorized errors as "Errors"
+            if (error.message === 'Unauthorized') {
+                console.warn('📡 Session expired (Unauthorized)');
                 handleRefreshError(error);
+            } else {
+                console.error('❌ Session refresh fatal error:', error.message);
             }
             throw error;
         } finally {
@@ -168,15 +182,19 @@ async function refreshTokenIfNeeded(): Promise<void> {
 
 // Helper to handle unauthorized errors during refresh
 async function handleRefreshError(error: any) {
-    console.error('Token refresh error:', error.message);
     tokenManager.clearTokens();
 
     // Don't redirect with session_expired if logout is already in progress
-    // This prevents showing "session_expired" toast when user intentionally logs out
     const isLoggingOut = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isLoggingOut') === 'true';
 
     if (typeof window !== 'undefined' && !window.location.pathname.includes('/login') && !isLoggingOut) {
-        window.location.href = '/login?error=session_expired';
+        console.log('🚪 Forcing redirect to login');
+        // Use a slight delay to allow current state updates to complete
+        setTimeout(() => {
+            if (window.location.pathname !== '/login') {
+                window.location.href = '/login?error=session_expired';
+            }
+        }, 100);
     }
 }
 
@@ -186,14 +204,22 @@ async function baseFetch(
 ): Promise<any> {
     const hasToken = !!tokenManager.getAccessToken();
     const hasLoggedInCookie = typeof document !== 'undefined' && document.cookie.includes('logged_in=true');
-    const shouldRefresh = !endpoint.includes('/auth/') && (hasToken || hasLoggedInCookie);
+
+    // Refined shouldRefresh logic:
+    // 1. Don't refresh for login/signup/refresh endpoints (prevents recursion)
+    // 2. Refresh for everything else IF we have a token or a session cookie
+    const publicAuthEndpoints = ['/auth/login', '/auth/signup', '/auth/refresh', '/auth/verify'];
+    const isPublicAuth = publicAuthEndpoints.some(e => endpoint.includes(e));
+
+    const shouldRefresh = !isPublicAuth && (hasToken || hasLoggedInCookie);
 
     if (shouldRefresh) {
         try {
-            await refreshTokenIfNeeded();
+            await ensureValidToken();
         } catch (error) {
             // If refresh fails, continue with request - it will fail with 401 if needed
-            console.warn('Token refresh failed, continuing with request:', error);
+            // This prevents blocking the request if it might still work (or we want its native error)
+            console.warn('Token refresh failed, continuing with original request:', endpoint);
         }
     }
 
@@ -245,7 +271,7 @@ async function baseFetch(
                     console.log(`401 Received for ${endpoint} - attempting refresh and retry...`);
                     try {
                         // This will either use the existing refresh promise or start a new one
-                        await refreshTokenIfNeeded();
+                        await ensureValidToken();
 
                         // Retry the request with a flag to prevent infinite loops
                         return baseFetch(endpoint, { ...options, _isRetry: true } as any);

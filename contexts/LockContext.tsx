@@ -316,10 +316,10 @@ function LockScreen({ user, unlock, error, setError, onLogout }: any) {
                                         key={i}
                                         animate={i < pin.length ? { scale: [1, 1.3, 1] } : {}}
                                         transition={{ duration: 0.2 }}
-                                        className={`w-3 h-3 rounded-full transition-colors duration-300 ${i < pin.length
-                                            ? "bg-emerald-500"
-                                            : "bg-emerald-900/10"
-                                            } ${error ? "!bg-red-400" : ""}`}
+                                        className={`w-3 h-3 rounded-full transition-all duration-300 border ${i < pin.length
+                                            ? "bg-emerald-500 border-emerald-500"
+                                            : "bg-emerald-900/10 border-emerald-500/20"
+                                            } ${error ? "!bg-red-400 !border-red-400" : ""}`}
                                     />
                                 ))}
                                 <input

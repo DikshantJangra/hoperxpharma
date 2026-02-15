@@ -165,7 +165,33 @@ function PatientsListPageContent() {
                         <FiRefreshCw className="animate-spin text-blue-600" />
                       </div>
                       <div className="flex-1">
-                        <h4 className="text-sm font-bold text-blue-900">Data Import In Progress...</h4>
+                        <div className="flex items-center justify-between">
+                          <h4 className="text-sm font-bold text-blue-900">Data Import In Progress...</h4>
+                          {importSummary && (
+                            <div className="flex gap-4">
+                              {importSummary.suppliers && (
+                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                  Suppliers: {importSummary.suppliers.successCount}/{importSummary.suppliers.total}
+                                </div>
+                              )}
+                              {importSummary.inventory && (
+                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                  Inventory: {importSummary.inventory.successCount}/{importSummary.inventory.total}
+                                </div>
+                              )}
+                              {importSummary.patients && (
+                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                  Patients: {importSummary.patients.successCount}/{importSummary.patients.total}
+                                </div>
+                              )}
+                              {importSummary.sales && (
+                                <div className="text-[10px] bg-blue-100/50 px-2 py-0.5 rounded-full text-blue-700 font-bold">
+                                  Sales: {importSummary.sales.successCount}/{importSummary.sales.total}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                         <p className="text-xs text-blue-700 mt-0.5">
                           {importProgress?.patients?.status === 'IN_PROGRESS'
                             ? `Importing patients${importProgress.patients.count ? ` (${importProgress.patients.count} records)` : ''}...`

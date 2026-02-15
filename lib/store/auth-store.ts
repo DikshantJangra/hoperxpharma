@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { authApi } from '@/lib/api/auth';
 import { userApi, UserProfile, Store, getPrimaryStore } from '@/lib/api/user';
 import { rbacApi } from '@/lib/api/rbac';
-import { tokenManager } from '@/lib/api/client';
+import { tokenManager, ensureValidToken } from '@/lib/api/client';
 import { isNetworkError, isTimeoutError } from '@/lib/utils/network';
 
 interface AuthState {
@@ -142,39 +142,31 @@ export const useAuthStore = create<AuthState>()(
             checkAuth: async () => {
                 let token = tokenManager.getAccessToken();
 
-                // If no access token, check if we should even try to refresh
-                // Only attempt refresh if there's evidence of a prior session (logged_in cookie)
                 if (!token) {
                     // Check for logged_in cookie (indicates prior successful auth)
                     const hasLoggedInCookie = typeof document !== 'undefined' &&
                         document.cookie.includes('logged_in=true');
 
                     if (!hasLoggedInCookie) {
-                        // No prior session - don't attempt refresh, just mark as not authenticated
                         set({ isAuthenticated: false, user: null, primaryStore: null, hasStore: false, permissions: [], isLoading: false });
                         return;
                     }
 
-                    console.log('No access token in memory, attempting refresh via httpOnly cookie...');
+                    console.log('No access token - attempting synchronized refresh...');
                     try {
-                        const refreshResponse = await authApi.refreshToken();
-                        if (refreshResponse?.accessToken) {
-                            token = refreshResponse.accessToken;
-                            console.log('Token refreshed successfully');
-                        }
+                        // synchronized refresh (handles race conditions)
+                        await ensureValidToken();
+                        token = tokenManager.getAccessToken();
                     } catch (refreshError: any) {
-                        // Distinguish between network errors and auth errors
                         const isNetError = isNetworkError(refreshError) || isTimeoutError(refreshError);
 
                         if (isNetError) {
-                            console.warn('Network error during token refresh, will retry on next request');
-                            // Don't logout on network errors, just set loading to false
+                            console.warn('Network error during auth check, will retry on next request');
                             set({ isLoading: false });
                             return;
                         } else {
-                            // This is expected when refresh token is invalid/expired - don't log as error
-                            console.log('Session expired or invalid');
-                            // Clear all auth data including tokens and cookies
+                            // Session is dead (e.g. 401/Unauthorized)
+                            console.log('Auth check failed - session invalid');
                             tokenManager.clearTokens();
                             authApi.clearLoggedInCookie();
                             set({ isAuthenticated: false, user: null, primaryStore: null, hasStore: false, permissions: [], isLoading: false });
@@ -184,7 +176,7 @@ export const useAuthStore = create<AuthState>()(
                 }
 
                 if (!token) {
-                    console.log('No token available after refresh attempt');
+                    console.log('No token available after refresh');
                     set({ isAuthenticated: false, user: null, primaryStore: null, hasStore: false, permissions: [], isLoading: false });
                     return;
                 }

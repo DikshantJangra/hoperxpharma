@@ -736,7 +736,17 @@ class SaleService {
      * @private
      */
     async enrichSaleDataWithGST(saleData, gstTotals, customerGstin = null, expectedPaymentDate = null) {
-        let total = saleData.total;
+        // Compute base total from GST results if not explicitly provided
+        const computedTotal = (gstTotals.taxableAmount || 0) + (gstTotals.totalTax || 0);
+        let total = (saleData.total !== undefined && saleData.total !== null) ? saleData.total : computedTotal;
+        if (isNaN(total) || isNaN(gstTotals.taxableAmount)) {
+            logger.error('Sale calculation returned NaN!', {
+                computedTotal,
+                passedTotal: saleData.total,
+                taxableAmount: gstTotals.taxableAmount
+            });
+            throw new Error('Invalid numeric result (NaN) in sale calculation. Please verify item costs and quantities.');
+        }
         let roundOff = 0;
 
         // Apply auto-rounding if enabled
@@ -749,6 +759,7 @@ class SaleService {
 
         return {
             ...saleData,
+            subtotal: gstTotals.taxableAmount || 0, // CRITICAL: Prisma requires subtotal
             total: total,
             roundOff: roundOff,
             buyerGstin: customerGstin,
