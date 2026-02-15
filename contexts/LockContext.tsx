@@ -104,14 +104,22 @@ function LockScreen({ user, unlock, error, setError, onLogout }: any) {
     // Only Admin/Owner can switch stores/profiles from lock screen
     const isAdmin = user?.role === 'OWNER' || user?.role === 'ADMIN';
 
-    // Fetch fresh avatar
+    // Sync avatar from user prop if it changes
+    useEffect(() => {
+        const freshAvatar = user.avatarUrl || user.profilePic || user.faceDataUrl;
+        if (freshAvatar) {
+            setAvatarUrl(freshAvatar);
+        }
+    }, [user.avatarUrl, user.profilePic, user.faceDataUrl]);
+
+    // Fetch fresh avatar if none exists
     useEffect(() => {
         if (!avatarUrl) {
             apiClient.get('/avatar/me').then(res => {
                 if (res.success && res.avatarUrl) setAvatarUrl(res.avatarUrl);
             }).catch(() => { });
         }
-    }, []);
+    }, [avatarUrl]);
 
     // Focus input
     useEffect(() => {

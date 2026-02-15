@@ -83,6 +83,10 @@ class UserRepository {
                 isActive: true,
                 isEmailVerified: true,
                 updatedAt: true,
+                avatars: {
+                    where: { isActive: true },
+                    take: 1
+                },
             },
         });
     }
@@ -125,6 +129,10 @@ class UserRepository {
             where: { id: userId },
             include: {
                 onboarding: true,
+                avatars: {
+                    where: { isActive: true },
+                    take: 1
+                },
                 storeUsers: {
                     orderBy: { assignedAt: 'asc' },
                     include: {

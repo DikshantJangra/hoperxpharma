@@ -39,16 +39,24 @@ export function useImportStatus() {
     const [dismissed, setDismissed] = useState(false);
     const { isAuthenticated } = useAuthStore();
 
+    // Load dismissal state on mount
+    useEffect(() => {
+        const isDismissed = localStorage.getItem('import_banner_dismissed') === 'true';
+        setDismissed(isDismissed);
+    }, []);
+
     const fetchProgress = useCallback(async () => {
         try {
             const response = await apiClient.get('/onboarding/progress');
-            // apiClient returns parsed JSON directly.
-            // Backend returns: new ApiResponse(200, progressObject)
-            // So response structure is: { statusCode: 200, data: progressObject, ... }
+            const onboardingProgress = response.data;
+            if (onboardingProgress?.data?.importStatus) {
+                const newProgress = onboardingProgress.data.importStatus as ImportProgress;
 
-            const onboardingProgress = response.data; // The 'data' field of ApiResponse
-            if (onboardingProgress && onboardingProgress.data && onboardingProgress.data.importStatus) {
-                setProgress(onboardingProgress.data.importStatus as ImportProgress);
+                if (newProgress.isImporting) {
+                    localStorage.removeItem('import_banner_dismissed');
+                    setDismissed(false);
+                }
+                setProgress(newProgress);
             }
         } catch (error) {
             console.error('Failed to fetch import status', error);
@@ -60,7 +68,6 @@ export function useImportStatus() {
 
         fetchProgress();
 
-        // Poll every 3 seconds while importing; slower polling otherwise
         const interval = setInterval(() => {
             fetchProgress();
         }, progress?.isImporting ? 3000 : 30000);
@@ -72,6 +79,11 @@ export function useImportStatus() {
     const isFailed = progress?.global?.status === 'FAILED';
     const hasSummary = !!(progress?.summary);
 
+    const handleDismiss = () => {
+        setDismissed(true);
+        localStorage.setItem('import_banner_dismissed', 'true');
+    };
+
     return {
         progress,
         isImporting: progress?.isImporting || false,
@@ -81,7 +93,7 @@ export function useImportStatus() {
         summary: progress?.summary || null,
         duration: progress?.global?.duration || null,
         dismissed,
-        dismiss: () => setDismissed(true),
+        dismiss: handleDismiss,
         refresh: fetchProgress,
     };
 }

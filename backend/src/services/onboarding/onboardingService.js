@@ -644,142 +644,124 @@ class OnboardingService {
     }
 
     async processSuppliers(storeId, data) {
-        const chunkSize = 10; // Reduced from 20 for memory safety
         let successCount = 0;
         let failCount = 0;
 
-        for (let i = 0; i < data.length; i += chunkSize) {
-            const chunk = data.slice(i, i + chunkSize);
-            await Promise.all(chunk.map(async (item) => {
-                try {
-                    const name = item['Supplier Name'] || item['Name'];
-                    if (!name) return;
+        for (const item of data) {
+            try {
+                const name = item['Supplier Name'] || item['Name'];
+                if (!name) continue;
 
-                    const supplierData = {
-                        name: name,
-                        contactName: item['Contact Name'] || name,
-                        phoneNumber: item['Phone Number'] || '0000000000',
-                        email: item['Email'] || null,
-                        gstin: item['GSTIN'] || null,
-                        dlNumber: item['Drug License'] || null,
-                        addressLine1: item['Address'] || 'Not Provided',
-                        city: item['City'] || 'Unknown',
-                        state: item['State'] || 'Unknown',
-                        pinCode: item['Pincode'] || '000000',
-                        category: 'DISTRIBUTOR',
-                        status: 'ACTIVE',
-                        storeId: storeId
-                    };
+                const supplierData = {
+                    name: name,
+                    contactName: item['Contact Name'] || name,
+                    phoneNumber: item['Phone Number'] || '0000000000',
+                    email: item['Email'] || null,
+                    gstin: item['GSTIN'] || null,
+                    dlNumber: item['Drug License'] || null,
+                    addressLine1: item['Address'] || 'Not Provided',
+                    city: item['City'] || 'Unknown',
+                    state: item['State'] || 'Unknown',
+                    pinCode: item['Pincode'] || '000000',
+                    category: 'DISTRIBUTOR',
+                    status: 'ACTIVE',
+                    storeId: storeId
+                };
 
-                    const existing = await supplierRepository.findByName(name, storeId);
+                const existing = await supplierRepository.findByName(name, storeId);
 
-                    if (existing) {
-                        await supplierService.updateSupplier(existing.id, supplierData, storeId);
-                    } else {
-                        await supplierService.createSupplier(supplierData);
-                    }
-                    successCount++;
-                } catch (e) {
-                    logger.error(`Failed to import supplier ${item['Supplier Name'] || item['Name']} `, e.message);
-                    failCount++;
+                if (existing) {
+                    await supplierService.updateSupplier(existing.id, supplierData, storeId);
+                } else {
+                    await supplierService.createSupplier(supplierData);
                 }
-            }));
+                successCount++;
+            } catch (e) {
+                logger.error(`Failed to import supplier ${item['Supplier Name'] || item['Name']} `, e.message);
+                failCount++;
+            }
 
-            // Throttling: Artificial delay between chunks to reduce CPU/DB load
-            if (i + chunkSize < data.length) await sleep(500);
+            // Throttling: Substantial delay after each single supplier record
+            await sleep(1000);
         }
-        logger.info(`[Import] Supplier import finished. Success: ${successCount}, Failed: ${failCount} `);
+        logger.info(`[Import] Supplier import finished. Success: ${successCount}, Failed: ${failCount}`);
         return { successCount, failCount };
     }
 
     async processPatients(storeId, data) {
         logger.info(`[Import] Processing ${data.length} patients for store ${storeId}`);
-        const chunkSize = 10; // Reduced from 20 for memory safety
         let successCount = 0;
         let failCount = 0;
 
-        for (let i = 0; i < data.length; i += chunkSize) {
-            const chunk = data.slice(i, i + chunkSize);
-            await Promise.all(chunk.map(async (item, idx) => {
-                try {
-                    // Smart Import outputs 'Patient Name' (canonical)
-                    const fullName = item['Patient Name'] || item['Name'] || item['First Name'] || 'Unknown Patient';
-                    const nameParts = fullName.trim().split(/\s+/);
-                    let firstName = nameParts[0] || 'Unknown';
-                    let lastName = nameParts.slice(1).join(' '); // Allow empty string for last name if not present
+        for (const item of data) {
+            try {
+                const fullName = item['Patient Name'] || item['Name'] || item['First Name'] || 'Unknown Patient';
+                const nameParts = fullName.trim().split(/\s+/);
+                let firstName = nameParts[0] || 'Unknown';
+                let lastName = nameParts.slice(1).join(' ');
 
-                    // Fallback for empty last name if needed (Prisma might require it)
-                    if (!lastName) lastName = '';
+                if (!lastName) lastName = '';
 
-                    const phoneNumber = item['Phone Number'] || item['Phone'];
+                const phoneNumber = item['Phone Number'] || item['Phone'];
 
-                    if (!phoneNumber) {
-                        logger.warn(`[Import] Skipping patient row ${i + idx}: Missing phone number`);
-                        failCount++;
-                        return;
-                    }
-
-                    // Handle Date of Birth or Age
-                    let dateOfBirth = undefined;
-
-                    // First check for Date of Birth field
-                    const dobVal = item['Date of Birth'];
-                    if (dobVal instanceof Date) {
-                        dateOfBirth = dobVal;
-                    } else if (dobVal) {
-                        try {
-                            dateOfBirth = new Date(dobVal);
-                            if (isNaN(dateOfBirth.getTime())) dateOfBirth = undefined;
-                        } catch (e) {
-                            dateOfBirth = undefined;
-                        }
-                    }
-
-                    // If no DOB, try to calculate from Age
-                    if (!dateOfBirth) {
-                        const ageVal = item['Age'];
-                        if (ageVal) {
-                            const age = parseInt(ageVal);
-                            if (!isNaN(age) && age > 0 && age < 150) {
-                                dateOfBirth = new Date();
-                                dateOfBirth.setFullYear(dateOfBirth.getFullYear() - age);
-                            }
-                        }
-                    }
-
-                    await patientService.createPatient({
-                        storeId,
-                        firstName,
-                        lastName,
-                        phoneNumber: phoneNumber,
-                        email: item['Email'],
-                        gender: item['Gender'],
-                        dateOfBirth: dateOfBirth,
-                        addressLine1: item['Address'],
-                        city: item['City'],
-                        state: item['State'],
-                        pinCode: item['Pincode'],
-                    }).then(() => {
-                        successCount++;
-                    }).catch(err => {
-                        // Check for unique constraint violation (P2002) which is common for duplicates
-                        if (err.code === 'P2002') {
-                            logger.info(`[Import] Patient already exists: ${phoneNumber} `);
-                        } else {
-                            logger.error(`[Import] Patient creation failed for ${firstName} ${lastName}: ${err.message} `);
-                        }
-                        failCount++;
-                    });
-                } catch (e) {
-                    logger.error(`[Import] Patient record processing error: `, e.message);
+                if (!phoneNumber) {
                     failCount++;
+                    continue;
                 }
-            }));
 
-            // Throttling: Artificial delay between chunks to reduce CPU/DB load
-            if (i + chunkSize < data.length) await sleep(500);
+                let dateOfBirth = undefined;
+                const dobVal = item['Date of Birth'];
+                if (dobVal instanceof Date) {
+                    dateOfBirth = dobVal;
+                } else if (dobVal) {
+                    try {
+                        dateOfBirth = new Date(dobVal);
+                        if (isNaN(dateOfBirth.getTime())) dateOfBirth = undefined;
+                    } catch (e) { dateOfBirth = undefined; }
+                }
+
+                if (!dateOfBirth) {
+                    const ageVal = item['Age'];
+                    if (ageVal) {
+                        const age = parseInt(ageVal);
+                        if (!isNaN(age) && age > 0 && age < 150) {
+                            dateOfBirth = new Date();
+                            dateOfBirth.setFullYear(dateOfBirth.getFullYear() - age);
+                        }
+                    }
+                }
+
+                await patientService.createPatient({
+                    storeId,
+                    firstName,
+                    lastName,
+                    phoneNumber: phoneNumber,
+                    email: item['Email'],
+                    gender: item['Gender'],
+                    dateOfBirth: dateOfBirth,
+                    addressLine1: item['Address'],
+                    city: item['City'],
+                    state: item['State'],
+                    pinCode: item['Pincode'],
+                }).then(() => {
+                    successCount++;
+                }).catch(err => {
+                    if (err.code === 'P2002') {
+                        logger.info(`[Import] Patient already exists: ${phoneNumber}`);
+                    } else {
+                        logger.error(`[Import] Patient creation failed: ${err.message}`);
+                    }
+                    failCount++;
+                });
+            } catch (e) {
+                logger.error(`[Import] Patient processing error:`, e.message);
+                failCount++;
+            }
+
+            // Throttling: Substantial delay after each single patient record
+            await sleep(1000);
         }
-        logger.info(`[Import] Patient import finished.Success: ${successCount}, Failed: ${failCount} `);
+        logger.info(`[Import] Patient import finished. Success: ${successCount}, Failed: ${failCount}`);
         return { successCount, failCount };
     }
 
@@ -861,9 +843,8 @@ class OnboardingService {
                 }
                 successCount++;
 
-                // Throttling: Small delay after each record for inventory (strictly sequential)
-                // This keeps the CPU load low and prevents DB connection pool exhaustion
-                await sleep(100);
+                // Throttling: INCREASED delay after each inventory record
+                await sleep(500);
             } catch (err) {
                 logger.error(`Failed to import inventory item ${item['Product Name'] || item['Name']}: `, err.message);
                 failCount++;
@@ -1055,17 +1036,17 @@ class OnboardingService {
                         method: 'CASH',
                         amount: totalAmount
                     }],
-                    notes: `Imported Invoice: ${invoiceNo} `,
-                    date: saleDate
+                    notes: `Imported Invoice: ${invoiceNo}`,
+                    createdAt: saleDate
                 };
 
                 await saleService.createQuickSale(salePayload, userId);
 
                 successCount++;
 
-                // Throttling: Substantial delay after each invoice
-                // Sale creation is heavy (GST calculations, inventory updates, ledger entries)
-                await sleep(400);
+                // Throttling: Substantial delay after each invoice (1.5 seconds)
+                // Sale creation is VERY heavy (GST calculations, inventory updates, ledger entries)
+                await sleep(1500);
             } catch (err) {
                 logger.error(`[Import] Failed to import invoice ${invoiceNo}: `, err.message);
                 failCount++;

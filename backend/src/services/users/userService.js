@@ -2,6 +2,7 @@ const userRepository = require('../../repositories/userRepository');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../config/logger');
 const prisma = require('../../db/prisma');
+const { storageService } = require('../StorageService');
 
 /**
  * User Service - Business logic for user operations
@@ -19,7 +20,12 @@ class UserService {
 
 
         // Remove sensitive data but KEEP approvalPin for client-side lock checking
-        const { passwordHash, ...userProfile } = user;
+        const { passwordHash, avatars, ...userProfile } = user;
+
+        // Populate avatarUrl if an active avatar exists
+        if (avatars && avatars.length > 0) {
+            userProfile.avatarUrl = storageService.getPublicUrl(avatars[0].key);
+        }
 
         // Add helper flag for frontend (checking if they have a real password)
         userProfile.hasPassword = !!passwordHash && passwordHash !== 'oauth_user' && passwordHash !== 'magic_link_user';
@@ -69,7 +75,12 @@ class UserService {
 
         logger.info(`User profile updated: ${userId}`);
 
-        return updatedUser;
+        const { avatars, ...userProfile } = updatedUser;
+        if (avatars && avatars.length > 0) {
+            userProfile.avatarUrl = storageService.getPublicUrl(avatars[0].key);
+        }
+
+        return userProfile;
     }
 
     /**
@@ -138,6 +149,10 @@ class UserService {
                         }
                     }
                 },
+                avatars: {
+                    where: { isActive: true },
+                    take: 1
+                },
                 userRoles: {
                     include: {
                         role: true
@@ -147,9 +162,14 @@ class UserService {
             orderBy: { createdAt: 'desc' }
         });
 
-        // Remove sensitive data
+        // Remove sensitive data and map avatarUrl
         return users.map(user => {
-            const { passwordHash, pinHash, approvalPin, ...safeUser } = user;
+            const { passwordHash, pinHash, approvalPin, avatars, ...safeUser } = user;
+
+            if (avatars && avatars.length > 0) {
+                safeUser.avatarUrl = storageService.getPublicUrl(avatars[0].key);
+            }
+
             return safeUser;
         });
     }
