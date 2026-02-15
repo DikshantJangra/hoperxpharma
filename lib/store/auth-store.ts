@@ -13,6 +13,7 @@ interface AuthState {
     isLoading: boolean;
     isLoggingOut: boolean;
     hasStore: boolean;
+    isOnboardingComplete: boolean;
     permissions: string[];
     login: (data: any) => Promise<void>;
     logout: () => Promise<void>;
@@ -31,6 +32,7 @@ export const useAuthStore = create<AuthState>()(
             isLoading: true,
             isLoggingOut: false,
             hasStore: false,
+            isOnboardingComplete: false,
             permissions: [],
 
             login: async (data) => {
@@ -43,6 +45,7 @@ export const useAuthStore = create<AuthState>()(
                             const userProfile = await userApi.getUserProfile();
                             const primaryStore = getPrimaryStore(userProfile);
                             const hasStore = !!(userProfile.storeUsers && userProfile.storeUsers.length > 0);
+                            const isOnboardingComplete = userProfile.onboarding?.isComplete || false;
 
                             // Only set cookie AFTER successful profile fetch
                             authApi.setLoggedInCookie();
@@ -63,6 +66,7 @@ export const useAuthStore = create<AuthState>()(
                                 primaryStore,
                                 isAuthenticated: true,
                                 hasStore,
+                                isOnboardingComplete,
                                 permissions,
                                 isLoading: false
                             });
@@ -115,6 +119,7 @@ export const useAuthStore = create<AuthState>()(
                         primaryStore: null,
                         isAuthenticated: false,
                         hasStore: false,
+                        isOnboardingComplete: false,
                         permissions: [],
                         isLoading: false,
                         isLoggingOut: true // Keep true until redirect happens
@@ -189,6 +194,7 @@ export const useAuthStore = create<AuthState>()(
                     const userProfile = await userApi.getUserProfile();
                     const primaryStore = getPrimaryStore(userProfile);
                     const hasStore = !!(userProfile.storeUsers && userProfile.storeUsers.length > 0);
+                    const isOnboardingComplete = userProfile.onboarding?.isComplete || false;
 
                     // Ensure cookie is set
                     authApi.setLoggedInCookie();
@@ -209,6 +215,7 @@ export const useAuthStore = create<AuthState>()(
                         primaryStore,
                         isAuthenticated: true,
                         hasStore,
+                        isOnboardingComplete,
                         permissions,
                         isLoading: false
                     });
@@ -238,7 +245,8 @@ export const useAuthStore = create<AuthState>()(
             updateUser: (user) => {
                 const primaryStore = getPrimaryStore(user);
                 const hasStore = !!(user.storeUsers && user.storeUsers.length > 0);
-                set({ user, primaryStore, hasStore });
+                const isOnboardingComplete = user.onboarding?.isComplete || false;
+                set({ user, primaryStore, hasStore, isOnboardingComplete });
             },
 
             refreshUserData: async () => {
@@ -246,6 +254,7 @@ export const useAuthStore = create<AuthState>()(
                     const userProfile = await userApi.getUserProfile();
                     const primaryStore = getPrimaryStore(userProfile);
                     const hasStore = !!(userProfile.storeUsers && userProfile.storeUsers.length > 0);
+                    const isOnboardingComplete = userProfile.onboarding?.isComplete || false;
 
                     // Fetch permissions
                     let permissions: string[] = [];
@@ -262,6 +271,7 @@ export const useAuthStore = create<AuthState>()(
                         user: userProfile,
                         primaryStore,
                         hasStore,
+                        isOnboardingComplete,
                         permissions
                     });
                 } catch (error) {

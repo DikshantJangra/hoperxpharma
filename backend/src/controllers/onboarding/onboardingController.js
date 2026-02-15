@@ -3,6 +3,7 @@ const asyncHandler = require('../../middlewares/asyncHandler');
 const ApiResponse = require('../../utils/ApiResponse');
 const ApiError = require('../../utils/ApiError');
 const onboardingValidator = require('../../validators/onboardingValidator');
+const logger = require('../../config/logger');
 
 /**
  * Get onboarding progress
@@ -70,15 +71,34 @@ const selectPlan = asyncHandler(async (req, res) => {
  * Complete onboarding (all at once)
  */
 const completeOnboarding = asyncHandler(async (req, res) => {
-    const { store, licensing, suppliers, inventory, pos, users, imports } = req.body;
+    const { store, licensing, suppliers, inventory, pos, users, imports, licenses } = req.body;
 
-    // Comprehensive validation
-    if (store) onboardingValidator.validateStoreIdentity(store);
-    if (licensing) onboardingValidator.validateLicensing(licensing);
-    if (suppliers) onboardingValidator.validateSuppliers(suppliers);
-    if (inventory) onboardingValidator.validateInventory(inventory);
-    if (pos) onboardingValidator.validatePOS(pos);
-    if (users) onboardingValidator.validateUsers(users);
+    logger.info(`Starting onboarding completion for user ${req.user.id}`);
+
+    try {
+        // Comprehensive validation
+        if (store) onboardingValidator.validateStoreIdentity(store);
+
+        // Handle both singular 'licensing' object and plural 'licenses' array
+        // The validator expects the raw licensing object from step 2
+        if (licensing) {
+            onboardingValidator.validateLicensing(licensing);
+        } else if (licenses && Array.isArray(licenses)) {
+            // If only array is provided, we skip the object-level validation 
+            // as it's already mapped to items. 
+            // Alternatively, we could validate each item in the array if needed.
+        }
+
+        if (suppliers) onboardingValidator.validateSuppliers(suppliers);
+        if (inventory) onboardingValidator.validateInventory(inventory);
+        if (pos) onboardingValidator.validatePOS(pos);
+        if (users) onboardingValidator.validateUsers(users);
+    } catch (error) {
+        if (error.errorCode === 'VALIDATION_ERROR') {
+            logger.warn(`Onboarding validation failed for user ${req.user.id}: ${error.message}`, error.details);
+        }
+        throw error;
+    }
 
     const result = await onboardingService.completeOnboarding(req.body, req.user.id);
 

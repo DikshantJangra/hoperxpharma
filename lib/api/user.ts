@@ -105,9 +105,14 @@ export interface UserProfile {
     isEmailVerified: boolean;
     hasPassword?: boolean;
     storeUsers: StoreUser[];
+    onboarding?: {
+        isComplete: boolean;
+        currentStep: number;
+    } | null;
     preferences?: any;
     avatarUrl?: string;
     faceDataUrl?: string;
+    approvalPin?: string;
     createdAt: string;
     updatedAt: string;
 }
@@ -299,5 +304,16 @@ export function getStoreLocation(store: Store | null): string {
  * Check if user has completed onboarding
  */
 export function hasCompletedOnboarding(user: UserProfile | null): boolean {
-    return !!(user?.storeUsers && user.storeUsers.length > 0);
+    // Priority: Explicit isComplete flag from onboarding progress
+    if (user?.onboarding) {
+        return user.onboarding.isComplete;
+    }
+
+    // Fallback: Default to false if we have onboarding progress but it's not complete
+    if (user?.onboarding === null) {
+        // If we have no stores at all, they definitely haven't completed it
+        return !!(user?.storeUsers && user.storeUsers.length > 0);
+    }
+
+    return false;
 }

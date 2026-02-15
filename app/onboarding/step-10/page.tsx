@@ -26,22 +26,73 @@ export default function Step10Page() {
         try {
             if (!state.data.storeIdentity.pharmacyName || !state.data.storeIdentity.address ||
                 !state.data.storeIdentity.city || !state.data.storeIdentity.state ||
-                !state.data.storeIdentity.pinCode || !state.data.storeIdentity.phoneNumber) {
-                toast.error("Please complete Step 1 - Store Identity with all required fields");
+                !state.data.storeIdentity.pinCode || !state.data.storeIdentity.phoneNumber ||
+                !state.data.storeIdentity.ownerFirstName || !state.data.storeIdentity.ownerLastName) {
+                toast.error("Please complete Step 1 - Store Identity with all required fields including Owner Name");
                 setIsSubmitting(false);
                 return;
             }
 
-            if (!/^\d{6}$/.test(state.data.storeIdentity.pinCode)) {
-                toast.error("Invalid PIN code. Must be 6 digits");
+            if (!state.data.storeIdentity.pinCode || !/^\d{6}$/.test(state.data.storeIdentity.pinCode.replace(/\s/g, ''))) {
+                toast.error("Valid 6-digit PIN code is required");
                 setIsSubmitting(false);
                 return;
             }
 
-            if (!/^[6-9]\d{9}$/.test(state.data.storeIdentity.phoneNumber)) {
-                toast.error("Invalid phone number. Must be 10 digits starting with 6-9");
+            if (!state.data.storeIdentity.approvalPin || !/^\d{4}$/.test(state.data.storeIdentity.approvalPin)) {
+                toast.error("Step 1: Valid 4-digit Approval PIN is required");
                 setIsSubmitting(false);
                 return;
+            }
+
+            // High quality phone validation (matching backend)
+            const cleanPhone = (state.data.storeIdentity.phoneNumber || '').replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)/, '');
+            if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+                toast.error("Step 1: Valid 10-digit Indian mobile number is required");
+                setIsSubmitting(false);
+                return;
+            }
+
+            // Validate Suppliers
+            for (let i = 0; i < (state.data.suppliers || []).length; i++) {
+                const sup = state.data.suppliers[i];
+                if (!sup.name) {
+                    toast.error(`Supplier ${i + 1}: Name is required`);
+                    setIsSubmitting(false);
+                    return;
+                }
+                const supPhone = (sup.phone || '').replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)/, '');
+                if (!/^[6-9]\d{9}$/.test(supPhone)) {
+                    toast.error(`Supplier "${sup.name}": Valid 10-digit mobile number is required`);
+                    setIsSubmitting(false);
+                    return;
+                }
+            }
+
+            // Validate Users
+            for (let i = 0; i < (state.data.users || []).length; i++) {
+                const usr = state.data.users[i];
+                if (!usr.firstName || !usr.lastName) {
+                    toast.error(`User ${i + 1}: Name is required`);
+                    setIsSubmitting(false);
+                    return;
+                }
+                const usrPhone = (usr.phone || '').replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)/, '');
+                if (!/^[6-9]\d{9}$/.test(usrPhone)) {
+                    toast.error(`User "${usr.firstName} ${usr.lastName}": Valid 10-digit mobile number is required`);
+                    setIsSubmitting(false);
+                    return;
+                }
+                if (!usr.pin || !/^\d{4}$/.test(usr.pin)) {
+                    toast.error(`User "${usr.firstName} ${usr.lastName}": Valid 4-digit PIN is required`);
+                    setIsSubmitting(false);
+                    return;
+                }
+                if (!usr.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(usr.email)) {
+                    toast.error(`User "${usr.firstName} ${usr.lastName}": Valid email is required`);
+                    setIsSubmitting(false);
+                    return;
+                }
             }
 
             const licenses: any[] = [];
@@ -113,7 +164,8 @@ export default function Step10Page() {
             }));
 
             const users = (state.data.users || []).map(user => ({
-                name: user.name,
+                firstName: user.firstName,
+                lastName: user.lastName,
                 email: user.email,
                 phone: user.phone,
                 role: user.role,
@@ -143,6 +195,9 @@ export default function Step10Page() {
                     profileBio: state.data.storeIdentity.profileBio,
                     storeLogo: state.data.storeIdentity.storeLogo,
                     contactName: `${state.data.storeIdentity.ownerFirstName || ''} ${state.data.storeIdentity.ownerLastName || ''}`.trim(),
+                    ownerFirstName: state.data.storeIdentity.ownerFirstName,
+                    ownerLastName: state.data.storeIdentity.ownerLastName,
+                    approvalPin: state.data.storeIdentity.approvalPin,
                 },
                 licenses,
                 operatingHours,
@@ -273,6 +328,7 @@ export default function Step10Page() {
                         <Field label="Phone" value={si.phoneNumber} />
                         <Field label="Email" value={si.email} />
                         <Field label="Business Type" value={Array.isArray(si.businessType) ? si.businessType.join(', ') : si.businessType} />
+                        <Field label="Approval PIN" value={si.approvalPin ? '••••' : 'Not Set'} />
                         <Field label="Location" value={[si.city, si.state, si.pinCode].filter(Boolean).join(', ')} />
                         <Field label="Address" value={si.address} span2 />
                         {si.profileBio && <Field label="Bio" value={si.profileBio} span2 />}
@@ -386,7 +442,7 @@ export default function Step10Page() {
                         {usrs.slice(0, 5).map((u, i) => (
                             <div key={i} className="flex items-center justify-between text-xs bg-white border border-gray-100 rounded-lg px-3 py-2">
                                 <div>
-                                    <span className="font-medium text-gray-800">{u.name}</span>
+                                    <span className="font-medium text-gray-800">{u.firstName} {u.lastName}</span>
                                     <span className="text-gray-400 ml-2">· {u.phone}</span>
                                 </div>
                                 <Pill color="blue">{u.role}</Pill>

@@ -1,0 +1,6 @@
+Supplier Name,Phone Number,Email,GSTIN,Drug License,Address,City,State,Pincode,Category,Credit Terms,Credit Limit,Status
+Delhi Pharma Distributors,9123456789,contact@delhipharma.com,07ABCDE1234F1Z5,DL-DEL-20-12345,Industrial Area Phase 2,New Delhi,Delhi,110020,DISTRIBUTOR,30,500000,ACTIVE
+Mumbai Medical Supplies,9876543210,info@mumbaimedical.com,27XYZAB5678G1Z9,MH-MUM-21-67890,Andheri East,Mumbai,Maharashtra,400069,WHOLESALER,45,750000,ACTIVE
+Wellness Suppliers,7000333444,info@wellnesssuppliers.net,24CCCCC2222C3Z7,DL-AHM-22-78901,Sarkhej Road,Ahmedabad,Gujarat,380015,MANUFACTURER,60,1000000,ACTIVE
+Life Care Distributors,6000444555,orders@lifecaredist.co,32DDDDD3333D4Z8,DL-KOC-20-32109,MG Road,Kochi,Kerala,682016,DISTRIBUTOR,30,600000,ACTIVE
+Agency One Pharmaceuticals,9000555666,support@agencyone.com,19EEEEE4444E5Z9,DL-KOL-19-65432,Park Street,Kolkata,West Bengal,700016,AGENT,15,300000,ACTIVE

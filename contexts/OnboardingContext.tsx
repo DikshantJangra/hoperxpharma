@@ -19,6 +19,7 @@ export interface StoreIdentityData {
     ownerLastName?: string;
     profilePic?: string;
     profileBio?: string;
+    approvalPin?: string;
 }
 
 export interface LicensingData {
@@ -91,7 +92,8 @@ export interface POSData {
 }
 
 export interface UserData {
-    name: string;
+    firstName: string;
+    lastName: string;
     email?: string;
     phone: string;
     role: string;
@@ -161,6 +163,8 @@ interface OnboardingContextType {
     lastSaved: Date | null;
     error: string | null;
     reloadData: () => Promise<void>;
+    isModalOpen: boolean;
+    setModalOpen: (isOpen: boolean) => void;
 }
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -225,6 +229,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const [error, setError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
+    const [isModalOpen, setModalOpen] = useState(false);
 
     const loadProgress = useCallback(async () => {
         setIsLoading(true);
@@ -243,12 +248,34 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
                         ...prev,
                         currentStep: payload.currentStep || 1,
                         completedSteps: payload.completedSteps || [],
-                        data: { ...prev.data, ...(payload.data || {}) },
+                        data: {
+                            ...prev.data,
+                            ...(payload.data || {}),
+                            integrations: {
+                                whatsapp: {
+                                    ...prev.data.integrations.whatsapp,
+                                    ...(payload.data?.integrations?.whatsapp || {})
+                                },
+                                email: {
+                                    ...prev.data.integrations.email,
+                                    ...(payload.data?.integrations?.email || {})
+                                },
+                                sms: {
+                                    ...prev.data.integrations.sms,
+                                    ...(payload.data?.integrations?.sms || {})
+                                },
+                                payment: {
+                                    ...prev.data.integrations.payment,
+                                    ...(payload.data?.integrations?.payment || {})
+                                }
+                            }
+                        },
                         isComplete: payload.completed || false,
                         storeId: payload.storeId,
                         mode: payload.mode
                     };
-                    console.log("[DEBUG_FRONTEND_MERGE] New Inventory State:", JSON.stringify(newState.data.inventory));
+                    console.log("[DEBUG_FRONTEND_MERGE] Payload Integrations:", JSON.stringify(payload.data?.integrations));
+                    console.log("[DEBUG_FRONTEND_MERGE] New Integrations State:", JSON.stringify(newState.data.integrations));
                     return newState;
                 });
                 setIsDataLoaded(true);
@@ -526,7 +553,9 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
                 isSaving,
                 lastSaved,
                 error,
-                reloadData: loadProgress
+                reloadData: loadProgress,
+                isModalOpen,
+                setModalOpen
             }}
         >
             {children}

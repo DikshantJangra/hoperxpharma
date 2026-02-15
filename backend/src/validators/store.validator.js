@@ -14,18 +14,24 @@ const storeCreateSchema = z.object({
     addressLine2: z.string().optional().nullable(),
     city: z.string().min(1, 'City is required'),
     state: z.string().min(1, 'State is required'),
-    pinCode: z.string().regex(/^\d{6}$/, 'Invalid PIN code'),
+    pinCode: z.coerce.string().regex(/^\d{6}$/, 'Invalid PIN code'),
     landmark: z.string().optional().nullable(),
-    phoneNumber: z.string().regex(/^(\+?\d{1,4})?\d{10}$/, 'Invalid phone number format'),
+    phoneNumber: z.coerce.string().regex(/^(\+?\d{1,4})?\d{10}$/, 'Invalid phone number format'),
     email: z.string().email().optional().nullable(),
-    whatsapp: z.string().optional().nullable(),
+    whatsapp: z.coerce.string().optional().nullable(),
     storeLogo: z.string().optional().nullable(),
+    contactName: z.string().optional().nullable(),
+    ownerFirstName: z.string().optional().nullable(),
+    ownerLastName: z.string().optional().nullable(),
+    profilePic: z.string().optional().nullable(),
+    profileBio: z.string().optional().nullable(),
+    approvalPin: z.string().regex(/^\d{4}$/, 'PIN must be 4 digits').optional().nullable(),
     is24x7: z.boolean().optional(),
     homeDelivery: z.boolean().optional(),
     bankDetails: z.object({
         upiId: z.string().optional(),
         bankName: z.string().optional(),
-        accountNumber: z.string().optional(),
+        accountNumber: z.coerce.string().optional(),
         ifsc: z.string().optional(),
         branch: z.string().optional()
     }).optional().nullable(),
@@ -34,7 +40,7 @@ const storeCreateSchema = z.object({
         footerText: z.string().optional(),
         lowStockThreshold: z.number().optional(),
         defaultUoM: z.string().optional(),
-        defaultGSTSlab: z.string().optional(),
+        defaultGSTSlab: z.coerce.string().optional(),
         batchTracking: z.boolean().optional(),
         autoGenerateCodes: z.boolean().optional(),
         purchaseRounding: z.boolean().optional(),
@@ -79,6 +85,38 @@ const operatingHoursSchema = z.object({
 });
 
 /**
+ * Supplier schema
+ */
+const supplierSchema = z.object({
+    name: z.string().min(1, 'Name is required'),
+    category: z.string().optional(),
+    phone: z.coerce.string().min(10, 'Phone must be at least 10 digits').optional().nullable(),
+    email: z.string().email().optional().nullable(),
+    gstin: z.string().optional().nullable(),
+    dlNumber: z.string().optional().nullable(),
+    pan: z.string().optional().nullable(),
+    deliveryArea: z.string().optional().nullable(),
+    addressLine1: z.string().optional().nullable(),
+    city: z.string().optional().nullable(),
+    state: z.string().optional().nullable(),
+    pinCode: z.union([z.string(), z.number()]).transform(val => val ? String(val) : null).optional().nullable(),
+    creditTerms: z.union([z.string(), z.number()]).transform(val => val ? String(val) : null).optional().nullable(),
+});
+
+/**
+ * User/Team Member schema
+ */
+const userSchema = z.object({
+    email: z.string().email(),
+    role: z.string(),
+    phone: z.coerce.string().optional().nullable(),
+    firstName: z.string(),
+    lastName: z.string().optional(),
+    pin: z.coerce.string().optional(),
+    password: z.string().optional(),
+});
+
+/**
  * Device schema
  */
 const deviceSchema = z.object({
@@ -95,8 +133,12 @@ const completeOnboardingSchema = z.object({
     store: storeCreateSchema,
     licenses: z.array(licenseSchema).optional(),
     operatingHours: z.array(operatingHoursSchema).optional(),
-    suppliers: z.array(z.any()).optional(),
-    users: z.array(z.any()).optional(),
+    suppliers: z.array(supplierSchema).optional(),
+    users: z.array(userSchema).optional(),
+    pos: z.any().optional(),
+    inventory: z.any().optional(),
+    integrations: z.any().optional(),
+    imports: z.any().optional(),
 });
 
 module.exports = {

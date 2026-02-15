@@ -124,6 +124,7 @@ class UserRepository {
         return await prisma.user.findUnique({
             where: { id: userId },
             include: {
+                onboarding: true,
                 storeUsers: {
                     orderBy: { assignedAt: 'asc' },
                     include: {

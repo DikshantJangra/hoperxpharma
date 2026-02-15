@@ -13,7 +13,7 @@ class SmartImportService {
                 title: 'Inventory Import Guide',
                 description: 'Import your existing stock levels and batches. The system tracks products by batch number and expiry.',
                 required: ['Product Name', 'Batch Number', 'Expiry Date', 'MRP', 'Purchase Rate', 'Quantity'],
-                optional: ['Supplier Name', 'HSN Code', 'Generic Name', 'Manufacturer', 'Rack/Shelf', 'Free Quantity', 'GST Rate'],
+                optional: ['Supplier Name', 'HSN Code', 'Generic Name', 'Manufacturer', 'Rack/Shelf', 'Free Quantity', 'GST Rate', 'Base Unit', 'Display Unit', 'Tablets Per Strip', 'Form'],
                 variations: {
                     'Product Name': ['product', 'item name', 'medicine name', 'description', 'particulars'],
                     'Batch Number': ['batch', 'batch no', 'lot no', 'batch code'],
@@ -22,10 +22,15 @@ class SmartImportService {
                     'Purchase Rate': ['rate', 'ptr', 'purchase price', 'cost price', 'cp'],
                     'Quantity': ['qty', 'stock', 'closing stock', 'quantity', 'units'],
                     'Supplier Name': ['supplier', 'vendor', 'distributor', 'party name'],
-                    'HSN Code': ['hsn', 'hsn/sac'],
+                    'HSN Code': ['hsn', 'hsn/sac', 'hsn code'],
                     'Generic Name': ['salt', 'composition', 'generic', 'molecule'],
-                    'Manufacturer': ['mfg', 'company', 'brand'],
+                    'Manufacturer': ['mfg', 'company', 'brand', 'manufacturer'],
                     'Rack/Shelf': ['location', 'rack', 'shelf', 'bin'],
+                    'Base Unit': ['uom', 'base unit', 'unit', 'measure'],
+                    'Display Unit': ['packaging', 'display unit', 'pack'],
+                    'Tablets Per Strip': ['units per pack', 'conversion', 'tablets per strip', 'qty per pack'],
+                    'Form': ['type', 'form', 'dosage form'],
+                    'GST Rate': ['gst', 'gst rate', 'tax'],
                 },
                 rules: [
                     { title: 'Dates', desc: 'DD/MM/YYYY or MM/YYYY (e.g., 31/12/2025)' },
@@ -37,16 +42,18 @@ class SmartImportService {
                 title: 'Patient Import Guide',
                 description: 'Import your customer database. Phone numbers are unique identifiers.',
                 required: ['Patient Name', 'Phone Number'],
-                optional: ['Email', 'Gender', 'Age', 'Address', 'City', 'Pincode'],
+                optional: ['Email', 'Gender', 'Date of Birth', 'Age', 'Address', 'City', 'Pincode', 'State'],
                 variations: {
                     'Patient Name': ['name', 'customer name', 'patient', 'customer'],
                     'Phone Number': ['mobile', 'phone', 'contact', 'cell'],
-                    'Email': ['e-mail', 'mail id'],
-                    'Gender': ['sex', 'm/f'],
-                    'Age': ['dob', 'birth date', 'years'],
-                    'Address': ['addr', 'residence', 'location'],
-                    'City': ['town', 'district'],
-                    'Pincode': ['zip', 'postal code', 'pin']
+                    'Email': ['e-mail', 'mail id', 'email'],
+                    'Gender': ['sex', 'm/f', 'gender'],
+                    'Date of Birth': ['dob', 'birth date', 'date of birth', 'birthdate'],
+                    'Age': ['years', 'age', 'yrs'],
+                    'Address': ['addr', 'residence', 'location', 'address'],
+                    'City': ['town', 'district', 'city'],
+                    'Pincode': ['zip', 'postal code', 'pin', 'pincode'],
+                    'State': ['state', 'province', 'region']
                 },
                 rules: [
                     { title: 'Phone', desc: '10-digit mobile number (e.g., 9876543210)' },
@@ -59,8 +66,8 @@ class SmartImportService {
                 required: ['Supplier Name', 'Phone Number'],
                 optional: ['Email', 'GSTIN', 'Drug License', 'Address', 'City'],
                 variations: {
-                    'Supplier Name': ['vendor', 'distributor', 'party name', 'agency'],
-                    'Phone Number': ['mobile', 'contact', 'office phone'],
+                    'Supplier Name': ['vendor', 'distributor', 'party name', 'agency', 'name'],
+                    'Phone Number': ['mobile', 'contact', 'office phone', 'phone'],
                     'Email': ['mail', 'contact email'],
                     'GSTIN': ['gst', 'gst no', 'gst number'],
                     'Drug License': ['dl no', 'drug lic', 'license'],
@@ -261,20 +268,31 @@ class SmartImportService {
         const mappedHeaders = this._mapHeaders(headers, config);
         this._validateMappedHeaders(mappedHeaders, config);
 
-        // Process Rows
+        // Process ALL Rows
         const processedRows = rawData.map((row, index) => {
-            return this._processRow(row, mappedHeaders, index + 1);
+            const processed = this._processRow(row, mappedHeaders, index + 1, type);
+            // Include original row for reference/editing
+            return {
+                ...processed,
+                original: row,
+                rowIndex: index + 1
+            };
         });
 
-        const validRows = processedRows.filter(r => r.success).map(r => r.data);
+        const validRows = processedRows.filter(r => r.success);
         const errorRows = processedRows.filter(r => !r.success);
+
+        // Transform valid data for backend compatibility
+        const validDataTransformed = validRows.map(row => this._transformForBackend(row.data, type));
 
         return {
             total: rawData.length,
             success: validRows.length,
             errors: errorRows.length,
-            validData: validRows,
-            errorDetails: errorRows.slice(0, 50)
+            isValid: errorRows.length === 0,
+            rows: processedRows, // All rows with their status
+            validData: validDataTransformed,
+            errorDetails: errorRows.slice(0, 50).map(r => ({ row: r.rowIndex, errors: r.errors }))
         };
     }
 
@@ -343,7 +361,7 @@ class SmartImportService {
         }
     }
 
-    _processRow(row, headerMap, rowIndex) {
+    _processRow(row, headerMap, rowIndex, type) {
         const processed = {};
         const errors = [];
 
@@ -357,11 +375,149 @@ class SmartImportService {
             }
         }
 
+        // Type-specific validation
+        const typeErrors = this._validateRowByType(processed, type, rowIndex);
+        errors.push(...typeErrors);
+
         if (errors.length > 0) {
             return { success: false, row: rowIndex, errors };
         }
 
         return { success: true, data: processed };
+    }
+
+    _validateRowByType(row, type, rowIndex) {
+        const errors = [];
+
+        switch (type) {
+            case 'INVENTORY':
+                return this._validateInventoryRow(row);
+            case 'PATIENTS':
+                return this._validatePatientRow(row);
+            case 'SUPPLIERS':
+                return this._validateSupplierRow(row);
+            case 'SALES':
+                return this._validateSalesRow(row);
+            default:
+                return [];
+        }
+    }
+
+    _validateInventoryRow(row) {
+        const errors = [];
+
+        // Required field validation
+        if (!row['Product Name'] || row['Product Name'].trim().length < 2) {
+            errors.push('Product Name must be at least 2 characters');
+        }
+        if (!row['Batch Number'] || row['Batch Number'].trim().length < 3) {
+            errors.push('Batch Number must be at least 3 characters');
+        }
+        if (!row['MRP'] || row['MRP'] <= 0) {
+            errors.push('MRP must be greater than 0');
+        }
+        if (!row['Purchase Rate'] || row['Purchase Rate'] <= 0) {
+            errors.push('Purchase Rate must be greater than 0');
+        }
+        if (row['MRP'] && row['Purchase Rate'] && row['MRP'] < row['Purchase Rate']) {
+            errors.push('MRP must be greater than or equal to Purchase Rate');
+        }
+        if (!row['Quantity'] || row['Quantity'] <= 0) {
+            errors.push('Quantity must be greater than 0');
+        }
+        if (!row['Expiry Date']) {
+            errors.push('Expiry Date is required');
+        }
+
+        return errors;
+    }
+
+    _validatePatientRow(row) {
+        const errors = [];
+
+        // Required field validation
+        if (!row['Patient Name'] || row['Patient Name'].trim().length < 2) {
+            errors.push('Patient Name must be at least 2 characters');
+        }
+        if (!row['Phone Number'] || !/^[6-9]\d{9}$/.test(row['Phone Number'])) {
+            errors.push('Valid 10-digit Indian mobile number is required');
+        }
+        if (row['Email'] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row['Email'])) {
+            errors.push('Email format is invalid');
+        }
+        if (row['Age'] && (row['Age'] < 0 || row['Age'] > 150)) {
+            errors.push('Age must be between 0 and 150');
+        }
+        if (row['Pincode'] && !/^\d{6}$/.test(row['Pincode'])) {
+            errors.push('Pincode must be 6 digits');
+        }
+
+        return errors;
+    }
+
+    _validateSupplierRow(row) {
+        const errors = [];
+
+        // Required field validation
+        if (!row['Supplier Name'] || row['Supplier Name'].trim().length < 2) {
+            errors.push('Supplier Name must be at least 2 characters');
+        }
+        if (!row['Phone Number'] || !/^[6-9]\d{9}$/.test(row['Phone Number'])) {
+            errors.push('Valid 10-digit Indian mobile number is required');
+        }
+        if (row['Email'] && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row['Email'])) {
+            errors.push('Email format is invalid');
+        }
+        if (row['GSTIN'] && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(row['GSTIN'])) {
+            errors.push('Valid 15-character GSTIN is required');
+        }
+
+        return errors;
+    }
+
+    _validateSalesRow(row) {
+        const errors = [];
+
+        // Required field validation
+        if (!row['Invoice Number'] || row['Invoice Number'].trim().length < 1) {
+            errors.push('Invoice Number is required');
+        }
+        if (!row['Date']) {
+            errors.push('Date is required');
+        } else if (row['Date'] > new Date()) {
+            errors.push('Date cannot be in the future');
+        }
+        if (!row['Patient Name'] || row['Patient Name'].trim().length < 2) {
+            errors.push('Patient Name must be at least 2 characters');
+        }
+        if (!row['Product Name'] || row['Product Name'].trim().length < 2) {
+            errors.push('Product Name must be at least 2 characters');
+        }
+        if (!row['Quantity'] || row['Quantity'] <= 0) {
+            errors.push('Quantity must be greater than 0');
+        }
+        if (!row['Amount'] || row['Amount'] <= 0) {
+            errors.push('Amount must be greater than 0');
+        }
+
+        return errors;
+    }
+
+    _transformForBackend(row, type) {
+        // Transform user-friendly column names to backend expected field names
+        const transformed = { ...row };
+
+        if (type === 'SUPPLIERS') {
+            // Map UI columns to backend fields
+            if (row['Supplier Name']) {
+                transformed.name = row['Supplier Name'];
+            }
+            if (row['Phone Number']) {
+                transformed.phone = row['Phone Number'];
+            }
+        }
+
+        return transformed;
     }
 
     _formatValue(key, value) {
@@ -372,31 +528,114 @@ class SmartImportService {
         switch (key) {
             case 'Quantity':
             case 'Free Quantity':
+            case 'Tablets Per Strip': {
+                if (typeof value === 'number') return Math.floor(value);
+                const cleanValue = stringValue.replace(/,/g, '');
+                const parsedInt = parseInt(cleanValue, 10);
+                if (isNaN(parsedInt) || parsedInt < 0) {
+                    throw new Error('must be a positive number');
+                }
+                return parsedInt;
+            }
             case 'Age': {
                 if (typeof value === 'number') return Math.floor(value);
                 const cleanValue = stringValue.replace(/,/g, '');
                 const parsedInt = parseInt(cleanValue, 10);
-                if (isNaN(parsedInt)) throw new Error('Must be a valid integer');
+                if (isNaN(parsedInt)) return null; // Age is optional
+                if (parsedInt < 0 || parsedInt > 150) {
+                    throw new Error('must be between 0 and 150');
+                }
                 return parsedInt;
             }
             case 'MRP':
             case 'Purchase Rate':
-            case 'GST Rate':
             case 'Amount': {
+                if (typeof value === 'number') {
+                    if (value <= 0) throw new Error('must be greater than 0');
+                    return value;
+                }
+                const cleanValue = stringValue.replace(/[^0-9.]/g, '');
+                const parsedFloat = parseFloat(cleanValue);
+                if (isNaN(parsedFloat) || parsedFloat <= 0) {
+                    throw new Error('must be a positive number greater than 0');
+                }
+                return parsedFloat;
+            }
+            case 'GST Rate': {
                 if (typeof value === 'number') return Math.max(0, value);
-                const cleanValue = stringValue.replace(/,/g, '');
+                const cleanValue = stringValue.replace(/[^0-9.]/g, '');
                 const parsedFloat = parseFloat(cleanValue);
                 if (isNaN(parsedFloat)) return 0;
-                return Math.max(0, parsedFloat);
+                if (parsedFloat < 0 || parsedFloat > 100) {
+                    throw new Error('must be between 0 and 100');
+                }
+                return parsedFloat;
             }
             case 'Expiry Date':
             case 'Date':
             case 'Refill Date':
+            case 'Date of Birth':
                 return this._parseDate(stringValue);
             case 'Phone Number': {
                 const phone = stringValue.replace(/\D/g, '');
-                if (phone.length < 10) throw new Error('Phone must be at least 10 digits');
-                return phone.slice(-10);
+                if (phone.length < 10) throw new Error('must be at least 10 digits');
+                if (phone.length > 10) {
+                    // Take last 10 digits for Indian numbers
+                    return phone.slice(-10);
+                }
+                if (!/^[6-9]/.test(phone)) {
+                    throw new Error('must start with 6, 7, 8, or 9 for Indian mobile numbers');
+                }
+                return phone;
+            }
+            case 'GSTIN': {
+                const gstin = stringValue.toUpperCase().trim();
+                if (gstin.length === 0) return null;
+                if (gstin.length !== 15) {
+                    throw new Error('must be exactly 15 characters');
+                }
+                if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(gstin)) {
+                    throw new Error('invalid GSTIN format');
+                }
+                return gstin;
+            }
+            case 'Email': {
+                if (!stringValue) return null;
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stringValue)) {
+                    throw new Error('invalid email format');
+                }
+                return stringValue.toLowerCase();
+            }
+            case 'Pincode': {
+                const pincode = stringValue.replace(/\D/g, '');
+                if (pincode.length === 0) return null;
+                if (pincode.length !== 6) {
+                    throw new Error('must be exactly 6 digits');
+                }
+                return pincode;
+            }
+            case 'Gender': {
+                const g = stringValue.toLowerCase().trim();
+                if (g === 'm' || g === 'male') return 'Male';
+                if (g === 'f' || g === 'female') return 'Female';
+                if (g === 'o' || g === 'other') return 'Other';
+                if (g === '') return null;
+                throw new Error('must be Male, Female, or Other');
+            }
+            case 'Product Name':
+            case 'Patient Name':
+            case 'Supplier Name':
+            case 'Invoice Number': {
+                if (stringValue.length < 2) {
+                    throw new Error('must be at least 2 characters');
+                }
+                return stringValue;
+            }
+            case 'Batch Number': {
+                if (stringValue.length < 3) {
+                    throw new Error('must be at least 3 characters');
+                }
+                return stringValue;
             }
             default:
                 return stringValue;

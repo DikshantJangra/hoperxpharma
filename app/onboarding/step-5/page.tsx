@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
-import { FiArrowRight, FiArrowLeft, FiTruck, FiPlus, FiUser, FiPhone, FiTag, FiFileText, FiEdit2, FiTrash2, FiMail, FiMapPin, FiCreditCard } from "react-icons/fi";
+import { FiArrowRight, FiArrowLeft, FiTruck, FiPlus, FiUser, FiPhone, FiTag, FiFileText, FiEdit2, FiTrash2, FiMail, FiMapPin, FiCreditCard, FiDatabase } from "react-icons/fi";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 
 const INDIAN_STATES = [
@@ -46,8 +46,9 @@ export default function Step5Page() {
     // Validation functions
     const validatePhone = (phone: string) => {
         if (!phone) return "Phone number is required";
-        if (!/^\d{10}$/.test(phone)) {
-            return "Phone number must be exactly 10 digits";
+        const cleanPhone = phone.replace(/[\s\-()]/g, '').replace(/^(\+91|91|0)/, '');
+        if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+            return "Valid 10-digit Indian mobile number is required (starting with 6-9)";
         }
         return "";
     };
@@ -219,9 +220,9 @@ export default function Step5Page() {
     const handleEdit = (index: number) => {
         const supplier = state.data.suppliers[index];
         setFormData({
-            name: supplier.name,
+            name: supplier.name || "",
             contactName: supplier.contactName || "",
-            phone: supplier.phone,
+            phone: supplier.phone || "",
             email: supplier.email || "",
             whatsapp: supplier.whatsapp || "",
             category: supplier.category || "Distributor",
@@ -269,6 +270,19 @@ export default function Step5Page() {
             icon={<FiTruck size={28} />}
         >
             <div className="space-y-6">
+                {/* Bulk Import Info Tip */}
+                <div className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-4 flex items-start gap-4 animate-fade-in">
+                    <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-emerald-500 shrink-0">
+                        <FiDatabase size={20} />
+                    </div>
+                    <div>
+                        <div className="text-sm font-bold text-emerald-900 leading-tight">Smart Import Available</div>
+                        <p className="text-[11px] text-emerald-700 mt-1 leading-relaxed">
+                            Add a few key suppliers here. If you have a large list, you can skip this and bulk import everything <strong>Step 9 (Smart Import)</strong>.
+                        </p>
+                    </div>
+                </div>
+
                 {/* Supplier List */}
                 {state.data.suppliers.length > 0 && (
                     <div className="space-y-3 animate-fade-in-up">

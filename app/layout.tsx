@@ -6,6 +6,7 @@ import { Toaster } from 'sonner';
 import QueryProvider from '@/components/providers/QueryProvider';
 import "./globals.css";
 import { KeyboardProvider } from "@/contexts/KeyboardContext";
+import { LockProvider } from "@/contexts/LockContext";
 
 export const metadata: Metadata = {
   title: "HopeRx Pharma",
@@ -27,8 +28,10 @@ export default function RootLayout({
           <QueryProvider>
             <AuthProvider>
               <KeyboardProvider>
-                <ToastProvider />
-                {children}
+                <LockProvider>
+                  <ToastProvider />
+                  {children}
+                </LockProvider>
               </KeyboardProvider>
             </AuthProvider>
           </QueryProvider>

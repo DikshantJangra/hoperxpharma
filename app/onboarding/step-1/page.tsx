@@ -3,10 +3,11 @@
 import { useState, useEffect } from "react";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
-import { FiInfo, FiArrowRight, FiHome, FiMapPin, FiType, FiPhone, FiMail, FiUser, FiFileText } from "react-icons/fi";
+import { FiInfo, FiArrowRight, FiHome, FiMapPin, FiType, FiPhone, FiMail, FiUser, FiFileText, FiShield, FiRefreshCw } from "react-icons/fi";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 import AssetUploader from "@/components/store/profile/AssetUploader";
 import { useKeyboardNavigation } from "@/hooks/useKeyboardNavigation";
+import { userApi, UserProfile } from "@/lib/api/user";
 
 const INDIAN_STATES = [
     "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
@@ -38,13 +39,29 @@ export default function Step1Page() {
         ownerFirstName: state.data.storeIdentity.ownerFirstName || "",
         ownerLastName: state.data.storeIdentity.ownerLastName || "",
         profilePic: state.data.storeIdentity.profilePic || "",
-        profileBio: state.data.storeIdentity.profileBio || ""
+        profileBio: state.data.storeIdentity.profileBio || "",
+        approvalPin: state.data.storeIdentity.approvalPin || ""
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
 
     // Enable enhanced keyboard navigation
     const { handleKeyDown } = useKeyboardNavigation();
+
+    // Fetch current user for "Same as registration" functionality
+    const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+
+    useEffect(() => {
+        const fetchUser = async () => {
+            try {
+                const profile = await userApi.getUserProfile();
+                setCurrentUser(profile);
+            } catch (err) {
+                console.error("Failed to fetch user profile", err);
+            }
+        };
+        fetchUser();
+    }, []);
 
     useEffect(() => {
         if (state.currentStep !== 1) {
@@ -71,7 +88,8 @@ export default function Step1Page() {
                     ownerFirstName: state.data.storeIdentity.ownerFirstName || prev.ownerFirstName,
                     ownerLastName: state.data.storeIdentity.ownerLastName || prev.ownerLastName,
                     profilePic: state.data.storeIdentity.profilePic || prev.profilePic,
-                    profileBio: state.data.storeIdentity.profileBio || prev.profileBio
+                    profileBio: state.data.storeIdentity.profileBio || prev.profileBio,
+                    approvalPin: state.data.storeIdentity.approvalPin || prev.approvalPin
                 };
 
                 if (JSON.stringify(prev) === JSON.stringify(next)) {
@@ -119,6 +137,12 @@ export default function Step1Page() {
             }
         }
     }, [formData.pinCode]);
+
+    // Auto-generate PIN helper
+    const generateApprovalPin = () => {
+        const pin = Math.floor(1000 + Math.random() * 9000).toString();
+        setFormData(prev => ({ ...prev, approvalPin: pin }));
+    };
 
     const validate = () => {
         const newErrors: Record<string, string> = {};
@@ -189,6 +213,12 @@ export default function Step1Page() {
 
         if (!trimmedData.ownerLastName || trimmedData.ownerLastName.length < 1) {
             newErrors.ownerLastName = "Last name is required";
+        }
+
+        if (!trimmedData.approvalPin || trimmedData.approvalPin.length !== 4) {
+            newErrors.approvalPin = "A 4-digit approval PIN is required";
+        } else if (!/^\d{4}$/.test(trimmedData.approvalPin)) {
+            newErrors.approvalPin = "PIN must be numeric";
         }
 
 
@@ -291,10 +321,10 @@ export default function Step1Page() {
                         <label className="text-gray-700 text-xs font-semibold">
                             Pharmacy Business Email <span className="text-red-500">*</span>
                         </label>
-                        {state.data.storeIdentity.email && (
-                            <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => setFormData({ ...formData, email: state.data.storeIdentity.email || "" })}>
-                                <div className={`w-3 h-3 rounded-full border flex items-center justify-center ${formData.email === state.data.storeIdentity.email ? 'bg-emerald-500 border-emerald-500' : 'border-gray-300'}`}>
-                                    {formData.email === state.data.storeIdentity.email && <div className="w-1 h-1 bg-white rounded-full" />}
+                        {currentUser?.email && (
+                            <div className="flex items-center gap-1.5 cursor-pointer" onClick={() => setFormData({ ...formData, email: currentUser.email })}>
+                                <div className={`w-3 h-3 rounded-full border flex items-center justify-center ${formData.email.toLowerCase() === currentUser.email.toLowerCase() ? 'bg-emerald-500 border-emerald-500' : 'border-gray-300'}`}>
+                                    {formData.email.toLowerCase() === currentUser.email.toLowerCase() && <div className="w-1 h-1 bg-white rounded-full" />}
                                 </div>
                                 <span className="text-[10px] text-gray-500 hover:text-emerald-600 transition-colors">Same as registration</span>
                             </div>
@@ -475,6 +505,45 @@ export default function Step1Page() {
                             </div>
                             {errors.ownerLastName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.ownerLastName}</p>}
                         </div>
+                    </div>
+
+                    <div className="group mb-6">
+                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                            <span>Approval PIN <span className="text-red-500">*</span></span>
+                            <span className="text-[10px] text-gray-400 font-normal opacity-80">Used for authorizing sensitive actions</span>
+                        </label>
+                        <div className="flex gap-2">
+                            <div className="relative flex-1 transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
+                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
+                                    <FiShield className="w-[18px] h-[18px]" />
+                                </div>
+                                <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    value={formData.approvalPin || ''}
+                                    onChange={(e) => {
+                                        const val = e.target.value.replace(/\D/g, "").slice(0, 4);
+                                        setFormData({ ...formData, approvalPin: val });
+                                    }}
+                                    className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 font-mono tracking-widest ${errors.approvalPin ? "border-red-500" : "border-gray-200"}`}
+                                    placeholder="••••"
+                                    autoComplete="off"
+                                />
+                            </div>
+                            <button
+                                onClick={generateApprovalPin}
+                                className="px-4 py-3 bg-emerald-50 text-emerald-600 border border-emerald-100 rounded-xl font-medium hover:bg-emerald-100 transition-colors flex items-center gap-2 group-active:scale-95 transform transition-transform"
+                                title="Generate Random PIN"
+                                type="button"
+                            >
+                                <FiRefreshCw size={18} />
+                            </button>
+                        </div>
+                        {errors.approvalPin && <p className="mt-1 ml-1 text-xs text-red-500">{errors.approvalPin}</p>}
+                        {!errors.approvalPin && formData.approvalPin && formData.approvalPin.length >= 1 && formData.approvalPin.length < 4 && (
+                            <p className="mt-1 ml-1 text-xs text-amber-600">Enter {4 - formData.approvalPin.length} more digit{4 - formData.approvalPin.length !== 1 ? 's' : ''}</p>
+                        )}
                     </div>
 
                     <div className="flex flex-col md:flex-row gap-6 items-stretch">

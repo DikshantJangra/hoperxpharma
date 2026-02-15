@@ -135,11 +135,11 @@ class BehaviorDetectionService {
 
         // Calculate store averages
         const totals = metrics.reduce((acc, m) => {
-            acc.manualEntryRate += m.manualEntryRate;
-            acc.voidCount += m.voidCount;
-            acc.overrideCount += m.overrideCount;
-            acc.fefoDeviationCount += m.fefoDeviationCount;
-            acc.totalSalesCount += m.totalSalesCount;
+            acc.manualEntryRate += (m.manualEntryRate || 0);
+            acc.voidCount += (m.voidCount || 0);
+            acc.overrideCount += (m.overrideCount || 0);
+            acc.fefoDeviationCount += (m.fefoDeviationCount || 0);
+            acc.totalSalesCount += (m.totalSalesCount || 0);
             return acc;
         }, {
             manualEntryRate: 0,

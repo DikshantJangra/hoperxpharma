@@ -1,0 +1,21 @@
+Patient Name,Phone Number,Email,Gender,Age,Address,City,Pincode,Date of Birth,Blood Group,Emergency Contact,Emergency Phone,Allergies,Chronic Conditions,Insurance Provider,Insurance Number,Preferred Language,Occupation,Marital Status
+Rajesh Kumar Sharma,9876543210,rajesh.sharma@email.com,Male,45,123 Green Park Extension,New Delhi,110016,15/03/1979,B+,Sunita Sharma,9876543211,Penicillin,Diabetes Type 2,Star Health,SH123456789,Hindi,Engineer,Married
+Priya Singh,8765432109,priya.singh@gmail.com,Female,32,456 Blue Ridge Apartments,Mumbai,400001,22/07/1992,O+,Amit Singh,8765432110,None,Hypertension,HDFC ERGO,HE987654321,English,Teacher,Married
+Mohammed Ali Khan,7654321098,ali.khan@provider.net,Male,28,789 Red Rose Colony,Bangalore,560001,10/11/1995,A+,Fatima Khan,7654321099,Sulfa drugs,None,ICICI Lombard,IL456789123,Urdu,Software Developer,Single
+Sarah Elizabeth,9988776655,sarah.elizabeth@web.com,Female,38,321 Yellow Meadows,Hyderabad,500001,05/09/1985,AB+,John Elizabeth,9988776656,Aspirin,Asthma,Bajaj Allianz,BA789123456,English,Marketing Manager,Married
+Amit Patel,9122334455,amit.patel@corp.in,Male,55,654 Orange Valley,Ahmedabad,380001,18/12/1968,O-,Meera Patel,9122334456,None,High Cholesterol,Max Bupa,MB321654987,Gujarati,Business Owner,Married
+Anita Desai,9233445566,anita.desai@yahoo.com,Female,29,987 Purple Heights,Pune,411001,25/04/1994,B-,Rohit Desai,9233445567,Iodine,Migraine,Religare Health,RH654987321,Marathi,Nurse,Married
+Vikram Reddy,9344556677,vikram.reddy@hotmail.com,Male,42,147 Silver Oaks,Chennai,600001,08/01/1982,A-,Lakshmi Reddy,9344556678,None,Thyroid,United India,UI987321654,Tamil,Doctor,Married
+Kavya Nair,9455667788,kavya.nair@outlook.com,Female,26,258 Golden Gate,Kochi,682001,14/06/1997,O+,Suresh Nair,9455667789,Latex,None,Oriental Insurance,OI123987456,Malayalam,Pharmacist,Single
+Rahul Gupta,9566778899,rahul.gupta@rediff.com,Male,35,369 Diamond Plaza,Jaipur,302001,30/08/1988,B+,Pooja Gupta,9566778800,Codeine,None,New India Assurance,NI456123789,Hindi,Accountant,Married
+Meera Joshi,6677889900,meera.joshi@gmail.com,Female,48,741 Emerald Park,Indore,452001,12/02/1976,AB-,Sunil Joshi,6677889901,None,Diabetes Type 1,Cholamandalam MS,CM789456123,Hindi,Homemaker,Married
+Arjun Mehta,7788990011,arjun.mehta@yahoo.in,Male,31,852 Ruby Residency,Surat,395001,20/10/1992,A+,Riya Mehta,7788990012,Penicillin,None,Tata AIG,TA321789456,Gujarati,Textile Merchant,Married
+Sneha Agarwal,8899001122,sneha.agarwal@hotmail.in,Female,24,963 Sapphire Towers,Lucknow,226001,07/05/1999,O-,Rajesh Agarwal,8899001123,None,None,SBI General,SG654321987,Hindi,Student,Single
+Manish Verma,9900112233,manish.verma@gmail.com,Male,39,159 Pearl Gardens,Bhopal,462001,03/07/1984,B-,Sunita Verma,9900112234,Aspirin,Hypertension,IFFCO Tokio,IT987654123,Hindi,Government Officer,Married
+Ritu Bansal,6011121314,ritu.bansal@yahoo.com,Female,33,357 Crystal Heights,Chandigarh,160001,28/09/1990,A-,Deepak Bansal,6011121315,Sulfa drugs,Asthma,Future Generali,FG123456789,Punjabi,Interior Designer,Married
+Sanjay Yadav,7112131415,sanjay.yadav@rediff.com,Male,50,468 Platinum Plaza,Patna,800001,16/11/1973,O+,Kavita Yadav,7112131416,None,High BP,National Insurance,NI789123456,Hindi,Police Officer,Married
+Nisha Kapoor,8213141516,nisha.kapoor@outlook.com,Female,27,579 Bronze Villa,Dehradun,248001,09/03/1996,B+,Rohit Kapoor,8213141517,Iodine,None,Liberty General,LG456789123,Hindi,Journalist,Single
+Ashok Kumar,9314151617,ashok.kumar@gmail.com,Male,44,680 Steel Apartments,Ranchi,834001,21/08/1979,AB+,Sunita Kumar,9314151618,None,Diabetes,Royal Sundaram,RS321654987,Hindi,Mining Engineer,Married
+Geeta Sharma,6415161718,geeta.sharma@yahoo.in,Female,36,791 Iron Gate,Guwahati,781001,13/01/1988,A+,Rajesh Sharma,6415161719,Penicillin,Thyroid,Bharti AXA,BA654987321,Assamese,Bank Manager,Married
+Vinod Singh,7516171819,vinod.singh@hotmail.com,Male,41,802 Copper Colony,Bhubaneswar,751001,04/12/1982,O-,Meera Singh,7516171820,None,None,Reliance General,RG987321654,Odia,IT Professional,Married
+Kiran Patel,8617181920,kiran.patel@gmail.com,Female,30,913 Zinc Residency,Vadodara,390001,26/06/1993,B-,Nitin Patel,8617181921,Latex,Migraine,Digit Insurance,DI123789456,Gujarati,Chemical Engineer,Married

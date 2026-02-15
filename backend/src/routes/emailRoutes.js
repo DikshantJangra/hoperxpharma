@@ -25,18 +25,30 @@ router.get('/gmail/callback', async (req, res) => {
     const { code, error, state } = req.query;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
+    logger.info('Gmail OAuth callback received', { hasCode: !!code, hasError: !!error, hasState: !!state });
+
     if (error) {
-        logger.error('Gmail OAuth error:', error);
+        logger.error('Gmail OAuth error from Google:', error);
         return res.redirect(`${frontendUrl}/messages/email?error=${encodeURIComponent(error)}`);
     }
 
     try {
+        if (!state) {
+            throw new Error('No state parameter found in callback');
+        }
+
         // Decode state to get context (storeId OR userId for onboarding)
-        const stateData = JSON.parse(Buffer.from(state, 'base64').toString());
+        const stateBuffer = Buffer.from(state, 'base64');
+        const stateString = stateBuffer.toString();
+        logger.info('Gmail OAuth decoding state', { stateString });
+
+        const stateData = JSON.parse(stateString);
         const { storeId, userId, returnPath } = stateData;
 
+        logger.info('Gmail OAuth state context:', { storeId, userId, returnPath });
+
         if (!storeId && !userId) {
-            throw new Error('Missing identification context');
+            throw new Error('Missing identification context (storeId or userId)');
         }
 
         const result = await storeGmailOAuthService.handleCallback(code, storeId, userId);
@@ -47,12 +59,14 @@ router.get('/gmail/callback', async (req, res) => {
             const separator = returnPath.includes('?') ? '&' : '?';
             finalRedirect = `${frontendUrl}${returnPath}${separator}success=gmail_connected&email=${encodeURIComponent(result.email)}`;
         } else {
+            // Default fallback
             finalRedirect = `${frontendUrl}/messages/email?success=gmail_connected&email=${encodeURIComponent(result.email)}`;
         }
 
+        logger.info('Gmail OAuth successful redirecting to:', finalRedirect);
         return res.redirect(finalRedirect);
     } catch (err) {
-        logger.error('Gmail OAuth callback failed:', err);
+        logger.error('Gmail OAuth callback failed:', { error: err.message, stack: err.stack });
 
         // Try to recover returnPath from state to redirect back to origin
         let redirectUrl = `${frontendUrl}/messages/email`;
@@ -64,7 +78,7 @@ router.get('/gmail/callback', async (req, res) => {
                     redirectUrl = `${frontendUrl}${decoded.returnPath}`;
                 }
             } catch (e) {
-                // Ignore decode error in catch block
+                // Ignore secondary decode error
             }
         }
 
@@ -78,27 +92,38 @@ router.use(authenticate);
 
 // Get Gmail OAuth URL (handles both existing stores and onboarding)
 router.get('/gmail/auth-url', asyncHandler(async (req, res) => {
-    // Optional returnPath from query
     const { returnPath } = req.query;
+    const userId = req.user.id;
 
-    // Try to get storeId from authenticated user
+    // Check if user is in onboarding by checking onboarding progress
+    const prisma = require('../db/prisma');
+    const onboardingProgress = await prisma.onboardingProgress.findUnique({
+        where: { userId }
+    });
+
     let storeId = null;
-    if (req.user) {
+    let useUserId = null;
+
+    // If onboarding is not complete, use userId context
+    if (onboardingProgress && !onboardingProgress.isComplete) {
+        useUserId = userId;
+        logger.info('Gmail OAuth: User in onboarding, using userId context', { userId });
+    } else {
+        // User has completed onboarding, get their storeId
         storeId = req.user.storeId ||
             req.user.primaryStore?.id ||
             (req.user.storeUsers && req.user.storeUsers[0]?.storeId) ||
-            (req.user.stores && req.user.stores[0]?.id);
-    }
-
-    if (!storeId) {
-        storeId = req.storeId;
-    }
-
-    // If still no storeId, we use userId (onboarding case)
-    let userId = null;
-    if (!storeId) {
-        userId = req.user.id;
-        logger.info('Gmail OAuth: Using userId context for onboarding', { userId });
+            (req.user.stores && req.user.stores[0]?.id) ||
+            req.storeId;
+        
+        if (!storeId) {
+            return res.status(400).json({
+                success: false,
+                message: 'No store found for user',
+                code: 'NO_STORE_FOUND'
+            });
+        }
+        logger.info('Gmail OAuth: User completed onboarding, using storeId context', { storeId });
     }
 
     if (!storeGmailOAuthService.isConfigured()) {
@@ -109,7 +134,7 @@ router.get('/gmail/auth-url', asyncHandler(async (req, res) => {
         });
     }
 
-    const authUrl = storeGmailOAuthService.getAuthUrl(storeId, returnPath, userId);
+    const authUrl = storeGmailOAuthService.getAuthUrl(storeId, returnPath, useUserId);
 
     res.json(ApiResponse.success({
         authUrl

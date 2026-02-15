@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useRouter, usePathname } from "next/navigation"
 import {
     FiMenu, FiChevronDown, FiChevronRight, FiMessageSquare,
-    FiUser, FiSettings, FiHelpCircle, FiLogOut, FiCheck, FiX
+    FiUser, FiSettings, FiHelpCircle, FiLogOut, FiCheck, FiX, FiLock
 } from "react-icons/fi"
 import { MdStore, MdShoppingCart } from "react-icons/md"
 import { TbPrescription } from "react-icons/tb"
@@ -14,6 +14,7 @@ import NotificationButton from "./NotificationButton"
 import { useTrialStatus, getUrgencyColors } from "@/lib/hooks/useTrialStatus"
 import { StatusPill } from "@/components/billing/StatusPill"
 import { usePremiumTheme } from "@/lib/hooks/usePremiumTheme"
+import { useLock } from "@/contexts/LockContext"
 
 interface NavbarProps {
     onToggleSidebar: () => void
@@ -253,6 +254,7 @@ function CenterSection({ isPremium, tokens }: any) {
 
 function RightSection({ showNotifications, setShowNotifications, showUserMenu, setShowUserMenu, isPremium, tokens }: any) {
     const router = useRouter()
+    const { lock } = useLock()
 
     return (
         <div className="flex items-center shrink-0">
@@ -313,6 +315,18 @@ function RightSection({ showNotifications, setShowNotifications, showUserMenu, s
                     <div className={`w-2 h-2 ${isPremium ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50' : 'bg-green-500'} rounded-full animate-pulse`}></div>
                     <span className={`text-xs font-medium ${isPremium ? 'text-emerald-300' : 'text-green-700'}`}>Synced</span>
                 </div>
+
+                {/* Quick Lock */}
+                <button
+                    onClick={lock}
+                    className={`ml-1 p-2 ${isPremium
+                        ? 'text-emerald-300/80 hover:text-emerald-300 hover:bg-emerald-500/20'
+                        : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100'
+                        } rounded-lg transition-all`}
+                    title="Lock Screen"
+                >
+                    <FiLock size={20} />
+                </button>
             </div>
 
             {/* User Menu - always visible */}

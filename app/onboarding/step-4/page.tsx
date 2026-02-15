@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
-import { FiArrowRight, FiArrowLeft, FiPackage, FiAlertCircle, FiSettings, FiCheck } from "react-icons/fi";
+import { FiArrowRight, FiArrowLeft, FiPackage, FiAlertCircle, FiSettings, FiCheck, FiDatabase } from "react-icons/fi";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 
 export default function Step4Page() {
@@ -86,6 +86,19 @@ export default function Step4Page() {
             icon={<FiPackage size={28} />}
         >
             <div className="space-y-8">
+                {/* Bulk Import Info Tip */}
+                <div className="bg-emerald-50/50 border border-emerald-100 rounded-2xl p-4 flex items-start gap-4 animate-fade-in">
+                    <div className="w-10 h-10 bg-white rounded-xl shadow-sm flex items-center justify-center text-emerald-500 shrink-0">
+                        <FiDatabase size={20} />
+                    </div>
+                    <div>
+                        <div className="text-sm font-bold text-emerald-900 leading-tight">Smart Import Available</div>
+                        <p className="text-[11px] text-emerald-700 mt-1 leading-relaxed">
+                            Configure your defaults here. If you have existing medicine data, you can skip manual entry and bulk import everything <strong>Step 9 (Smart Import)</strong>.
+                        </p>
+                    </div>
+                </div>
+
                 {/* Thresholds */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="group">

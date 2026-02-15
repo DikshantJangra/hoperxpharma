@@ -439,7 +439,7 @@ class InventoryRepository {
      * Get low stock items
      */
     async getLowStockItems(storeId) {
-        logger.info('🔍 Repository: fetching low stock items for store:', storeId);
+        logger.info(`🔍 Repository: fetching low stock items for store: ${storeId}`);
         try {
             const result = await prisma.$queryRaw`
 SELECT

@@ -1156,14 +1156,24 @@ class PatientRepository {
      * Get or create store credit policy
      */
     async getStoreCreditPolicy(storeId) {
-        // Use upsert to handle race conditions gracefully
-        policy = await prisma.storeCreditPolicy.upsert({
-            where: { storeId },
-            update: {}, // No updates, just fetch if exists
-            create: { storeId }
-        });
+        try {
+            // Use upsert to handle race conditions gracefully
+            const policy = await prisma.storeCreditPolicy.upsert({
+                where: { storeId },
+                update: {}, // No updates, just fetch if exists
+                create: { storeId }
+            });
 
-        return policy;
+            return policy;
+        } catch (error) {
+            // Handle P2002 Unique constraint failed (race condition in upsert)
+            if (error.code === 'P2002') {
+                return await prisma.storeCreditPolicy.findUnique({
+                    where: { storeId }
+                });
+            }
+            throw error;
+        }
     }
 
     /**

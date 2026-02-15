@@ -9,7 +9,7 @@ import { useAuthStore } from "@/lib/store/auth-store";
 import Logo from "@/components/ui/Logo";
 
 function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
-    const { state, isSaving, lastSaved } = useOnboarding();
+    const { state, isSaving, lastSaved, isModalOpen } = useOnboarding();
     const { user, logout } = useAuthStore();
     const router = useRouter();
     const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -60,7 +60,7 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Header */}
-            <div className="fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md border-b border-gray-100 z-50">
+            <div className={`fixed top-0 left-0 right-0 bg-white/80 backdrop-blur-md border-b border-gray-100 z-50 transition-all duration-300 ${isModalOpen ? 'blur-sm pointer-events-none opacity-50' : ''}`}>
                 <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
                     <div className="flex items-center gap-6">
                         <Logo size="lg" showText={true} />
@@ -247,7 +247,7 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
             </div>
 
             {/* Footer */}
-            <div className="fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-md border-t border-gray-100 py-4 z-40">
+            <div className={`fixed bottom-0 left-0 right-0 bg-white/80 backdrop-blur-md border-t border-gray-100 py-4 z-40 transition-all duration-300 ${isModalOpen ? 'blur-sm pointer-events-none opacity-50' : ''}`}>
                 <div className="max-w-7xl mx-auto px-6 flex items-center justify-between text-xs text-gray-400">
                     <div className="flex items-center gap-4">
                         <span>© 2024 HopeRxPharma</span>

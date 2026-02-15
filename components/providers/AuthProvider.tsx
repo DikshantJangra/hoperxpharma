@@ -34,6 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const isOnboardingRoute = pathname.startsWith('/onboarding');
         const isDashboardRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/(main)');
         const isAdmin = user?.role === 'ADMIN';
+        const { isOnboardingComplete } = useAuthStore.getState(); // Get fresh state
 
         // 1. Redirect unauthenticated users away from private routes
         if (!isAuthenticated && !isPublicRoute) {
@@ -47,26 +48,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // A. If on a public route, redirect to dashboard or onboarding
             // EXCEPT for /setup routes which should always be accessible manually
             if (isPublicRoute && !pathname.startsWith('/setup')) {
-                if (hasStore) {
-                    console.log('✅ Auth + Store detected -> Redirecting to dashboard');
+                if (isOnboardingComplete) {
+                    console.log('✅ Auth + Onboarding complete -> Redirecting to dashboard');
                     router.replace('/dashboard/overview');
                 } else if (isAdmin) {
-                    console.log('⏳ Auth but NO store (Admin) -> Redirecting to onboarding');
+                    console.log('⏳ Auth but pending onboarding (Admin) -> Redirecting to onboarding');
                     router.replace('/onboarding');
                 }
             }
-            // B. If an Admin is on dashboard but has no store (orphaned), force onboarding
-            else if (isDashboardRoute && isAdmin && !hasStore) {
-                console.log('⚠️ Admin without store on dashboard -> Redirecting to onboarding');
+            // B. If an Admin is on dashboard but hasn't finished onboarding, force onboarding
+            else if (isDashboardRoute && isAdmin && !isOnboardingComplete) {
+                console.log('⚠️ Admin with pending onboarding on dashboard -> Redirecting to onboarding');
                 router.replace('/onboarding');
             }
             // C. If onboarding is complete but user is on onboarding route, move to dashboard
-            else if (isOnboardingRoute && hasStore) {
+            else if (isOnboardingRoute && isOnboardingComplete) {
                 console.log('✨ Onboarding already complete -> Moving to dashboard');
                 router.replace('/dashboard/overview');
             }
         }
-    }, [isAuthenticated, isLoading, hasStore, user, pathname, router]);
+    }, [isAuthenticated, isLoading, user, pathname, router]);
 
     // Determine if we should show the loading screen overlay
     const showLoadingOverlay = useMemo(() => {

@@ -72,7 +72,10 @@ async function getAvatar(req, res) {
         const result = await avatarService.getAvatarUrl(userId);
 
         if (!result.success) {
-            return res.status(404).json(result);
+            return res.status(200).json({
+                success: true,
+                avatarUrl: null
+            });
         }
 
         return res.status(200).json(result);
@@ -96,7 +99,10 @@ async function getMyAvatar(req, res) {
         const result = await avatarService.getAvatarUrl(userId);
 
         if (!result.success) {
-            return res.status(404).json(result);
+            return res.status(200).json({
+                success: true,
+                avatarUrl: null
+            });
         }
 
         return res.status(200).json(result);

@@ -61,7 +61,7 @@ function CallbackContent() {
 
                 const needsOnboarding = searchParams.get('onboarding');
                 if (needsOnboarding === 'true') {
-                    router.replace('/onboarding/welcome');
+                    router.replace('/onboarding');
                 } else {
                     router.replace('/dashboard/overview');
                 }

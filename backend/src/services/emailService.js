@@ -28,13 +28,39 @@ class EmailService {
             const result = await platformGmailOAuthService.sendEmail({ to: email, subject, html });
             logger.info(`Magic link email sent via Gmail API to ${email}: ${result.messageId}`);
             return { success: true, messageId: result.messageId, method: 'oauth' };
-
         } catch (error) {
             logger.error(`Failed to send magic link email to ${email}:`, {
                 message: error.message,
                 stack: error.stack
             });
             throw new Error(`Failed to send email: ${error.message}`);
+        }
+    }
+
+    /**
+     * Send a generic email using the Platform's Gmail OAuth configuration
+     * Use this for system notifications, welcome emails, etc. when store email is not available.
+     * @param {string} to - Recipient email
+     * @param {string} subject - Email subject
+     * @param {string} html - Email HTML body
+     */
+    async sendPlatformEmail(to, subject, html) {
+        try {
+            const oauthStatus = await platformGmailOAuthService.getStatus();
+
+            if (!oauthStatus.configured || !oauthStatus.isActive) {
+                logger.warn('Platform Email not configured. Skipping email.');
+                return { success: false, message: 'Platform email not configured' };
+            }
+
+            logger.info(`Sending platform email to ${to}...`);
+            const result = await platformGmailOAuthService.sendEmail({ to, subject, html });
+            logger.info(`Platform email sent to ${to}: ${result.messageId}`);
+            return { success: true, messageId: result.messageId };
+        } catch (error) {
+            logger.error(`Failed to send platform email to ${to}:`, error);
+            // Don't throw, just return failure so we don't block main flows
+            return { success: false, error: error.message };
         }
     }
 

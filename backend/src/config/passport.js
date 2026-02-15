@@ -39,7 +39,8 @@ passport.use(
                             include: {
                                 store: true
                             }
-                        }
+                        },
+                        onboarding: true
                     }
                 });
 

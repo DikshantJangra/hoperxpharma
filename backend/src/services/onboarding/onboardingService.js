@@ -14,6 +14,8 @@ const inventoryRepository = require('../../repositories/inventoryRepository');
 const supplierRepository = require('../../repositories/supplierRepository');
 const patientRepository = require('../../repositories/patientRepository');
 const emailService = require('../email/emailService');
+const platformEmailService = require('../emailService'); // Platform-wide email service (via ML Config)
+const alertService = require('../alertService');
 
 /**
  * Onboarding Service - Business logic for onboarding process
@@ -223,44 +225,47 @@ class OnboardingService {
         );
 
         // Update User Profile (Always do this if data is provided)
-        if (store.profilePic || store.profileBio || store.contactName) {
+        if (store.profilePic || store.profileBio || store.contactName || store.ownerFirstName || store.ownerLastName) {
             try {
-                let finalProfileUrl = store.profilePic;
+                const avatarService = require('../avatarService');
 
+                // Process profile picture through avatar system (creates UserAvatar + AvatarObject records)
                 if (store.profilePic && store.profilePic.includes('/tmp/onboarding/')) {
                     const urlObj = new URL(store.profilePic);
                     const tempKey = urlObj.pathname.substring(1);
 
                     if (tempKey && tempKey.includes('tmp/onboarding/')) {
-                        const fileName = tempKey.split('/').pop();
-                        const finalKey = `objects/user-avatars/${userId}/${fileName}`;
-
-                        await copyObject(tempKey, finalKey);
-                        finalProfileUrl = getPublicUrl(finalKey);
-
-                        deleteObject(tempKey).catch(err =>
-                            logger.error('Failed to delete temp profile pic after migration', err)
-                        );
-
-                        logger.info(`Migrated profile pic from ${tempKey} to ${finalKey}`);
+                        logger.info(`Processing onboarding profile pic via AvatarService: ${tempKey}`);
+                        const result = await avatarService.processUpload(userId, tempKey);
+                        if (result.success) {
+                            logger.info(`Successfully integrated onboarding avatar for user ${userId}: ${result.avatarUrl}`);
+                        } else {
+                            logger.error(`Failed to process onboarding avatar: ${result.error}`);
+                        }
                     }
                 }
 
-                const firstName = store.contactName ? store.contactName.split(' ')[0] : undefined;
-                const lastName = store.contactName ? store.contactName.split(' ').slice(1).join(' ') : undefined;
+                const firstName = store.ownerFirstName || (store.contactName ? store.contactName.split(' ')[0] : undefined);
+                const lastName = store.ownerLastName || (store.contactName ? store.contactName.split(' ').slice(1).join(' ') : undefined);
+
+                const updateData = {
+                    firstName: firstName || undefined,
+                    lastName: lastName || undefined,
+                };
+
+                if (store.profileBio) {
+                    updateData.preferences = {
+                        ...(user.preferences || {}),
+                        bio: store.profileBio
+                    };
+                }
 
                 await prisma.user.update({
                     where: { id: userId },
-                    data: {
-                        firstName: firstName || undefined,
-                        lastName: lastName || undefined,
-                        faceDataUrl: finalProfileUrl || undefined,
-                        preferences: store.profileBio ? {
-                            ...(user.preferences || {}),
-                            bio: store.profileBio
-                        } : undefined
-                    }
+                    data: updateData
                 });
+
+                logger.info(`User profile updated for ${userId}. Bio: ${store.profileBio ? 'Yes' : 'No'}`);
             } catch (err) {
                 logger.error('Failed to update onboarding profile data', err);
             }
@@ -300,7 +305,7 @@ class OnboardingService {
                     
                     <h2 style="color: #111827; font-size: 20px; font-weight: 700; border-bottom: 2px solid #f3f4f6; padding-bottom: 15px; margin-bottom: 20px;">Congratulations! Your Pharmacy is Live</h2>
                     
-                    <p style="font-size: 16px; line-height: 1.6;">Hello <strong>${owner.name || 'Owner'}</strong>,</p>
+                    <p style="font-size: 16px; line-height: 1.6;">Hello <strong>${owner.firstName || owner.name || 'Owner'}</strong>,</p>
                     <p style="font-size: 16px; line-height: 1.6;">Your store <strong>${storeName}</strong> has been successfully set up on HopeRx Pharma. You now have full access to your pharmacy management dashboard.</p>
                     
                     <div style="background-color: #f9fafb; padding: 25px; border-radius: 12px; margin: 30px 0; border: 1px solid #f3f4f6;">
@@ -328,8 +333,23 @@ class OnboardingService {
             `,
         };
 
-        await emailService.sendEmail(storeId, emailData, adminUserId, { type: 'OWNER_WELCOME', id: storeId });
-        logger.info(`Owner welcome email sent to: ${owner.email}`);
+
+        // Use Platform Email Service (ML Config) instead of Store Email Service
+        // This ensures email sends even if store has not configured their own email yet
+        const result = await platformEmailService.sendPlatformEmail(owner.email, emailData.subject, emailData.bodyHtml);
+
+        if (result.success) {
+            logger.info(`Owner welcome email sent to: ${owner.email} via Platform`);
+        } else {
+            logger.warn(`Failed to send owner welcome email via Platform: ${result.error || result.message} `);
+            // Fallback to store email if platform fails (though unlikely if platform is misconfigured)
+            try {
+                await emailService.sendEmail(storeId, emailData, adminUserId, { type: 'OWNER_WELCOME', id: storeId });
+                logger.info(`Owner welcome email sent to: ${owner.email} via Store Email`);
+            } catch (err) {
+                logger.error('Both Platform and Store email failed for welcome message', err);
+            }
+        }
     }
 
     /**
@@ -343,9 +363,9 @@ class OnboardingService {
             try {
                 const emailData = {
                     to: user.email,
-                    subject: `Welcome to the team at ${storeName}`,
+                    subject: `Welcome to the team at ${storeName} `,
                     bodyHtml: `
-                        <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px; border: 1px solid #f0f0f0; border-radius: 16px; background-color: #ffffff; color: #1a1a1a;">
+            < div style = "font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 600px; margin: 0 auto; padding: 40px; border: 1px solid #f0f0f0; border-radius: 16px; background-color: #ffffff; color: #1a1a1a;" >
                             <div style="text-align: center; margin-bottom: 30px;">
                                 <h1 style="color: #10b981; font-size: 28px; font-weight: 800; margin: 0;">HopeRx Pharma</h1>
                                 <p style="color: #6b7280; font-size: 14px; margin-top: 5px;">Modern Pharmacy Management</p>
@@ -353,7 +373,7 @@ class OnboardingService {
                             
                             <h2 style="color: #111827; font-size: 20px; font-weight: 700; border-bottom: 2px solid #f3f4f6; padding-bottom: 15px; margin-bottom: 20px;">Welcome to ${storeName}!</h2>
                             
-                            <p style="font-size: 16px; line-height: 1.6;">Hello <strong>${user.name}</strong>,</p>
+                            <p style="font-size: 16px; line-height: 1.6;">Hello <strong>${user.firstName || user.name || 'Team Member'}</strong>,</p>
                             <p style="font-size: 16px; line-height: 1.6;">You have been successfully added as a <span style="background-color: #ecfdf5; color: #065f46; padding: 2px 8px; rounded: 4px; font-weight: 600;">${user.role}</span> to the pharmacy management portal.</p>
                             
                             <div style="background-color: #f9fafb; padding: 25px; border-radius: 12px; margin: 30px 0; border: 1px solid #f3f4f6;">
@@ -387,15 +407,15 @@ class OnboardingService {
                                 <p>You received this because an administrator at <strong>${storeName}</strong> added you to their team.</p>
                                 <p style="margin-top: 10px;">&copy; ${new Date().getFullYear()} HopeRx Pharma. All rights reserved.</p>
                             </div>
-                        </div>
-                    `,
+                        </div >
+            `,
                 };
 
                 // sendEmail automatically handles OAuth vs SMTP based on store's primary account
                 await emailService.sendEmail(storeId, emailData, adminUserId, { type: 'TEAM_INVITATION', id: user.email });
-                logger.info(`Welcome email sent to team member: ${user.email}`);
+                logger.info(`Welcome email sent to team member: ${user.email} `);
             } catch (err) {
-                logger.error(`Failed to send welcome email to ${user.email}:`, err);
+                logger.error(`Failed to send welcome email to ${user.email}: `, err);
             }
         }
     }
@@ -425,35 +445,197 @@ class OnboardingService {
         logger.info(`Starting async import processing for store ${storeId}`);
         const startTime = Date.now();
 
+        // Helper to update progress - store in OnboardingProgress JSON
+        const updateProgress = async (stage, status, details = {}) => {
+            try {
+                // Fetch current progress first to merge deep properties if needed
+                const current = await onboardingRepository.getProgress(userId);
+                const currentData = current ? current.data : {};
+
+                await prisma.onboardingProgress.update({
+                    where: { userId },
+                    data: {
+                        data: {
+                            ...currentData,
+                            importStatus: {
+                                ...(currentData.importStatus || {}),
+                                [stage]: { status, ...details, updatedAt: new Date() },
+                                isImporting: status === 'IN_PROGRESS' || (currentData.importStatus?.isImporting === true && status !== 'COMPLETED' && status !== 'FAILED')
+                            }
+                        }
+                    }
+                });
+            } catch (err) {
+                logger.warn(`Failed to update import progress for ${stage}: ${err.message}`);
+            }
+        };
+
+        // Summary collector
+        const summary = { suppliers: null, inventory: null, patients: null, sales: null };
+
         try {
+            await updateProgress('global', 'IN_PROGRESS', { startTime });
+
+            // Fire "Import Started" alert
+            try {
+                await alertService.createAlert(storeId, {
+                    title: 'Data Import Started',
+                    description: 'Your onboarding data import has started. Suppliers, inventory, patients, and sales are being processed in the background.',
+                    category: 'SYSTEM',
+                    severity: 'INFO',
+                    priority: 'LOW',
+                    source: 'onboarding-import',
+                    channels: ['IN_APP'],
+                });
+            } catch (alertErr) {
+                logger.warn('Failed to create import-started alert', alertErr.message);
+            }
+
             // 1. Suppliers (Independent)
             if (imports.suppliers && imports.suppliers.uploaded && Array.isArray(imports.suppliers.data)) {
-                await this.processSuppliers(storeId, imports.suppliers.data);
-                logger.info(`Processed suppliers for store ${storeId}`);
+                const count = imports.suppliers.data.length;
+                logger.info(`Starting supplier import for store ${storeId} with ${count} records`);
+                await updateProgress('suppliers', 'IN_PROGRESS', { count });
+
+                const result = await this.processSuppliers(storeId, imports.suppliers.data);
+                summary.suppliers = { total: count, ...result };
+
+                await updateProgress('suppliers', 'COMPLETED', { count, ...result });
+                logger.info(`Finished supplier import for store ${storeId}`);
+            } else {
+                logger.info(`No supplier data provided for import(store: ${storeId})`);
             }
 
             // 2. Inventory (Depends on Suppliers)
             if (imports.inventory && imports.inventory.uploaded && Array.isArray(imports.inventory.data)) {
-                await this.processInventory(storeId, imports.inventory.data, userId);
-                logger.info(`Processed inventory for store ${storeId}`);
+                const count = imports.inventory.data.length;
+                logger.info(`Starting inventory import for store ${storeId} with ${count} records`);
+                await updateProgress('inventory', 'IN_PROGRESS', { count });
+
+                const result = await this.processInventory(storeId, imports.inventory.data, userId);
+                summary.inventory = { total: count, ...result };
+
+                await updateProgress('inventory', 'COMPLETED', { count, ...result });
+                logger.info(`Finished inventory import for store ${storeId}`);
+            } else {
+                logger.info(`No inventory data provided for import(store: ${storeId})`);
             }
 
             // 3. Patients (Independent)
             if (imports.patients && imports.patients.uploaded && Array.isArray(imports.patients.data)) {
-                await this.processPatients(storeId, imports.patients.data);
-                logger.info(`Processed patients for store ${storeId}`);
+                const count = imports.patients.data.length;
+                logger.info(`Starting patient import for store ${storeId} with ${count} records`);
+                await updateProgress('patients', 'IN_PROGRESS', { count });
+
+                const result = await this.processPatients(storeId, imports.patients.data);
+                summary.patients = { total: count, ...result };
+
+                await updateProgress('patients', 'COMPLETED', { count, ...result });
+                logger.info(`Finished patient import for store ${storeId}`);
+            } else {
+                logger.info(`No patient data provided for import(store: ${storeId})`);
             }
 
             // 4. Sales (Depends on Inventory and Patients)
             if (imports.sales && imports.sales.uploaded && Array.isArray(imports.sales.data)) {
-                await this.processSales(storeId, imports.sales.data, userId);
-                logger.info(`Processed sales for store ${storeId}`);
+                const count = imports.sales.data.length;
+                logger.info(`Starting sales import for store ${storeId} with ${count} records`);
+                await updateProgress('sales', 'IN_PROGRESS', { count });
+
+                const result = await this.processSales(storeId, imports.sales.data, userId);
+                summary.sales = { total: count, ...result };
+
+                await updateProgress('sales', 'COMPLETED', { count, ...result });
+                logger.info(`Finished sales import for store ${storeId}`);
+            } else {
+                logger.info(`No sales data provided for import(store: ${storeId})`);
             }
 
             const duration = (Date.now() - startTime) / 1000;
+
+            // Build final summary
+            const finalProgress = await onboardingRepository.getProgress(userId);
+            const currentData = finalProgress ? finalProgress.data : {};
+            await prisma.onboardingProgress.update({
+                where: { userId },
+                data: {
+                    data: {
+                        ...currentData,
+                        importStatus: {
+                            ...(currentData.importStatus || {}),
+                            global: { status: 'COMPLETED', duration, updatedAt: new Date() },
+                            isImporting: false,
+                            summary
+                        }
+                    }
+                }
+            });
+
+            // Fire "Import Completed" alert with summary
+            try {
+                const parts = [];
+                if (summary.suppliers) parts.push(`Suppliers: ${summary.suppliers.successCount}/${summary.suppliers.total}`);
+                if (summary.inventory) parts.push(`Inventory: ${summary.inventory.successCount}/${summary.inventory.total}`);
+                if (summary.patients) parts.push(`Patients: ${summary.patients.successCount}/${summary.patients.total}`);
+                if (summary.sales) parts.push(`Sales: ${summary.sales.successCount}/${summary.sales.total}`);
+
+                const totalFailed = [summary.suppliers, summary.inventory, summary.patients, summary.sales]
+                    .filter(Boolean).reduce((sum, s) => sum + (s.failCount || 0), 0);
+
+                await alertService.createAlert(storeId, {
+                    title: 'Data Import Completed',
+                    description: `Import finished in ${Math.round(duration)}s. ${parts.join(' | ')}${totalFailed > 0 ? `. ${totalFailed} item(s) failed.` : '. All items imported successfully!'}`,
+                    category: 'SYSTEM',
+                    severity: totalFailed > 0 ? 'WARNING' : 'INFO',
+                    priority: totalFailed > 0 ? 'MEDIUM' : 'LOW',
+                    source: 'onboarding-import',
+                    channels: ['IN_APP'],
+                    metadata: { summary, duration },
+                });
+            } catch (alertErr) {
+                logger.warn('Failed to create import-completed alert', alertErr.message);
+            }
+
             logger.info(`Async import processing completed for store ${storeId} in ${duration}s`);
         } catch (err) {
             logger.error(`Async import processing failed for store ${storeId}`, err);
+            // Update progress to FAILED
+            try {
+                const failedProgress = await onboardingRepository.getProgress(userId);
+                const failedData = failedProgress ? failedProgress.data : {};
+                await prisma.onboardingProgress.update({
+                    where: { userId },
+                    data: {
+                        data: {
+                            ...failedData,
+                            importStatus: {
+                                ...(failedData.importStatus || {}),
+                                global: { status: 'FAILED', error: err.message, updatedAt: new Date() },
+                                isImporting: false,
+                                summary
+                            }
+                        }
+                    }
+                });
+            } catch (e) {
+                logger.warn('Failed to update error status', e);
+            }
+
+            // Fire "Import Failed" alert
+            try {
+                await alertService.createAlert(storeId, {
+                    title: 'Data Import Failed',
+                    description: `Import failed: ${err.message}`,
+                    category: 'SYSTEM',
+                    severity: 'CRITICAL',
+                    priority: 'HIGH',
+                    source: 'onboarding-import',
+                    channels: ['IN_APP'],
+                    metadata: { error: err.message, summary },
+                });
+            } catch (alertErr) {
+                logger.warn('Failed to create import-failed alert', alertErr.message);
+            }
         }
     }
 
@@ -469,37 +651,38 @@ class OnboardingService {
                     const name = item['Supplier Name'] || item['Name'];
                     if (!name) return;
 
-                    // Improved: Map all available fields
                     const supplierData = {
                         name: name,
-                        phoneNumber: item['Phone Number'] || item['Phone'] || item['Mobile'] || '',
-                        email: item['Email'] || item['Email Address'] || null,
-                        gstin: item['GSTIN'] || item['GST Number'] || item['GST'] || null,
-                        dlNumber: item['Drug License'] || item['DL Number'] || item['DL'] || null,
-                        addressLine1: item['Address'] || item['Address Line 1'] || null,
-                        city: item['City'] || null,
-                        type: 'DISTRIBUTOR',
-                        status: 'ACTIVE'
+                        contactName: item['Contact Name'] || name,
+                        phoneNumber: item['Phone Number'] || '0000000000',
+                        email: item['Email'] || null,
+                        gstin: item['GSTIN'] || null,
+                        dlNumber: item['Drug License'] || null,
+                        addressLine1: item['Address'] || 'Not Provided',
+                        city: item['City'] || 'Unknown',
+                        state: item['State'] || 'Unknown',
+                        pinCode: item['Pincode'] || '000000',
+                        category: 'DISTRIBUTOR',
+                        status: 'ACTIVE',
+                        storeId: storeId
                     };
 
-                    // Use repository directly or service method that supports update
-                    // We'll try to find by name first
                     const existing = await supplierRepository.findByName(name, storeId);
 
                     if (existing) {
-                        // Update if we have more info now
-                        await supplierService.updateSupplier(existing.id, supplierData);
+                        await supplierService.updateSupplier(existing.id, supplierData, storeId);
                     } else {
-                        await supplierService.createSupplier(supplierData, storeId);
+                        await supplierService.createSupplier(supplierData);
                     }
                     successCount++;
                 } catch (e) {
-                    logger.error(`Failed to import supplier ${item['Name']}`, e.message);
+                    logger.error(`Failed to import supplier ${item['Supplier Name'] || item['Name']} `, e.message);
                     failCount++;
                 }
             }));
         }
         logger.info(`[Import] Supplier import finished. Success: ${successCount}, Failed: ${failCount}`);
+        return { successCount, failCount };
     }
 
     async processPatients(storeId, data) {
@@ -529,6 +712,34 @@ class OnboardingService {
                         return;
                     }
 
+                    // Handle Date of Birth or Age
+                    let dateOfBirth = undefined;
+
+                    // First check for Date of Birth field
+                    const dobVal = item['Date of Birth'];
+                    if (dobVal instanceof Date) {
+                        dateOfBirth = dobVal;
+                    } else if (dobVal) {
+                        try {
+                            dateOfBirth = new Date(dobVal);
+                            if (isNaN(dateOfBirth.getTime())) dateOfBirth = undefined;
+                        } catch (e) {
+                            dateOfBirth = undefined;
+                        }
+                    }
+
+                    // If no DOB, try to calculate from Age
+                    if (!dateOfBirth) {
+                        const ageVal = item['Age'];
+                        if (ageVal) {
+                            const age = parseInt(ageVal);
+                            if (!isNaN(age) && age > 0 && age < 150) {
+                                dateOfBirth = new Date();
+                                dateOfBirth.setFullYear(dateOfBirth.getFullYear() - age);
+                            }
+                        }
+                    }
+
                     await patientService.createPatient({
                         storeId,
                         firstName,
@@ -536,7 +747,7 @@ class OnboardingService {
                         phoneNumber: phoneNumber,
                         email: item['Email'],
                         gender: item['Gender'],
-                        age: item['Age'] ? parseInt(item['Age']) : undefined,
+                        dateOfBirth: dateOfBirth,
                         addressLine1: item['Address'],
                         city: item['City'],
                         state: item['State'],
@@ -546,22 +757,25 @@ class OnboardingService {
                     }).catch(err => {
                         // Check for unique constraint violation (P2002) which is common for duplicates
                         if (err.code === 'P2002') {
-                            logger.info(`[Import] Patient already exists: ${phoneNumber}`);
+                            logger.info(`[Import] Patient already exists: ${phoneNumber} `);
                         } else {
-                            logger.error(`[Import] Patient creation failed for ${firstName} ${lastName}: ${err.message}`);
+                            logger.error(`[Import] Patient creation failed for ${firstName} ${lastName}: ${err.message} `);
                         }
                         failCount++;
                     });
                 } catch (e) {
-                    logger.error(`[Import] Patient record processing error:`, e.message);
+                    logger.error(`[Import] Patient record processing error: `, e.message);
                     failCount++;
                 }
             }));
         }
         logger.info(`[Import] Patient import finished. Success: ${successCount}, Failed: ${failCount}`);
+        return { successCount, failCount };
     }
 
     async processInventory(storeId, data, userId) {
+        let successCount = 0;
+        let failCount = 0;
         // Sequential validation needed for findOrCreateDrug race conditions
         for (const item of data) {
             try {
@@ -569,12 +783,24 @@ class OnboardingService {
                 let supplierId = null;
                 const supplierName = item['Supplier Name'] || item['Supplier'];
                 if (supplierName) {
-                    const supplier = await supplierService.findOrCreateSupplier(storeId, {
-                        name: supplierName,
-                        type: 'DISTRIBUTOR',
-                        status: 'ACTIVE'
-                    });
-                    supplierId = supplier.id;
+                    const existing = await supplierRepository.findByName(supplierName, storeId);
+                    if (existing) {
+                        supplierId = existing.id;
+                    } else {
+                        const newSupplier = await supplierService.createSupplier({
+                            name: supplierName,
+                            contactName: supplierName,
+                            phoneNumber: '0000000000',
+                            addressLine1: 'Not Provided',
+                            city: 'Unknown',
+                            state: 'Unknown',
+                            pinCode: '000000',
+                            category: 'DISTRIBUTOR',
+                            status: 'ACTIVE',
+                            storeId: storeId
+                        });
+                        supplierId = newSupplier.id;
+                    }
                 }
 
                 // 2. Find or Create Drug
@@ -595,13 +821,14 @@ class OnboardingService {
                     const newDrug = await inventoryService.createDrug({
                         storeId,
                         name: drugName,
-                        manufacturer: item['Manufacturer'],
+                        manufacturer: item['Manufacturer'] || '',
                         form: item['Form'] || 'Tablet',
-                        hsnCode: item['HSN'] || item['HSN Code'],
-                        gstRate: item['GST Rate'] ? parseFloat(item['GST Rate']) : (item['GST'] ? parseFloat(item['GST']) : 12),
-                        baseUnit: item['Base Unit'] || item['Unit'] || 'Tablet',
-                        displayUnit: item['Display Unit'] || item['Unit'] || 'Strip',
+                        hsnCode: item['HSN Code'] || item['HSN'],
+                        gstRate: item['GST Rate'] || 12,
+                        baseUnit: item['Base Unit'] || 'Tablet',
+                        displayUnit: item['Display Unit'] || 'Strip',
                         tabletsPerStrip: parseInt(item['Tablets Per Strip'] || 1),
+                        genericName: item['Generic Name']
                     }, userId);
                     drugId = newDrug.id;
                 }
@@ -612,20 +839,24 @@ class OnboardingService {
                         storeId,
                         drugId: drugId,
                         batchNumber: item['Batch Number'],
-                        expiryDate: item['Expiry Date'] ? new Date(item['Expiry Date']) : undefined,
-                        mrp: parseFloat(item['MRP'] || 0),
-                        purchasePrice: parseFloat(item['Purchase Rate'] || item['Purchase Price'] || 0),
-                        quantity: parseInt(item['Quantity'] || 0),
+                        expiryDate: item['Expiry Date'], // Already a Date object from SmartImportService
+                        mrp: item['MRP'] || 0,
+                        purchasePrice: item['Purchase Rate'] || item['Purchase Price'] || 0,
+                        quantity: item['Quantity'] || 0,
                         supplierId: supplierId,
-                        location: item['Rack/Shelf'],
-                        receivedUnit: item['Purchase Unit'] || item['Unit'] || 'STRIP',
+                        location: item['Rack/Shelf'] || item['Rack'] || item['Shelf'],
+                        receivedUnit: item['Display Unit'] || item['Unit'] || 'Strip',
                         tabletsPerStrip: parseInt(item['Tablets Per Strip'] || 1)
                     }, userId);
                 }
+                successCount++;
             } catch (err) {
-                logger.error(`Failed to import inventory item ${item['Product Name'] || item['Name']}:`, err.message);
+                logger.error(`Failed to import inventory item ${item['Product Name'] || item['Name']}: `, err.message);
+                failCount++;
             }
         }
+        logger.info(`[Import] Inventory import finished. Success: ${successCount}, Failed: ${failCount}`);
+        return { successCount, failCount };
     }
 
     async processSales(storeId, data, userId) {
@@ -634,7 +865,7 @@ class OnboardingService {
         // 1. Group by Invoice Number
         const invoices = {};
         data.forEach(row => {
-            const invoiceNo = row['Invoice Number'] || row['Invoice No'] || `IMP-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
+            const invoiceNo = row['Invoice Number'] || row['Invoice No'] || `IMP - ${Date.now()} -${Math.random().toString(36).substr(2, 5)} `;
             if (!invoices[invoiceNo]) {
                 invoices[invoiceNo] = {
                     invoiceNumber: invoiceNo,
@@ -672,7 +903,8 @@ class OnboardingService {
                             storeId,
                             firstName: invoiceData.patientName.split(' ')[0],
                             lastName: invoiceData.patientName.split(' ').slice(1).join(' ') || '',
-                            phoneNumber: '0000000000', // Dummy for import
+                            // Random 10-digit phone starting with 999 to avoid collisions but pass validation
+                            phoneNumber: `999${Math.floor(1000000 + Math.random() * 9000000)} `,
                         }).catch(() => null); // Ignore if fails (e.g. phone dup)
 
                         if (newPatient) patientId = newPatient.id;
@@ -682,14 +914,18 @@ class OnboardingService {
                 // B. Parse Date
                 let saleDate = new Date();
                 if (invoiceData.date) {
-                    // Handle "DD/MM/YYYY" or valid date string
-                    if (typeof invoiceData.date === 'string' && invoiceData.date.includes('/')) {
+                    if (invoiceData.date instanceof Date) {
+                        saleDate = invoiceData.date;
+                    } else if (typeof invoiceData.date === 'string' && invoiceData.date.includes('/')) {
                         const [d, m, y] = invoiceData.date.split('/');
-                        saleDate = new Date(`${y}-${m}-${d}`);
+                        saleDate = new Date(`${y} -${m.padStart(2, '0')} -${d.padStart(2, '0')} `);
                     } else {
                         saleDate = new Date(invoiceData.date);
                     }
-                    if (isNaN(saleDate.getTime())) saleDate = new Date();
+                    if (isNaN(saleDate.getTime())) {
+                        logger.warn(`[Import] Invalid date for invoice ${invoiceNo}: ${invoiceData.date}. Using current date.`);
+                        saleDate = new Date();
+                    }
                 }
 
                 // C. Prepare Items
@@ -701,7 +937,20 @@ class OnboardingService {
                     if (!drugName) continue;
 
                     // Find Drug
-                    const drug = await inventoryRepository.findDrugByNameAndManufacturer(drugName, '', storeId);
+                    // Improved lookup: Try exact match first, then fuzzy match by name
+                    let drug = await inventoryRepository.findDrugByNameAndManufacturer(drugName, '', storeId);
+                    if (!drug) {
+                        // Try searching by name only if manufacturer match failed
+                        const searchResults = await inventoryRepository.findDrugs({
+                            storeId,
+                            search: drugName,
+                            limit: 1
+                        });
+                        if (searchResults.drugs && searchResults.drugs.length > 0) {
+                            drug = searchResults.drugs[0];
+                        }
+                    }
+
                     if (!drug) {
                         logger.warn(`[Import] Drug not found for sale: ${drugName}. Skipping item.`);
                         continue;
@@ -761,28 +1010,37 @@ class OnboardingService {
                 if (saleItems.length === 0) continue;
 
                 // D. Create Sale
-                await saleService.createSale({
+                // D. Create Sale (Migrated to createQuickSale)
+                const salePayload = {
                     storeId,
-                    patientId,
-                    items: saleItems,
-                    paymentMethod: 'CASH', // Default
-                    discount: 0,
-                    subtotal: totalAmount,
-                    taxAmount: 0,
-                    totalAmount: totalAmount,
-                    status: 'COMPLETED',
-                    soldBy: userId,
-                    createdAt: saleDate // Backdated
-                });
+                    items: saleItems.map(item => ({
+                        drugId: item.drugId,
+                        batchId: item.batchId,
+                        quantity: item.quantity,
+                        price: item.unitPrice,
+                        gstRate: item.gstRate || 0,
+                        discount: item.discount || 0
+                    })),
+                    patientId: patientId,
+                    paymentSplits: [{
+                        method: 'CASH',
+                        amount: totalAmount
+                    }],
+                    notes: `Imported Invoice: ${invoiceNo}`,
+                    date: saleDate
+                };
+
+                await saleService.createQuickSale(salePayload, userId);
 
                 successCount++;
             } catch (err) {
-                logger.error(`[Import] Failed to import invoice ${invoiceNo}:`, err.message);
+                logger.error(`[Import] Failed to import invoice ${invoiceNo}: `, err.message);
                 failCount++;
             }
         }
 
         logger.info(`[Import] Sales import finished. Success: ${successCount} invoices, Failed: ${failCount}`);
+        return { successCount, failCount };
     }
 }
 

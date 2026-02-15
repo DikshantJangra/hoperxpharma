@@ -18,10 +18,9 @@ async function requestUpload(userId) {
     // We need the storeId for the new path structure
     const user = await prisma.user.findUnique({
         where: { id: userId },
-        select: { storeId: true }
+        include: { storeUsers: { where: { isPrimary: true } } }
     });
-
-    const storeId = user ? user.storeId : 'global';
+    const storeId = user?.storeUsers?.[0]?.storeId || 'global';
 
     // Pass to storage service
     return await storageService.requestUploadUrl(FileCategory.IDENTITY, storeId, 'avatar.jpg');
@@ -35,12 +34,11 @@ async function requestUpload(userId) {
  */
 async function processUpload(userId, tempKey) {
     try {
-        // 1. Fetch user to get storeId
         const user = await prisma.user.findUnique({
             where: { id: userId },
-            select: { storeId: true }
+            include: { storeUsers: { where: { isPrimary: true } } }
         });
-        const storeId = user ? user.storeId : 'global';
+        const storeId = user?.storeUsers?.[0]?.storeId || 'global';
 
         // 2. Fetch temp object from R2 to validate size and compute hash before final storage
         const response = await getObject(tempKey);

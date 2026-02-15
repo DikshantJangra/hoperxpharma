@@ -17,8 +17,9 @@ class UserService {
             throw ApiError.notFound('User not found');
         }
 
-        // Remove sensitive data
-        const { passwordHash, approvalPin, ...userProfile } = user;
+
+        // Remove sensitive data but KEEP approvalPin for client-side lock checking
+        const { passwordHash, ...userProfile } = user;
 
         // Add helper flag for frontend (checking if they have a real password)
         userProfile.hasPassword = !!passwordHash && passwordHash !== 'oauth_user' && passwordHash !== 'magic_link_user';
@@ -51,7 +52,7 @@ class UserService {
      */
     async updateUserProfile(userId, updateData) {
         // Validate that only allowed fields are being updated
-        const allowedFields = ['firstName', 'lastName', 'phoneNumber', 'preferences'];
+        const allowedFields = ['firstName', 'lastName', 'phoneNumber', 'preferences', 'approvalPin'];
         const filteredData = {};
 
         for (const field of allowedFields) {
@@ -75,14 +76,23 @@ class UserService {
      * Check if user has completed onboarding
      */
     async hasCompletedOnboarding(userId) {
-        const user = await userRepository.getUserWithStores(userId);
+        const progress = await prisma.onboardingProgress.findUnique({
+            where: { userId }
+        });
 
-        if (!user) {
+        // Use isComplete flag from onboarding progress as the source of truth
+        if (progress && progress.isComplete) {
+            return true;
+        }
+
+        // Fallback or explicit check: if progress exists but not complete, it's false
+        if (progress) {
             return false;
         }
 
-        // User has completed onboarding if they have at least one store
-        return user.storeUsers && user.storeUsers.length > 0;
+        // Legacy/Safety: If no progress record, check for stores
+        const user = await userRepository.getUserWithStores(userId);
+        return !!(user?.storeUsers && user.storeUsers.length > 0);
     }
     /**
      * Get all users (filtered by requesting user's stores)
@@ -270,13 +280,14 @@ class UserService {
      * Update user details (Admin) - supports role and PIN updates
      */
     async updateUser(userId, updateData, updatedBy) {
-        const { firstName, lastName, phoneNumber, role, roleId, pin, isActive, storeIds } = updateData;
+        const { firstName, lastName, phoneNumber, role, roleId, pin, approvalPin, isActive, storeIds } = updateData;
 
         const updates = {};
         if (firstName !== undefined) updates.firstName = firstName;
         if (lastName !== undefined) updates.lastName = lastName;
         if (phoneNumber !== undefined) updates.phoneNumber = phoneNumber;
         if (role !== undefined) updates.role = role; // Enum fallback
+        if (approvalPin !== undefined) updates.approvalPin = approvalPin;
         if (typeof isActive === 'boolean') updates.isActive = isActive;
 
         // Hash new PIN if provided

@@ -28,7 +28,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     const [mobileNavOpen, setMobileNavOpen] = useState(false)
     const [isMobile, setIsMobile] = useState(false)
     const [expandedItems, setExpandedItems] = useState<string[]>([])
-    const { permissions, isAuthenticated, hasStore, isLoading, isLoggingOut, primaryStore } = useAuthStore()
+    const { permissions, isAuthenticated, hasStore, isOnboardingComplete, isLoading, isLoggingOut, primaryStore } = useAuthStore()
     const { shouldShow, subscriptionData, markAsShown } = useWelcomeExperience();
     const { daysRemaining } = useBillingState();
 
@@ -56,10 +56,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }, [])
 
     useEffect(() => {
-        if (!isLoading && isAuthenticated && !hasStore) {
+        if (!isLoading && isAuthenticated && !isOnboardingComplete) {
+            console.log('MainLayout: User authenticated but onboarding not complete. Redirecting...');
             router.push('/onboarding');
         }
-    }, [isLoading, isAuthenticated, hasStore, router]);
+    }, [isLoading, isAuthenticated, isOnboardingComplete, router]);
 
     // Show logging out screen during logout transition
     if (isLoggingOut) {
@@ -78,7 +79,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
 
     // CRITICAL: Block rendering of EVERYTHING (including Navbar/Sidebar) if user has no store.
     // This prevents API calls (alerts, insights) that cause 429 errors before redirect.
-    if (!isLoading && isAuthenticated && !hasStore) {
+    if (!isLoading && isAuthenticated && !isOnboardingComplete) {
         // The redirects are handled in useEffects in the dashboard/layout or specific pages, 
         // but we must stop rendering HERE to prevent the "Too many requests" errors.
         return (

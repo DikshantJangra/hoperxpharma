@@ -159,10 +159,22 @@ class OnboardingRepository {
      * Mark onboarding as complete
      */
     async markComplete(userId) {
-        // Could store this in a UserPreferences or UserSettings table
-        // For now, we'll just verify all steps are complete
-        const progress = await this.getProgress(userId);
-        return progress.completed;
+        try {
+            await prisma.onboardingProgress.update({
+                where: { userId },
+                data: {
+                    isComplete: true,
+                    currentStep: 10,
+                    updatedAt: new Date()
+                }
+            });
+            return true;
+        } catch (error) {
+            console.error('Failed to mark onboarding complete:', error);
+            // Fallback: If progress record doesn't exist, we can't mark it, 
+            // but the fact they have a store (checked elsewhere) will suffice
+            return false;
+        }
     }
 
     /**
@@ -196,11 +208,11 @@ class OnboardingRepository {
             // Ensure required fields are present with defaults
             const storeDataWithDefaults = {
                 ...dbStoreData,
-                addressLine1: dbStoreData.addressLine1 || 'Not specified',
-                city: dbStoreData.city || 'Not specified',
-                state: dbStoreData.state || 'Not specified',
-                pinCode: dbStoreData.pinCode || '000000',
-                displayName: dbStoreData.displayName || dbStoreData.name || 'My Pharmacy'
+                addressLine1: dbStoreData.addressLine1,
+                city: dbStoreData.city,
+                state: dbStoreData.state,
+                pinCode: dbStoreData.pinCode,
+                displayName: dbStoreData.displayName || dbStoreData.name
             };
 
             // Create store
@@ -209,14 +221,15 @@ class OnboardingRepository {
             });
 
             // 2. Associate user & Update profile
-            if (storeData.contactName || storeData.phoneNumber) {
+            if (storeData.ownerFirstName || storeData.contactName || storeData.phoneNumber || storeData.approvalPin) {
                 await tx.user.update({
                     where: { id: userId },
                     data: {
-                        firstName: storeData.contactName ? storeData.contactName.split(' ')[0] : undefined,
-                        lastName: storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined,
+                        firstName: storeData.ownerFirstName || (storeData.contactName ? storeData.contactName.split(' ')[0] : undefined),
+                        lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
                         phoneNumber: storeData.phoneNumber || undefined,
                         faceDataUrl: storeData.profilePic || undefined,
+                        approvalPin: storeData.approvalPin || undefined,
                     }
                 });
             }
@@ -311,20 +324,20 @@ class OnboardingRepository {
                             data: {
                                 storeId: store.id,
                                 name: supplier.name,
-                                category: supplier.category || 'Distributor',
+                                category: supplier.category,
                                 status: 'Active',
                                 contactName: supplier.name,
                                 phoneNumber: supplier.phone,
-                                email: supplier.email || null,
+                                email: supplier.email,
                                 whatsapp: supplier.phone,
-                                gstin: supplier.gstin || null,
-                                dlNumber: supplier.dlNumber || null,
-                                pan: supplier.pan || null,
-                                addressLine1: supplier.deliveryArea || 'Not specified',
-                                city: 'Not specified',
-                                state: 'Not specified',
-                                pinCode: '000000',
-                                paymentTerms: supplier.creditTerms || 'COD',
+                                gstin: supplier.gstin,
+                                dlNumber: supplier.dlNumber,
+                                pan: supplier.pan,
+                                addressLine1: supplier.deliveryArea || supplier.addressLine1,
+                                city: supplier.city,
+                                state: supplier.state,
+                                pinCode: supplier.pinCode,
+                                paymentTerms: supplier.creditTerms,
                             },
                         })
                     )
@@ -348,7 +361,6 @@ class OnboardingRepository {
                         };
                         const userRole = user.role ? user.role.toUpperCase() : 'PHARMACIST';
                         const mappedRole = roleMap[userRole] || 'PHARMACIST';
-                        const userName = user.name || 'Staff Member';
 
                         // Check for existing user first
                         let newUser;
@@ -367,8 +379,8 @@ class OnboardingRepository {
                                     email: user.email || `user-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@temp.local`,
                                     phoneNumber: user.phone || '',
                                     passwordHash: user.password ? await bcrypt.hash(user.password, 10) : defaultPassword,
-                                    firstName: userName.split(' ')[0] || userName,
-                                    lastName: userName.split(' ').slice(1).join(' ') || '',
+                                    firstName: user.firstName,
+                                    lastName: user.lastName,
                                     role: mappedRole,
                                     approvalPin: user.pin,
                                     isActive: true,

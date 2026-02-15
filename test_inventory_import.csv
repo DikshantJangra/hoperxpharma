@@ -1,0 +1,21 @@
+Product Name,Batch Number,Expiry Date,MRP,Purchase Rate,Quantity,Supplier Name,HSN Code,Generic Name,Manufacturer,Rack/Shelf,Free Quantity,GST Rate,Category,Strength,Pack Size,Barcode,Reorder Level,Max Stock Level
+Paracetamol 500mg Tablet,PCM500-2024A,31/12/2026,25.00,18.50,500,Delhi Pharma Distributors,30049099,Paracetamol,Cipla Ltd,A1-S2,50,12,Tablet,500mg,10 Tablets,8901030123456,100,1000
+Amoxicillin 250mg Capsule,AMX250-B24,15/08/2025,85.00,62.00,200,Mumbai Medical Supplies,30041010,Amoxicillin,Sun Pharma,B2-S1,20,5,Antibiotic,250mg,10 Capsules,8901030234567,50,500
+Vitamin C 500mg Tablet,VITC500-99,30/06/2025,45.00,32.00,300,Wellness Suppliers,29362700,Ascorbic Acid,Abbott Healthcare,C3-S4,30,18,Vitamin,500mg,30 Tablets,8901030345678,75,750
+Metformin 500mg Tablet,MET500-887,20/03/2027,18.50,13.25,800,Life Care Distributors,29371900,Metformin HCl,Cipla Ltd,D1-S3,0,12,Antidiabetic,500mg,15 Tablets,8901030456789,150,1500
+Cough Syrup 100ml,COUGH-5544,15/01/2025,95.00,68.00,120,Delhi Pharma Distributors,30030010,Dextromethorphan,Dabur India,E1-Cold,12,12,Syrup,10mg/5ml,100ml Bottle,8901030567890,30,300
+Aspirin 75mg Tablet,ASP75-2024,28/11/2026,12.00,8.50,600,Mumbai Medical Supplies,29181100,Acetylsalicylic Acid,Bayer Healthcare,A2-S1,60,5,Tablet,75mg,14 Tablets,8901030678901,120,1200
+Omeprazole 20mg Capsule,OME20-X45,10/09/2025,65.00,47.50,150,Life Care Distributors,29419000,Omeprazole,Dr Reddy's,B3-S2,15,12,Antacid,20mg,10 Capsules,8901030789012,40,400
+Cetirizine 10mg Tablet,CET10-Z88,05/07/2025,28.00,20.00,400,Wellness Suppliers,29339900,Cetirizine HCl,Cipla Ltd,C1-S3,40,18,Antihistamine,10mg,10 Tablets,8901030890123,80,800
+Ibuprofen 400mg Tablet,IBU400-P67,18/04/2026,35.00,25.50,350,Delhi Pharma Distributors,29181200,Ibuprofen,Abbott Healthcare,A3-S1,35,12,Analgesic,400mg,20 Tablets,8901030901234,70,700
+Calcium Carbonate 500mg,CAL500-M23,22/12/2025,42.00,30.00,250,Mumbai Medical Supplies,28365000,Calcium Carbonate,Mankind Pharma,D2-S4,25,5,Supplement,500mg,30 Tablets,8901031012345,50,500
+Azithromycin 250mg Tablet,AZI250-K89,08/05/2025,125.00,92.00,100,Life Care Distributors,29419000,Azithromycin,Pfizer Ltd,B1-S2,10,12,Antibiotic,250mg,6 Tablets,8901031123456,25,250
+Pantoprazole 40mg Tablet,PAN40-L56,14/10/2026,55.00,40.00,180,Wellness Suppliers,29419000,Pantoprazole,Torrent Pharma,C2-S1,18,18,Antacid,40mg,15 Tablets,8901031234567,45,450
+Losartan 50mg Tablet,LOS50-N34,30/08/2025,48.00,35.00,220,Delhi Pharma Distributors,29333990,Losartan Potassium,Lupin Ltd,D3-S2,22,12,Antihypertensive,50mg,10 Tablets,8901031345678,55,550
+Folic Acid 5mg Tablet,FOL5-R78,12/06/2026,15.00,11.00,500,Mumbai Medical Supplies,29362900,Folic Acid,Sun Pharma,E2-S3,50,5,Vitamin,5mg,30 Tablets,8901031456789,100,1000
+Diclofenac Gel 30g,DIC30-T45,25/02/2025,85.00,62.00,80,Life Care Distributors,30049019,Diclofenac Sodium,Novartis India,F1-S1,8,12,Topical,1% w/w,30g Tube,8901031567890,20,200
+Montelukast 10mg Tablet,MON10-U67,07/09/2025,95.00,70.00,140,Wellness Suppliers,29419000,Montelukast Sodium,Cipla Ltd,A4-S2,14,18,Respiratory,10mg,10 Tablets,8901031678901,35,350
+Ranitidine 150mg Tablet,RAN150-V89,19/07/2025,32.00,23.50,300,Delhi Pharma Distributors,29419000,Ranitidine HCl,GSK Pharma,B4-S3,30,12,Antacid,150mg,10 Tablets,8901031789012,75,750
+Amlodipine 5mg Tablet,AML5-W12,03/11/2026,22.00,16.00,450,Mumbai Medical Supplies,29333990,Amlodipine Besylate,Pfizer Ltd,C4-S1,45,5,Antihypertensive,5mg,10 Tablets,8901031890123,90,900
+Levothyroxine 50mcg Tablet,LEV50-X34,16/04/2025,38.00,28.00,200,Life Care Distributors,29419000,Levothyroxine Sodium,Abbott Healthcare,D4-S2,20,12,Hormone,50mcg,100 Tablets,8901031901234,50,500
+Salbutamol Inhaler 100mcg,SAL100-Y56,28/01/2026,145.00,108.00,60,Wellness Suppliers,30049099,Salbutamol Sulphate,GSK Pharma,E3-Inhaler,6,18,Inhaler,100mcg/dose,200 Doses,8901032012345,15,150

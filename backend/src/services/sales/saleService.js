@@ -356,6 +356,7 @@ class SaleService {
 
             // 4. Compute GST
             const gstResult = await this.computeGSTForItems(
+                saleInfo.storeId,
                 preparedItems,
                 store.state,
                 saleData.buyerGstin,
@@ -530,6 +531,7 @@ class SaleService {
 
         // Compute GST for items
         const gstResult = await this.computeGSTForItems(
+            saleInfo.storeId,
             items,
             store.state,
             saleData.buyerGstin,
@@ -638,8 +640,8 @@ class SaleService {
      * Compute GST for sale items
      * @private
      */
-    async computeGSTForItems(items, storeState, customerGstin = null, customerState = null) {
-        const storeId = items[0]?.storeId || items[0]?.drug?.storeId;
+    async computeGSTForItems(storeId, items, storeState, customerGstin = null, customerState = null) {
+        // storeId passed explicitly now
         const enableGSTBilling = storeId ? await configService.getEnableGSTBilling(storeId) : true;
 
         // Determine place of supply and whether to apply IGST
@@ -666,7 +668,10 @@ class SaleService {
 
             // Fallback: construct tax slab from drug's gstRate
             if (!taxSlab) {
-                const defaultGSTRate = await configService.getDefaultGSTRate(items[0].storeId || storeState);
+                // Use explicit storeId here!
+                const defaultGSTRate = await configService.getDefaultGSTRate(storeId || storeState);
+                // Note: storeState fallback is risky if not a storeID, but better to use storeId.
+
                 // If GST billing is disabled, rate is 0
                 const rate = enableGSTBilling ? (item.gstRate || item.drug?.gstRate || defaultGSTRate) : 0;
 

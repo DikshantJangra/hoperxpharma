@@ -149,7 +149,7 @@ class BehaviorRepository {
      * Log FEFO deviation
      */
     async logFEFODeviation(deviationData) {
-        return await prisma.fefoDeviation.create({
+        return await prisma.fEFODeviation.create({
             data: deviationData
         });
     }
@@ -172,7 +172,7 @@ class BehaviorRepository {
             })
         };
 
-        return await prisma.fefoDeviation.findMany({
+        return await prisma.fEFODeviation.findMany({
             where,
             orderBy: { createdAt: 'desc' },
             take: limit
@@ -183,7 +183,7 @@ class BehaviorRepository {
      * Count FEFO deviations
      */
     async countFEFODeviations(employeeId, storeId, startDate, endDate) {
-        return await prisma.fefoDeviation.count({
+        return await prisma.fEFODeviation.count({
             where: {
                 employeeId,
                 storeId,

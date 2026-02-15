@@ -6,14 +6,18 @@ import { useAuthStore } from "@/lib/store/auth-store";
 import { toast } from "react-hot-toast";
 
 interface RefillModalProps {
-  refillRecord: any; // The full adherence record
+  patient?: any;
+  refillRecord?: any; // The full adherence record
   onClose: (refreshed?: boolean) => void;
 }
 
-export default function RefillModal({ refillRecord, onClose }: RefillModalProps) {
+export default function RefillModal({ patient: initialPatient, refillRecord, onClose }: RefillModalProps) {
   const { primaryStore, user } = useAuthStore();
-  const patient = refillRecord.patient;
-  const prescription = refillRecord.prescription;
+
+  // Use either provided patient or the one from the refill record
+  const patient = refillRecord?.patient || initialPatient;
+  const prescription = refillRecord?.prescription || initialPatient?.latestPrescription;
+
 
   const [items, setItems] = useState<any[]>([]);
   const [batches, setBatches] = useState<Record<string, any[]>>({});
@@ -113,8 +117,8 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
     try {
       await patientsApi.processRefill(patient.id, {
         storeId: primaryStore?.id as string,
-        prescriptionId: prescription.id,
-        adherenceId: refillRecord.id,
+        prescriptionId: prescription?.id,
+        adherenceId: refillRecord?.id,
         items: dispenseItems,
         paymentMethod,
         soldBy: `${user?.firstName} ${user?.lastName}`.trim() || user?.email
@@ -138,6 +142,30 @@ export default function RefillModal({ refillRecord, onClose }: RefillModalProps)
         <div className="bg-white rounded-2xl p-8 flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-[#0ea5a3] border-t-transparent rounded-full animate-spin"></div>
           <p className="text-gray-600 font-medium font-outfit">Preparing Refill Profile...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!prescription) {
+    return (
+      <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 font-outfit">
+        <div className="bg-white rounded-2xl p-8 flex flex-col items-center gap-6 max-w-sm text-center">
+          <div className="w-16 h-16 bg-amber-50 rounded-2xl flex items-center justify-center mx-auto">
+            <FiAlertCircle className="text-amber-500" size={32} />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold text-slate-900">No Active Profile Found</h3>
+            <p className="text-slate-500 text-sm mt-2">
+              We couldn't find an active prescription to refill for {patient?.firstName || 'this patient'}. Please create a prescription first.
+            </p>
+          </div>
+          <button
+            onClick={() => onClose()}
+            className="w-full py-3 bg-slate-900 text-white rounded-xl font-bold hover:bg-slate-800 transition-colors"
+          >
+            Go Back
+          </button>
         </div>
       </div>
     );

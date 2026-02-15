@@ -13,7 +13,7 @@ class SupplierRepository {
             throw new Error('storeId is required for findSuppliers');
         }
 
-        const skip = (page - 1) * limit;
+        const skipValue = (parseInt(page) - 1) * parseInt(limit);
 
         const where = {
             storeId,
@@ -35,8 +35,8 @@ class SupplierRepository {
         const [suppliers, total] = await Promise.all([
             prisma.supplier.findMany({
                 where,
-                skip,
-                take: limit,
+                skip: skipValue,
+                take: parseInt(limit),
                 include: {
                     licenses: {
                         where: { validTo: { gte: new Date() } },

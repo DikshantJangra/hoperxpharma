@@ -16,8 +16,9 @@ import { usePatientSearch } from "@/hooks/usePatientSearch";
 import { usePatientHotkeys } from "@/hooks/usePatientHotkeys";
 import { useAuthStore } from "@/lib/store/auth-store";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { useImportStatus } from "@/hooks/useImportStatus";
 import { motion, AnimatePresence } from "framer-motion";
-import { FiChevronLeft, FiChevronRight, FiInbox } from "react-icons/fi";
+import { FiChevronLeft, FiChevronRight, FiInbox, FiLoader, FiRefreshCw } from "react-icons/fi";
 
 function PatientsListPageContent() {
   const searchParams = useSearchParams();
@@ -53,6 +54,17 @@ function PatientsListPageContent() {
   const [selectedRows, setSelectedRows] = React.useState<string[]>([]);
   const [showFilters, setShowFilters] = React.useState(false);
   const [searchQuery, setSearchQuery] = React.useState("");
+
+  const {
+    progress: importProgress,
+    isImporting,
+    isCompleted: importCompleted,
+    isFailed: importFailed,
+    summary: importSummary,
+    duration: importDuration,
+    dismissed: importDismissed,
+    dismiss: dismissImport,
+  } = useImportStatus();
 
   usePatientHotkeys({
     onSearch: () => {
@@ -136,6 +148,124 @@ function PatientsListPageContent() {
                         onExport={() => { }}
                         onMessage={() => { }}
                       />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Import In-Progress Banner */}
+                <AnimatePresence>
+                  {isImporting && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="bg-blue-50 border border-blue-100 rounded-2xl p-4 flex items-center gap-4 text-blue-900 mb-6"
+                    >
+                      <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-sm">
+                        <FiRefreshCw className="animate-spin text-blue-600" />
+                      </div>
+                      <div className="flex-1">
+                        <h4 className="text-sm font-bold text-blue-900">Data Import In Progress...</h4>
+                        <p className="text-xs text-blue-700 mt-0.5">
+                          {importProgress?.patients?.status === 'IN_PROGRESS'
+                            ? `Importing patients${importProgress.patients.count ? ` (${importProgress.patients.count} records)` : ''}...`
+                            : importProgress?.sales?.status === 'IN_PROGRESS'
+                              ? 'Importing sales data...'
+                              : importProgress?.inventory?.status === 'IN_PROGRESS'
+                                ? 'Importing inventory...'
+                                : importProgress?.suppliers?.status === 'IN_PROGRESS'
+                                  ? 'Importing suppliers...'
+                                  : 'Processing background imports...'
+                          }
+                        </p>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Import Completed Summary Banner */}
+                <AnimatePresence>
+                  {importCompleted && importSummary && !importDismissed && !isImporting && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="bg-emerald-50 border border-emerald-200 rounded-2xl p-5 mb-6"
+                    >
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-9 h-9 bg-emerald-100 rounded-xl flex items-center justify-center">
+                            <svg className="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                          </div>
+                          <div>
+                            <h4 className="text-sm font-bold text-emerald-900">Data Import Complete</h4>
+                            <p className="text-xs text-emerald-700 mt-0.5">
+                              Finished in {importDuration ? `${Math.round(importDuration)}s` : 'a moment'}
+                            </p>
+                          </div>
+                        </div>
+                        <button onClick={dismissImport} className="text-emerald-400 hover:text-emerald-600 transition-colors p-1">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {importSummary.suppliers && (
+                          <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Suppliers</p>
+                            <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.suppliers.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.suppliers.total}</span></p>
+                            {importSummary.suppliers.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.suppliers.failCount} failed</p>}
+                          </div>
+                        )}
+                        {importSummary.inventory && (
+                          <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Inventory</p>
+                            <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.inventory.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.inventory.total}</span></p>
+                            {importSummary.inventory.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.inventory.failCount} failed</p>}
+                          </div>
+                        )}
+                        {importSummary.patients && (
+                          <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Patients</p>
+                            <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.patients.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.patients.total}</span></p>
+                            {importSummary.patients.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.patients.failCount} failed</p>}
+                          </div>
+                        )}
+                        {importSummary.sales && (
+                          <div className="bg-white rounded-xl p-3 border border-emerald-100">
+                            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Sales</p>
+                            <p className="text-lg font-black text-gray-900 mt-0.5">{importSummary.sales.successCount}<span className="text-xs font-medium text-gray-400">/{importSummary.sales.total}</span></p>
+                            {importSummary.sales.failCount > 0 && <p className="text-[10px] text-red-500 font-semibold">{importSummary.sales.failCount} failed</p>}
+                          </div>
+                        )}
+                      </div>
+                      <button onClick={() => { refreshList(); dismissImport(); }} className="mt-3 px-4 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700 transition-colors shadow-sm">
+                        Refresh Patient List
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
+                {/* Import Failed Banner */}
+                <AnimatePresence>
+                  {importFailed && !importDismissed && !isImporting && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -10 }}
+                      className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center gap-4 text-red-900 mb-6"
+                    >
+                      <div className="w-10 h-10 bg-red-100 rounded-xl flex items-center justify-center">
+                        <svg className="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                      </div>
+                      <div className="flex-1">
+                        <h4 className="text-sm font-bold text-red-900">Data Import Failed</h4>
+                        <p className="text-xs text-red-700 mt-0.5">
+                          {importProgress?.global?.error || 'An unexpected error occurred during import. Check alerts for details.'}
+                        </p>
+                      </div>
+                      <button onClick={dismissImport} className="px-3 py-1.5 bg-white rounded-lg text-xs font-bold text-red-700 hover:bg-red-50 transition-colors border border-red-200 shadow-sm">
+                        Dismiss
+                      </button>
                     </motion.div>
                   )}
                 </AnimatePresence>

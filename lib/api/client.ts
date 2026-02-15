@@ -182,10 +182,11 @@ async function handleRefreshError(error: any) {
 
 async function baseFetch(
     endpoint: string,
-    options: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number } = {}
+    options: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number; _isRetry?: boolean } = {}
 ): Promise<any> {
-    // CRITICAL: Only refresh for non-auth endpoints AND only if we have a token
-    const shouldRefresh = !endpoint.includes('/auth/') && tokenManager.getAccessToken();
+    const hasToken = !!tokenManager.getAccessToken();
+    const hasLoggedInCookie = typeof document !== 'undefined' && document.cookie.includes('logged_in=true');
+    const shouldRefresh = !endpoint.includes('/auth/') && (hasToken || hasLoggedInCookie);
 
     if (shouldRefresh) {
         try {
@@ -237,6 +238,23 @@ async function baseFetch(
             // it means our token is invalid/expired and refresh failed or wasn't tried.
             // We must force a logout to prevent infinite error loops.
             if (response.status === 401 && !endpoint.includes('/auth/') && !endpoint.includes('/platform/setup/')) {
+                // Determine if we should attempt a refresh and retry
+                const canRetry = !options._isRetry;
+
+                if (canRetry) {
+                    console.log(`401 Received for ${endpoint} - attempting refresh and retry...`);
+                    try {
+                        // This will either use the existing refresh promise or start a new one
+                        await refreshTokenIfNeeded();
+
+                        // Retry the request with a flag to prevent infinite loops
+                        return baseFetch(endpoint, { ...options, _isRetry: true } as any);
+                    } catch (refreshError) {
+                        console.error('Refresh failed after 401:', refreshError);
+                        // Fall through to logout
+                    }
+                }
+
                 console.error('Received 401 from API - forcing logout');
 
                 // Clear tokens immediately

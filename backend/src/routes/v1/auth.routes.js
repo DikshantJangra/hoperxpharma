@@ -181,8 +181,8 @@ router.get('/google/callback', (req, res, next) => {
         // Instead, pass tokens in URL and let frontend set them via /auth/set-session endpoint
         // This is more reliable than trying to set cookies during OAuth redirect
 
-        // Check if user needs onboarding (no stores)
-        const needsOnboarding = !user.storeUsers || user.storeUsers.length === 0;
+        // Check if user needs onboarding (no stores OR onboarding not complete)
+        const needsOnboarding = (!user.storeUsers || user.storeUsers.length === 0) || (user.onboarding && !user.onboarding.isComplete);
 
         // Ensure FRONTEND_URL is defined
         const frontendUrl = process.env.FRONTEND_URL;

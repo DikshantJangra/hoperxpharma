@@ -32,7 +32,10 @@ export interface StoreData {
     profilePic?: string;
     profileBio?: string;
     contactName?: string;
+    ownerFirstName?: string;
+    ownerLastName?: string;
     storeLogo?: string;
+    approvalPin?: string;
 }
 
 export interface LicenseData {
