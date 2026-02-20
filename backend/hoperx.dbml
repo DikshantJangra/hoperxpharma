@@ -1,0 +1,2333 @@
+// HopeRx Pharma Database Schema (DBML)
+// Paste this into dbdiagram.io
+
+Table User {
+  id String [pk, note: "Auto-generated"]
+  email String [unique]
+  phoneNumber String [unique]
+  passwordHash String 
+  firstName String 
+  lastName String 
+  role UserRole [default: PHARMACIST]
+  isActive Boolean [default: true]
+  isEmailVerified Boolean [default: false]
+  pinAttempts Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table OnboardingProgress {
+  id String [pk, note: "Auto-generated"]
+  userId String [unique]
+  currentStep Int [default: 1]
+  data Json 
+  isComplete Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table MagicLink {
+  id String [pk, note: "Auto-generated"]
+  email String 
+  token String [unique]
+  expiresAt DateTime 
+  used Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+}
+
+Table Role {
+  id String [pk, note: "Auto-generated"]
+  name String [unique]
+  builtIn Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Permission {
+  id String [pk, note: "Auto-generated"]
+  code String [unique]
+  name String 
+  category String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table RolePermission {
+  roleId String 
+  permissionId String 
+}
+
+Table StoreUser {
+  userId String 
+  storeId String 
+  isPrimary Boolean [default: false]
+  assignedAt DateTime [default: `now()`]
+}
+
+Table UserRoleAssignment {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  roleId String 
+  assignedAt DateTime [default: `now()`]
+}
+
+Table AdminPin {
+  id String [pk, note: "Auto-generated"]
+  userId String [unique]
+  pinHash String 
+  salt String 
+  failedAttempts Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table BusinessTypeConfig {
+  id String [pk, note: "Auto-generated"]
+  businessType String [unique]
+  featureConfig Json 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Store {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  displayName String 
+  email String [unique]
+  phoneNumber String 
+  addressLine1 String 
+  city String 
+  state String 
+  pinCode String 
+  is24x7 Boolean [default: false]
+  homeDelivery Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  isDemo Boolean [default: false]
+  rxNumberCounter Int [default: 0]
+}
+
+Table StoreCreditPolicy {
+  id String [pk, note: "Auto-generated"]
+  storeId String [unique]
+  maxCreditIdentified Decimal [default: 0.00]
+  maxCreditEstablished Decimal [default: 500.00]
+  maxCreditTrusted Decimal [default: 1500.00]
+  gracePeriodDays Int [default: 3]
+  lateAfterDays Int [default: 7]
+  autoSuspendAfterLates Int [default: 3]
+  minOnTimeRate Float [default: 0.7]
+  minVisitsEstablished Int [default: 2]
+  minVisitsTrusted Int [default: 6]
+  minDaysSinceFirstVisit Int [default: 30]
+  riskTolerance RiskTolerance [default: MEDIUM]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table StoreLicense {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  type String 
+  number String 
+  validFrom DateTime 
+  validTo DateTime 
+  status String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table StoreOperatingHours {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  dayOfWeek Int 
+  openTime String 
+  closeTime String 
+  isClosed Boolean [default: false]
+}
+
+Table StoreSettings {
+  id String [pk, note: "Auto-generated"]
+  storeId String [unique]
+  lowStockThreshold Int [default: 10]
+  nearExpiryThreshold Int [default: 90]
+  defaultUoM String [default: "Units"]
+  defaultGSTSlab String [default: "12"]
+  batchTracking Boolean [default: true]
+  autoGenerateCodes Boolean [default: true]
+  purchaseRounding Boolean [default: true]
+  allowNegativeStock Boolean [default: false]
+  invoiceFormat String [default: "INV-{YY}{MM}-{SEQ:4}"]
+  paymentMethods String [default: "Cash"]
+  billingType String [default: "MRP-based"]
+  printFormat String [default: "Thermal"]
+  footerText String [default: "Thank you for your business!"]
+  autoRounding Boolean [default: true]
+  defaultCustomerType String [default: "Walk-in"]
+  enableGSTBilling Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  workbenchMode String [default: "SIMPLE"]
+}
+
+Table HardwareDevice {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  type String 
+  status String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table SubscriptionPlan {
+  id String [pk, note: "Auto-generated"]
+  name String [unique]
+  displayName String 
+  price Decimal 
+  currency String [default: "INR"]
+  billingCycle String 
+  multiStore Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Subscription {
+  id String [pk, note: "Auto-generated"]
+  storeId String [unique]
+  status SubscriptionStatus [default: TRIAL]
+  currentPeriodStart DateTime 
+  currentPeriodEnd DateTime 
+  autoRenew Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  billingCycle String [default: "monthly"]
+  welcomeShown Boolean [default: false]
+}
+
+Table UsageQuota {
+  id String [pk, note: "Auto-generated"]
+  subscriptionId String [unique]
+  patientCountUsed Int [default: 0]
+  prescriptionCountUsed Int [default: 0]
+  storageMbUsed Int [default: 0]
+  resetsAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Payment {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  amount Decimal 
+  currency String [default: "INR"]
+  status String 
+  razorpayOrderId String [unique]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  amountPaise Int 
+}
+
+Table PaymentEvent {
+  id String [pk, note: "Auto-generated"]
+  paymentId String 
+  eventType String 
+  eventSource String 
+  newStatus String 
+  createdAt DateTime [default: `now()`]
+  createdBy String 
+}
+
+Table WebhookEvent {
+  id String [pk, note: "Auto-generated"]
+  razorpayEventId String [unique]
+  eventType String 
+  signature String 
+  rawPayload Json 
+  processed Boolean [default: false]
+  receivedAt DateTime [default: `now()`]
+}
+
+Table PaymentReconciliation {
+  id String [pk, note: "Auto-generated"]
+  paymentId String 
+  attemptNumber Int 
+  status String 
+  attemptedAt DateTime [default: `now()`]
+}
+
+Table IdempotencyCache {
+  id String [pk, note: "Auto-generated"]
+  key String [unique]
+  statusCode Int 
+  responseBody Json 
+  createdAt DateTime [default: `now()`]
+  expiresAt DateTime 
+}
+
+Table Patient {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  firstName String 
+  lastName String 
+  phoneNumber String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  lifecycleStage PatientLifecycleStage [default: IDENTIFIED]
+  creditEnabled Boolean [default: false]
+  profileStrength Int [default: 0]
+  creditLimit Decimal [default: 0.00]
+  currentBalance Decimal [default: 0.00]
+  visitCount Int [default: 0]
+}
+
+Table SavedFilter {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  userId String 
+  filters Json 
+  type String [default: "filter"]
+  alertEnabled Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table PatientConsent {
+  id String [pk, note: "Auto-generated"]
+  patientId String 
+  type String 
+  status String 
+  grantedDate DateTime [default: `now()`]
+}
+
+Table PatientInsurance {
+  id String [pk, note: "Auto-generated"]
+  patientId String 
+  provider String 
+  policyNumber String 
+  validUntil DateTime 
+  status String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table PatientAdherence {
+  id String [pk, note: "Auto-generated"]
+  patientId String 
+  prescriptionId String 
+  expectedRefillDate DateTime 
+  adherenceRate Float 
+  createdAt DateTime [default: `now()`]
+}
+
+Table InteractionCheckLog {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  checkedBy String 
+  hasInteractions Boolean 
+  createdAt DateTime [default: `now()`]
+}
+
+Table CustomerLedger {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  patientId String 
+  type LedgerType 
+  amount Decimal 
+  balanceAfter Decimal 
+  referenceType LedgerReferenceType 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Drug {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  gstRate Decimal [default: 0]
+  requiresPrescription Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  storeId String 
+  ingestionStatus DrugIngestionStatus [default: SALT_PENDING]
+}
+
+Table TaxSlab {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  rate Decimal 
+  taxType String 
+  isActive Boolean [default: true]
+  isSplit Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table HsnCode {
+  id String [pk, note: "Auto-generated"]
+  code String 
+  description String 
+  taxSlabId String 
+  isActive Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table TaxRate {
+  id String [pk, note: "Auto-generated"]
+  hsnCode String [unique]
+  gstRate Decimal 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table InventoryBatch {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  drugId String 
+  batchNumber String 
+  expiryDate DateTime 
+  mrp Decimal 
+  purchasePrice Decimal 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  baseUnitQuantity Decimal [default: 0]
+  baseUnitReserved Decimal [default: 0]
+  looseTabletsCount Int [default: 0]
+  partialStripsCount Int [default: 0]
+}
+
+Table StockMovement {
+  id String [pk, note: "Auto-generated"]
+  batchId String 
+  movementType String 
+  quantity Int 
+  createdAt DateTime [default: `now()`]
+}
+
+Table StockAdjustment {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  batchId String 
+  quantityAdjusted Int 
+  reason String 
+  userId String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table StockAlert {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  drugId String 
+  alertType String 
+  status String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table InventoryCount {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  countDate DateTime 
+  countedBy String 
+  status String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table InventoryForecast {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  drugId String 
+  forecastDate DateTime 
+  predictedDemand Int 
+  confidence Float 
+  algorithm String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Prescription {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  patientId String 
+  source String [default: "manual"]
+  priority String [default: "Normal"]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  controlledFlag Boolean [default: false]
+  prescriptionNumber String 
+  type PrescriptionType [default: REGULAR]
+  issueDate DateTime [default: `now()`]
+  expiryDate DateTime 
+  totalRefills Int [default: 0]
+  status PrescriptionStatus [default: DRAFT]
+}
+
+Table PrescriptionItem {
+  id String [pk, note: "Auto-generated"]
+  prescriptionId String 
+  drugId String 
+  quantityPrescribed Int 
+  isControlled Boolean [default: false]
+}
+
+Table Prescriber {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  licenseNumber String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  storeId String 
+}
+
+Table PrescriptionVersion {
+  id String [pk, note: "Auto-generated"]
+  prescriptionId String 
+  versionNumber Int 
+  createdBy String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table PrescriptionItemVersion {
+  id String [pk, note: "Auto-generated"]
+  prescriptionVersionId String 
+  drugId String 
+  quantityPrescribed Int 
+  substitutionAllowed Boolean [default: true]
+  isControlled Boolean [default: false]
+  refillsAllowed Int [default: 0]
+}
+
+Table Refill {
+  id String [pk, note: "Auto-generated"]
+  prescriptionId String 
+  refillNumber Int 
+  authorizedQty Int 
+  dispensedQty Int [default: 0]
+  remainingQty Int 
+  status RefillStatus [default: AVAILABLE]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table RefillItem {
+  id String [pk, note: "Auto-generated"]
+  refillId String 
+  prescriptionItemId String 
+  quantityDispensed Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Dispense {
+  id String [pk, note: "Auto-generated"]
+  refillId String 
+  prescriptionVersionId String 
+  status DispenseStatus [default: QUEUED]
+  queuedAt DateTime [default: `now()`]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table PrescriptionFile {
+  id String [pk, note: "Auto-generated"]
+  prescriptionId String 
+  fileUrl String 
+  uploadedBy String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table DispenseEvent {
+  id String [pk, note: "Auto-generated"]
+  prescriptionId String 
+  workflowStatus DispenseWorkflowStatus [default: INTAKE]
+  createdAt DateTime [default: `now()`]
+}
+
+Table DispenseItem {
+  id String [pk, note: "Auto-generated"]
+  dispenseEventId String 
+  batchId String 
+  quantityDispensed Int 
+}
+
+Table Shift {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  startTime String 
+  endTime String 
+  isActive Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table AttendanceLog {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  storeId String 
+  checkInTime DateTime 
+  status String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table StaffDocument {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  documentType String 
+  fileUrl String 
+  status String [default: "ACTIVE"]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table PerformanceMetric {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  storeId String 
+  date DateTime 
+  salesAmount Decimal 
+  hoursWorked Float 
+  prescriptionsProcessed Int [default: 0]
+  prescriptionsVerified Int [default: 0]
+  prescriptionsRejected Int [default: 0]
+  createdAt DateTime [default: `now()`]
+}
+
+Table DispenseWorkflowStep {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  stepName String 
+  isRequired Boolean [default: true]
+  order Int 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Supplier {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  category String 
+  status String 
+  contactName String 
+  phoneNumber String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  storeId String 
+}
+
+Table SupplierLicense {
+  id String [pk, note: "Auto-generated"]
+  supplierId String 
+  type String 
+  number String 
+  validFrom DateTime 
+  validTo DateTime 
+}
+
+Table PurchaseOrder {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  supplierId String 
+  poNumber String [unique]
+  status POStatus [default: DRAFT]
+  orderDate DateTime [default: `now()`]
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  currency String [default: "INR"]
+  createdBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table POAttachment {
+  id String [pk, note: "Auto-generated"]
+  purchaseOrderId String 
+  fileName String 
+  fileType String 
+  mimeType String 
+  originalSize BigInt 
+  compressedSize BigInt 
+  r2Key String 
+  url String 
+  uploadedAt DateTime [default: `now()`]
+  uploadedBy String 
+}
+
+Table PurchaseOrderItem {
+  id String [pk, note: "Auto-generated"]
+  poId String 
+  drugId String 
+  quantity Int 
+  receivedQty Int [default: 0]
+  packSize Int [default: 1]
+  packUnit String [default: "Strip"]
+  unitPrice Decimal 
+  discountPercent Decimal [default: 0]
+  gstPercent Decimal 
+  lineTotal Decimal 
+}
+
+Table POReceipt {
+  id String [pk, note: "Auto-generated"]
+  poId String 
+  receiptDate DateTime [default: `now()`]
+  receivedBy String 
+  itemsReceived Json 
+  createdAt DateTime [default: `now()`]
+}
+
+Table POTemplate {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  createdBy String 
+  isActive Boolean [default: true]
+  usageCount Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table POTemplateItem {
+  id String [pk, note: "Auto-generated"]
+  templateId String 
+  drugId String 
+  quantity Int 
+  discountPercent Decimal [default: 0]
+}
+
+Table GoodsReceivedNote {
+  id String [pk, note: "Auto-generated"]
+  grnNumber String [unique]
+  poId String 
+  storeId String 
+  supplierId String 
+  status GRNStatus [default: DRAFT]
+  receivedBy String 
+  receivedDate DateTime [default: `now()`]
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table GRNAttachment {
+  id String [pk, note: "Auto-generated"]
+  grnId String 
+  fileName String 
+  fileType String 
+  mimeType String 
+  originalSize BigInt 
+  compressedSize BigInt 
+  r2Key String 
+  url String 
+  uploadedAt DateTime [default: `now()`]
+  uploadedBy String 
+}
+
+Table GRNItem {
+  id String [pk, note: "Auto-generated"]
+  grnId String 
+  poItemId String 
+  drugId String 
+  orderedQty Int 
+  receivedQty Int 
+  freeQty Int [default: 0]
+  rejectedQty Int [default: 0]
+  batchNumber String 
+  mrp Decimal 
+  unitPrice Decimal 
+  discountPercent Decimal [default: 0]
+  gstPercent Decimal 
+  lineTotal Decimal 
+  discountType String [default: "BEFORE_GST"]
+  isSplit Boolean [default: false]
+}
+
+Table GRNDiscrepancy {
+  id String [pk, note: "Auto-generated"]
+  grnId String 
+  reason DiscrepancyReason 
+  discrepancyQty Int 
+  description String 
+  debitNoteGenerated Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+}
+
+Table ConsolidatedInvoice {
+  id String [pk, note: "Auto-generated"]
+  invoiceNumber String [unique]
+  storeId String 
+  invoiceDate DateTime [default: `now()`]
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  type ConsolidatedInvoiceType [default: SINGLE_SUPPLIER]
+  status ConsolidatedInvoiceStatus [default: DRAFT]
+  createdBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  adjustments Decimal [default: 0]
+  paidAmount Decimal [default: 0]
+  paymentStatus PaymentStatus [default: UNPAID]
+}
+
+Table ConsolidatedInvoiceGRN {
+  id String [pk, note: "Auto-generated"]
+  consolidatedInvoiceId String 
+  grnId String 
+}
+
+Table ConsolidatedInvoiceItem {
+  id String [pk, note: "Auto-generated"]
+  consolidatedInvoiceId String 
+  drugId String 
+  drugName String 
+  unit String 
+  unitPrice Decimal 
+  gstPercent Decimal 
+  discountPercent Decimal [default: 0]
+  subtotal Decimal 
+  taxAmount Decimal 
+  lineTotal Decimal 
+  billedQty Int 
+  freeQty Int [default: 0]
+  isDisputed Boolean [default: false]
+  isExcluded Boolean [default: false]
+  receivedQty Int 
+}
+
+Table SupplierInvoicePayment {
+  id String [pk, note: "Auto-generated"]
+  consolidatedInvoiceId String 
+  amount Decimal 
+  paymentDate DateTime 
+  paymentMethod PaymentMethod 
+  createdAt DateTime [default: `now()`]
+  createdBy String 
+}
+
+Table SupplierReturn {
+  id String [pk, note: "Auto-generated"]
+  returnNumber String [unique]
+  poId String 
+  storeId String 
+  supplierId String 
+  status ReturnStatus [default: PENDING]
+  reason String 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  requestedBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table SupplierReturnItem {
+  id String [pk, note: "Auto-generated"]
+  returnId String 
+  drugId String 
+  batchNumber String 
+  expiryDate DateTime 
+  quantity Int 
+  unitPrice Decimal 
+  lineTotal Decimal 
+  reason ReturnReason 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Sale {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  invoiceNumber String [unique]
+  invoiceType InvoiceType [default: RECEIPT]
+  subtotal Decimal 
+  discountAmount Decimal [default: 0]
+  taxAmount Decimal 
+  roundOff Decimal [default: 0]
+  total Decimal 
+  soldBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  status SaleStatus [default: COMPLETED]
+  balance Decimal [default: 0.00]
+  paymentStatus PaymentStatus [default: PAID]
+  cessAmount Decimal [default: 0]
+  cgstAmount Decimal [default: 0]
+  igstAmount Decimal [default: 0]
+  isIgst Boolean [default: false]
+  sgstAmount Decimal [default: 0]
+  taxableAmount Decimal [default: 0]
+}
+
+Table SaleItem {
+  id String [pk, note: "Auto-generated"]
+  saleId String 
+  drugId String 
+  batchId String 
+  quantity Int 
+  mrp Decimal 
+  discount Decimal [default: 0]
+  gstRate Decimal 
+  lineTotal Decimal 
+  cessAmount Decimal [default: 0]
+  cgstAmount Decimal [default: 0]
+  igstAmount Decimal [default: 0]
+  sgstAmount Decimal [default: 0]
+  taxableAmount Decimal [default: 0]
+  isPartialSale Boolean [default: false]
+  scanned Boolean [default: false]
+}
+
+Table PaymentSplit {
+  id String [pk, note: "Auto-generated"]
+  saleId String 
+  paymentMethod PaymentMethod 
+  amount Decimal 
+  createdAt DateTime [default: `now()`]
+}
+
+Table InvoiceAllocation {
+  id String [pk, note: "Auto-generated"]
+  saleId String 
+  ledgerId String 
+  amount Decimal 
+  createdAt DateTime [default: `now()`]
+}
+
+Table SaleDraft {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  draftNumber String [unique]
+  items Json 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  createdBy String 
+  expiresAt DateTime 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table SaleRefund {
+  id String [pk, note: "Auto-generated"]
+  refundNumber String [unique]
+  originalSaleId String 
+  storeId String 
+  refundAmount Decimal 
+  refundReason String 
+  status RefundStatus [default: PENDING]
+  requestedBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table SaleRefundItem {
+  id String [pk, note: "Auto-generated"]
+  refundId String 
+  saleItemId String 
+  drugId String 
+  batchId String 
+  quantity Int 
+  refundAmount Decimal 
+  isResellable Boolean [default: false]
+  reason String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Expense {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  vendorName String 
+  invoiceNumber String 
+  invoiceDate DateTime 
+  grossAmount Decimal 
+  gstAmount Decimal 
+  tdsAmount Decimal [default: 0]
+  netAmount Decimal 
+  categoryId String 
+  status ExpenseStatus [default: DRAFT]
+  createdBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table ExpenseCategory {
+  id String [pk, note: "Auto-generated"]
+  name String [unique]
+  createdAt DateTime [default: `now()`]
+}
+
+Table Claim {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  type String 
+  reason String 
+  amount Decimal 
+  status String 
+  createdBy String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Reconciliation {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  reconcileDate DateTime 
+  expectedCash Decimal 
+  actualCash Decimal 
+  difference Decimal 
+  cardAmount Decimal 
+  upiAmount Decimal 
+  walletAmount Decimal 
+  reconciledBy String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table OCRJob {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  documentUrl String 
+  documentType String 
+  status String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table BankAccount {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  accountNumber String 
+  bankName String 
+  ifscCode String 
+  accountType String 
+  balance Decimal 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table BankTransaction {
+  id String [pk, note: "Auto-generated"]
+  accountId String 
+  txnDate DateTime 
+  amount Decimal 
+  direction String 
+  description String 
+  bankReference String 
+  status String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table MatchSuggestion {
+  id String [pk, note: "Auto-generated"]
+  bankTxnId String 
+  candidateType String 
+  candidateId String 
+  score Float 
+  reason String 
+}
+
+Table PaymentGateway {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  provider String 
+  status String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table GatewayTransaction {
+  id String [pk, note: "Auto-generated"]
+  gatewayId String 
+  providerTxnId String [unique]
+  amount Decimal 
+  currency String [default: "INR"]
+  status String 
+  paymentMethod String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Settlement {
+  id String [pk, note: "Auto-generated"]
+  gatewayId String 
+  settlementId String [unique]
+  amount Decimal 
+  fee Decimal 
+  tax Decimal 
+  netAmount Decimal 
+  status String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table WebhookLog {
+  id String [pk, note: "Auto-generated"]
+  gatewayId String 
+  event String 
+  payload Json 
+  status String 
+  retryCount Int [default: 0]
+  createdAt DateTime [default: `now()`]
+}
+
+Table GSTLedgerEntry {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  date DateTime [default: `now()`]
+  eventId String 
+  eventType GSTEventType 
+  hsnCode String 
+  taxableValue Decimal 
+  cgstAmount Decimal [default: 0]
+  sgstAmount Decimal [default: 0]
+  igstAmount Decimal [default: 0]
+  cessAmount Decimal [default: 0]
+  itcEligible Boolean [default: false]
+  itcStatus GSTItcStatus [default: INELIGIBLE]
+  reconciled Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table GSTPeriodSnapshot {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  period String 
+  version Int [default: 1]
+  status GSTFilingStatus [default: DRAFT]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table GSTErrorLog {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  severity String [default: "ERROR"]
+  errorCode String 
+  errorMessage String 
+  resolved Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+}
+
+Enum GSTEventType {
+  "SALE"
+  "PURCHASE"
+  "SALE_RETURN"
+  "PURCHASE_RETURN"
+  "EXPENSE"
+  "STOCK_TRANSFER"
+  "WRITEOFF"
+}
+
+Enum GSTItcStatus {
+  "INELIGIBLE"
+  "PROVISIONAL"
+  "CONFIRMED"
+  "REVERSED"
+  "BLOCKED"
+}
+
+Enum GSTFilingStatus {
+  "DRAFT"
+  "GENERATED"
+  "VALIDATED"
+  "FILED"
+}
+
+Table IRN {
+  id String [pk, note: "Auto-generated"]
+  saleId String [unique]
+  irn String [unique]
+  ackNo String 
+  ackDate DateTime 
+  createdAt DateTime [default: `now()`]
+}
+
+Table ComplianceCheck {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  checkType String 
+  status String 
+  findings Json 
+  checkedAt DateTime [default: `now()`]
+}
+
+Table WhatsAppAccount {
+  id String [pk, note: "Auto-generated"]
+  storeId String [unique]
+  status WhatsAppStatus [default: DISCONNECTED]
+  businessVerified Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table MarginLedger {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  saleId String 
+  saleItemId String 
+  batchId String 
+  drugId String 
+  costPrice Decimal 
+  sellingPrice Decimal 
+  taxAmount Decimal 
+  quantity Decimal 
+  totalCost Decimal 
+  totalRevenue Decimal 
+  marginAmount Decimal 
+  marginPercent Decimal 
+  isProvisional Boolean [default: false]
+  type String [default: "SALE"]
+  finalizedAt DateTime [default: `now()`]
+  createdAt DateTime [default: `now()`]
+}
+
+Table Conversation {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  whatsappAccountId String 
+  phoneNumber String 
+  status String [default: "open"]
+  unreadCount Int [default: 0]
+  sessionActive Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Message {
+  id String [pk, note: "Auto-generated"]
+  conversationId String 
+  storeId String 
+  direction MessageDirection 
+  type MessageType 
+  createdAt DateTime [default: `now()`]
+}
+
+Table WhatsAppTemplate {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  language String [default: "en"]
+  category String [default: "MARKETING"]
+  body String 
+  status String [default: "PENDING"]
+  usageCount Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table WhatsAppOutboundQueue {
+  id BigInt [pk, increment]
+  storeId String 
+  payload Json 
+  attemptCount Int [default: 0]
+  maxAttempts Int [default: 3]
+  runAfter DateTime [default: `now()`]
+  status String [default: "pending"]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table WhatsAppFlow {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  trigger String 
+  nodes Json 
+  active Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table WhatsAppConsent {
+  id String [pk, note: "Auto-generated"]
+  patientId String 
+  method String 
+  source String 
+  scope String 
+  grantedAt DateTime [default: `now()`]
+}
+
+Table EmailMessageLog {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  to String 
+  providerMsgId String 
+  sentAt DateTime [default: `now()`]
+}
+
+Table SMSMessageLog {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  to String 
+  providerMsgId String 
+  sentAt DateTime [default: `now()`]
+}
+
+Table Campaign {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  channel String 
+  status String 
+  targetAudience Json 
+  messageContent String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table CampaignTarget {
+  id String [pk, note: "Auto-generated"]
+  campaignId String 
+  patientId String 
+  status String 
+}
+
+Table Coupon {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  code String [unique]
+  type String 
+  value Decimal 
+  validFrom DateTime 
+  validTo DateTime 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table CouponUsage {
+  id String [pk, note: "Auto-generated"]
+  couponId String 
+  saleId String 
+  discountAmount Decimal 
+  usedAt DateTime [default: `now()`]
+}
+
+Table LoyaltyProgram {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  tierName String 
+  pointsRequired Int 
+  benefits String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table AuditLog {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  action String 
+  entityType String 
+  entityId String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table AccessLog {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  eventType String 
+  ipAddress String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Alert {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  type String 
+  severity AlertSeverity 
+  title String 
+  description String 
+  source String 
+  status AlertStatus [default: NEW]
+  createdAt DateTime [default: `now()`]
+  blockAction Boolean [default: false]
+  category AlertCategory [default: INVENTORY]
+  priority AlertPriority [default: MEDIUM]
+}
+
+Table AlertPreference {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  storeId String 
+  category AlertCategory 
+  enabled Boolean [default: true]
+  digestMode Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table BarcodeRegistry {
+  id String [pk, note: "Auto-generated"]
+  barcode String [unique]
+  batchId String 
+  barcodeType String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table ScanAudit {
+  id String [pk, note: "Auto-generated"]
+  employeeId String 
+  scannedAt DateTime [default: `now()`]
+  scanType String 
+  storeId String 
+}
+
+Table FEFODeviation {
+  id String [pk, note: "Auto-generated"]
+  saleId String 
+  drugId String 
+  recommendedBatchId String 
+  actualBatchId String 
+  deviationDays Int 
+  employeeId String 
+  storeId String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table EmployeeBehaviorMetric {
+  id String [pk, note: "Auto-generated"]
+  employeeId String 
+  storeId String 
+  date DateTime 
+  scanBypassCount Int [default: 0]
+  voidCount Int [default: 0]
+  overrideCount Int [default: 0]
+  fefoDeviationCount Int [default: 0]
+  manualEntryCount Int [default: 0]
+  totalSalesCount Int [default: 0]
+  manualEntryRate Float [default: 0]
+  anomalyScore Float [default: 0]
+  lastCalculatedAt DateTime 
+}
+
+Table OperationOverride {
+  id String [pk, note: "Auto-generated"]
+  employeeId String 
+  storeId String 
+  overrideType String 
+  entityType String 
+  entityId String 
+  reason String 
+  timestamp DateTime [default: `now()`]
+}
+
+Table Location {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  displayName String 
+  type String 
+  isActive Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table LocationMapping {
+  id String [pk, note: "Auto-generated"]
+  drugId String 
+  locationId String 
+  storeId String 
+  isPrimary Boolean [default: false]
+  lastRestockAt DateTime [default: `now()`]
+  createdAt DateTime [default: `now()`]
+}
+
+Table LocationMismatch {
+  id String [pk, note: "Auto-generated"]
+  saleId String 
+  drugId String 
+  storeId String 
+  expectedLocationId String 
+  detectedAt DateTime [default: `now()`]
+}
+
+Table PartialStripInventory {
+  id String [pk, note: "Auto-generated"]
+  batchId String 
+  storeId String 
+  stripIdentifier String 
+  totalTablets Int 
+  tabletsRemaining Int 
+  firstOpenedAt DateTime [default: `now()`]
+  lastSoldAt DateTime 
+}
+
+Table APIKey {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  keyPrefix String 
+  keyHash String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table APIRequest {
+  id String [pk, note: "Auto-generated"]
+  apiKeyId String 
+  endpoint String 
+  method String 
+  statusCode Int 
+  responseTime Int 
+  ipAddress String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table WebhookEndpoint {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  url String 
+  secret String 
+  active Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table BackupPlan {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  name String 
+  frequency String 
+  retentionDays Int 
+  includeDocuments Boolean [default: true]
+  active Boolean [default: true]
+  nextRunAt DateTime 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table BackupSnapshot {
+  id String [pk, note: "Auto-generated"]
+  planId String 
+  storeId String 
+  size BigInt 
+  status String 
+  storageLocation String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table Document {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  entityType String 
+  entityId String 
+  fileType String 
+  filePath String 
+  fileSize Int 
+  uploadedBy String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table PatientAudit {
+  id String [pk, note: "Auto-generated"]
+  patientId String 
+  userId String 
+  action String 
+  changes Json 
+  createdAt DateTime [default: `now()`]
+}
+
+Table DrugUnit {
+  id String [pk, note: "Auto-generated"]
+  drugId String 
+  baseUnit String 
+  childUnit String 
+  conversion Decimal 
+  isDefault Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table Salt {
+  id String [pk, note: "Auto-generated"]
+  name String [unique]
+  status String [default: "APPROVED"]
+  highRisk Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table DrugSaltLink {
+  id String [pk, note: "Auto-generated"]
+  drugId String 
+  saltId String 
+  strengthValue Decimal 
+  strengthUnit String 
+  role String [default: "PRIMARY"]
+  order Int [default: 1]
+  createdAt DateTime [default: `now()`]
+}
+
+Table SaltMappingAudit {
+  id String [pk, note: "Auto-generated"]
+  drugId String 
+  userId String 
+  action String 
+  newValue Json 
+  wasAutoMapped Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+}
+
+Table UserAvatar {
+  id String [pk, note: "Auto-generated"]
+  userId String 
+  sha String 
+  key String 
+  version Int [default: 1]
+  isActive Boolean [default: true]
+  uploadedAt DateTime [default: `now()`]
+}
+
+Table AvatarObject {
+  sha String [pk]
+  key String 
+  sizeBytes BigInt 
+  refCount Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  lastAccessed DateTime 
+}
+
+Table EmailAccount {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  email String 
+  provider String 
+  useTLS Boolean [default: true]
+  isVerified Boolean [default: false]
+  isActive Boolean [default: true]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  isPrimary Boolean [default: false]
+  authMethod String [default: "SMTP"]
+}
+
+Table EmailTemplate {
+  id String [pk, note: "Auto-generated"]
+  emailAccountId String 
+  name String 
+  subject String 
+  bodyHtml String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  category String [default: "general"]
+  isBuiltIn Boolean [default: false]
+}
+
+Table EmailLog {
+  id String [pk, note: "Auto-generated"]
+  emailAccountId String 
+  subject String 
+  bodyHtml String 
+  status EmailStatus 
+  sentBy String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table PatientRelation {
+  id String [pk, note: "Auto-generated"]
+  patientId String 
+  relatedPatientId String 
+  relationType String 
+  createdAt DateTime [default: `now()`]
+}
+
+Table LoyaltyProfile {
+  id String [pk, note: "Auto-generated"]
+  patientId String [unique]
+  storeId String 
+  status LoyaltyStatus [default: NEW]
+  statusSince DateTime [default: `now()`]
+  totalPoints Int [default: 0]
+  purchaseCount Int [default: 0]
+  feedbackCount Int [default: 0]
+  daysSinceFirst Int [default: 0]
+  consistencyScore Decimal [default: 0]
+  engagementScore Decimal [default: 0]
+  milestoneProgress Decimal [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table LoyaltyEvent {
+  id String [pk, note: "Auto-generated"]
+  profileId String 
+  storeId String 
+  eventType LoyaltyEventType 
+  points Int [default: 0]
+  frequencyBonus Int [default: 0]
+  timeBonus Int [default: 0]
+  createdAt DateTime [default: `now()`]
+}
+
+Table LoyaltyReward {
+  id String [pk, note: "Auto-generated"]
+  profileId String 
+  storeId String 
+  type LoyaltyRewardType 
+  status LoyaltyRewardStatus [default: LOCKED]
+  title String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table PlatformEmailConfig {
+  id String [pk, default: "platform_email"]
+  isActive Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  authMethod String [default: "OAUTH"]
+}
+
+Enum UserRole {
+  "ADMIN"
+  "PHARMACIST"
+  "TECHNICIAN"
+  "CASHIER"
+}
+
+Enum SubscriptionStatus {
+  "TRIAL"
+  "ACTIVE"
+  "EXPIRED"
+  "CANCELLED"
+  "SUSPENDED"
+}
+
+Enum PrescriptionStatus {
+  "DRAFT"
+  "IN_PROGRESS"
+  "ON_HOLD"
+  "AWAITING_AUTH"
+  "PARTIAL_FILLED"
+  "COMPLETED"
+  "CANCELLED"
+  "VERIFIED"
+  "ACTIVE"
+  "EXPIRED"
+}
+
+Enum PrescriptionType {
+  "REGULAR"
+  "ONE_TIME"
+}
+
+Enum RefillStatus {
+  "AVAILABLE"
+  "PARTIALLY_USED"
+  "FULLY_USED"
+  "EXPIRED"
+  "CANCELLED"
+}
+
+Enum DispenseStatus {
+  "QUEUED"
+  "VERIFYING"
+  "FILLING"
+  "CHECKING"
+  "READY"
+  "COMPLETED"
+  "CANCELLED"
+}
+
+Enum DispenseWorkflowStatus {
+  "INTAKE"
+  "VERIFY"
+  "FILL"
+  "CHECK"
+  "RELEASE"
+  "COMPLETED"
+}
+
+Enum POStatus {
+  "DRAFT"
+  "PENDING_APPROVAL"
+  "APPROVED"
+  "SENT"
+  "PARTIALLY_RECEIVED"
+  "RECEIVED"
+  "CLOSED"
+  "CANCELLED"
+}
+
+Enum ReturnStatus {
+  "PENDING"
+  "APPROVED"
+  "REJECTED"
+  "COMPLETED"
+  "CANCELLED"
+}
+
+Enum ReturnReason {
+  "DAMAGED"
+  "EXPIRED"
+  "WRONG_ITEM"
+  "QUALITY_ISSUE"
+  "OVERSTOCKED"
+  "OTHER"
+}
+
+Enum PaymentMethod {
+  "CASH"
+  "CARD"
+  "UPI"
+  "WALLET"
+  "CREDIT"
+}
+
+Enum PaymentStatus {
+  "PAID"
+  "PARTIAL"
+  "UNPAID"
+  "OVERDUE"
+}
+
+Enum PatientLifecycleStage {
+  "IDENTIFIED"
+  "ESTABLISHED"
+  "TRUSTED"
+  "CREDIT_ELIGIBLE"
+}
+
+Enum TrustLevel {
+  "LOW"
+  "MEDIUM"
+  "HIGH"
+}
+
+Enum RiskTolerance {
+  "LOW"
+  "MEDIUM"
+  "HIGH"
+}
+
+Enum RiskLevel {
+  "LOW"
+  "MEDIUM"
+  "ELEVATED"
+}
+
+Enum InvoiceType {
+  "RECEIPT"
+  "GST_INVOICE"
+  "CREDIT_NOTE"
+  "ESTIMATE"
+}
+
+Enum SaleStatus {
+  "DRAFT"
+  "COMPLETED"
+  "REFUNDED"
+  "PARTIALLY_REFUNDED"
+  "CANCELLED"
+  "QUOTATION"
+}
+
+Enum RefundStatus {
+  "PENDING"
+  "APPROVED"
+  "REJECTED"
+  "COMPLETED"
+  "CANCELLED"
+}
+
+Enum ExpenseStatus {
+  "DRAFT"
+  "PENDING_APPROVAL"
+  "APPROVED"
+  "PAID"
+  "PARTIAL"
+  "DISPUTED"
+  "CANCELLED"
+}
+
+Enum AlertSeverity {
+  "CRITICAL"
+  "WARNING"
+  "INFO"
+}
+
+Enum AlertStatus {
+  "NEW"
+  "SNOOZED"
+  "RESOLVED"
+}
+
+Enum AlertCategory {
+  "INVENTORY"
+  "SECURITY"
+  "PATIENT"
+  "BILLING"
+  "SYSTEM"
+  "CLINICAL"
+}
+
+Enum AlertPriority {
+  "CRITICAL"
+  "HIGH"
+  "MEDIUM"
+  "LOW"
+}
+
+Enum AlertChannel {
+  "IN_APP"
+  "WHATSAPP"
+  "EMAIL"
+  "SMS"
+}
+
+Enum GRNStatus {
+  "DRAFT"
+  "IN_PROGRESS"
+  "COMPLETED"
+  "CANCELLED"
+}
+
+Enum DiscrepancyReason {
+  "SHORTAGE"
+  "OVERAGE"
+  "DAMAGED"
+  "EXPIRED"
+  "WRONG_ITEM"
+  "MISSING"
+}
+
+Enum DiscrepancyResolution {
+  "BACKORDER"
+  "CANCELLED"
+  "DEBIT_NOTE"
+  "ACCEPTED"
+}
+
+Enum LoyaltyStatus {
+  "NEW"
+  "REGULAR"
+  "TRUSTED"
+  "INSIDER"
+  "ADVOCATE"
+}
+
+Enum LoyaltyEventType {
+  "PURCHASE_COMPLETED"
+  "FEEDBACK_SUBMITTED"
+  "PRESCRIPTION_FILLED"
+  "MILESTONE_REACHED"
+  "REWARD_EARNED"
+  "REWARD_REDEEMED"
+  "COMEBACK"
+}
+
+Enum LoyaltyRewardType {
+  "THANK_YOU_CREDIT"
+  "MILESTONE_PERK"
+  "PRIORITY_SERVICE"
+  "EARLY_ACCESS"
+  "SURPRISE_BONUS"
+  "COMEBACK_WELCOME"
+}
+
+Enum LoyaltyRewardStatus {
+  "LOCKED"
+  "UNLOCKED"
+  "REDEEMED"
+  "EXPIRED"
+}
+
+Enum LedgerType {
+  "DEBIT"
+  "CREDIT"
+}
+
+Enum LedgerReferenceType {
+  "SALE"
+  "PAYMENT"
+  "RETURN"
+  "OPENING_BALANCE"
+  "ADJUSTMENT"
+}
+
+Enum ConsolidatedInvoiceType {
+  "SINGLE_SUPPLIER"
+  "MULTI_SUPPLIER"
+  "PERIOD"
+}
+
+Enum ConsolidatedInvoiceStatus {
+  "DRAFT"
+  "FINALIZED"
+  "SENT"
+  "ARCHIVED"
+  "CONFIRMED"
+  "SENT_TO_SUPPLIER"
+  "PARTIALLY_PAID"
+  "PAID"
+  "DISPUTED"
+  "CANCELLED"
+}
+
+Enum WhatsAppStatus {
+  "DISCONNECTED"
+  "TEMP_STORED"
+  "ACTIVE"
+  "NO_PHONE"
+  "NEEDS_VERIFICATION"
+  "ERROR"
+}
+
+Enum MessageDirection {
+  "inbound"
+  "outbound"
+}
+
+Enum MessageType {
+  "text"
+  "image"
+  "document"
+  "audio"
+  "video"
+  "template"
+  "interactive"
+  "location"
+  "contacts"
+}
+
+Enum MessageStatus {
+  "sent"
+  "delivered"
+  "read"
+  "failed"
+}
+
+Enum EmailStatus {
+  "SENT"
+  "FAILED"
+  "PENDING"
+  "BOUNCED"
+}
+
+Enum DrugIngestionStatus {
+  "DRAFT"
+  "SALT_PENDING"
+  "ACTIVE"
+}
+
+Enum MedicineStatus {
+  "PENDING"
+  "VERIFIED"
+  "DISCONTINUED"
+}
+
+Table MedicineMaster {
+  id String [pk, note: "Auto-generated"]
+  name String 
+  compositionText String 
+  form String 
+  packSize String 
+  manufacturerName String 
+  requiresPrescription Boolean [default: false]
+  defaultGstRate Decimal [default: 0]
+  status MedicineStatus [default: PENDING]
+  confidenceScore Int [default: 0]
+  usageCount Int [default: 0]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+  version Int [default: 1]
+}
+
+Table MedicineSaltLink {
+  id String [pk, note: "Auto-generated"]
+  medicineId String 
+  saltId String 
+  saltName String 
+  strengthValue Decimal 
+  strengthUnit String 
+  role String [default: "PRIMARY"]
+  order Int [default: 1]
+  createdAt DateTime [default: `now()`]
+}
+
+Table StoreOverlay {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  canonicalId String 
+  isActive Boolean [default: true]
+  isFavorite Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Enum PendingMedicineStatus {
+  "PENDING"
+  "REVIEWING"
+  "APPROVED"
+  "REJECTED"
+  "MERGED"
+}
+
+Enum IngestionSource {
+  "OCR"
+  "MANUAL"
+  "BARCODE"
+  "IMPORT"
+}
+
+Table PendingMedicine {
+  id String [pk, note: "Auto-generated"]
+  submittedData Json 
+  source IngestionSource 
+  status PendingMedicineStatus [default: PENDING]
+  confidenceScore Int [default: 0]
+  dataCompletenessScore Int [default: 0]
+  sourceStoreId String 
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table MedicineVersion {
+  id String [pk, note: "Auto-generated"]
+  medicineId String 
+  versionNumber Int 
+  snapshotData Json 
+  changeType String [default: "UPDATED"]
+  changedAt DateTime [default: `now()`]
+  isRolledBack Boolean [default: false]
+}
+
+Table IdMapping {
+  id String [pk, note: "Auto-generated"]
+  oldId String [unique]
+  canonicalId String 
+  source String [default: "CSV_MIGRATION"]
+  createdAt DateTime [default: `now()`]
+}
+
+Enum ImageType {
+  "FRONT"
+  "BACK"
+  "STRIP"
+  "BOX"
+  "OTHER"
+}
+
+Table MedicineImage {
+  id String [pk, note: "Auto-generated"]
+  canonicalId String 
+  imageType ImageType [default: FRONT]
+  url String 
+  contentHash String 
+  fileSize Int 
+  mimeType String [default: "image/webp"]
+  isGlobal Boolean [default: false]
+  createdAt DateTime [default: `now()`]
+  updatedAt DateTime 
+}
+
+Table CreditNote {
+  id String [pk, note: "Auto-generated"]
+  storeId String 
+  code String [unique]
+  amount Decimal 
+  balance Decimal 
+  status CreditNoteStatus [default: ACTIVE]
+  issuedById String 
+  issuedAt DateTime [default: `now()`]
+}
+
+Enum ReturnIntent {
+  "UNOPENED_UNUSED"
+  "OPENED_UNUSED"
+  "PARTIAL_USED"
+  "DEFECTIVE_DAMAGED"
+  "EXPIRED_SOLD"
+  "WRONG_ITEM_SOLD"
+  "CUSTOMER_MIND_CHANGE"
+}
+
+Enum RefundType {
+  "CASH"
+  "SOURCE_REVERSAL"
+  "STORE_CREDIT"
+  "EXCHANGE"
+}
+
+Enum CreditNoteStatus {
+  "ACTIVE"
+  "REDEEMED"
+  "EXPIRED"
+  "CANCELLED"
+}
+
+
+// Relationships
+Ref: User.shiftId > Shift.id
+Ref: OnboardingProgress.userId > User.id
+Ref: Role.storeId > Store.id
+Ref: RolePermission.roleId > Role.id
+Ref: RolePermission.permissionId > Permission.id
+Ref: StoreUser.userId > User.id
+Ref: StoreUser.storeId > Store.id
+Ref: UserRoleAssignment.userId > User.id
+Ref: UserRoleAssignment.roleId > Role.id
+Ref: UserRoleAssignment.storeId > Store.id
+Ref: AdminPin.userId > User.id
+Ref: StoreCreditPolicy.storeId > Store.id
+Ref: StoreLicense.storeId > Store.id
+Ref: StoreOperatingHours.storeId > Store.id
+Ref: StoreSettings.storeId > Store.id
+Ref: HardwareDevice.storeId > Store.id
+Ref: Subscription.storeId > Store.id
+Ref: Subscription.planId > SubscriptionPlan.id
+Ref: UsageQuota.subscriptionId > Subscription.id
+Ref: Payment.storeId > Store.id
+Ref: Payment.subscriptionId > Subscription.id
+Ref: PaymentEvent.paymentId > Payment.id
+Ref: Patient.storeId > Store.id
+Ref: SavedFilter.userId > User.id
+Ref: PatientConsent.patientId > Patient.id
+Ref: PatientInsurance.patientId > Patient.id
+Ref: PatientAdherence.patientId > Patient.id
+Ref: CustomerLedger.patientId > Patient.id
+Ref: CustomerLedger.storeId > Store.id
+Ref: Drug.hsnCodeId > HsnCode.id
+Ref: Drug.storeId > Store.id
+Ref: Drug.confirmedBy > User.id
+Ref: Drug.canonicalId > MedicineMaster.id
+Ref: HsnCode.taxSlabId > TaxSlab.id
+Ref: InventoryBatch.storeId > Store.id
+Ref: InventoryBatch.drugId > Drug.id
+Ref: InventoryBatch.supplierId > Supplier.id
+Ref: StockMovement.batchId > InventoryBatch.id
+Ref: Prescription.storeId > Store.id
+Ref: Prescription.patientId > Patient.id
+Ref: Prescription.prescriberId > Prescriber.id
+Ref: PrescriptionItem.prescriptionId > Prescription.id
+Ref: PrescriptionItem.drugId > Drug.id
+Ref: PrescriptionItem.batchId > InventoryBatch.id
+Ref: Prescriber.storeId > Store.id
+Ref: PrescriptionVersion.prescriptionId > Prescription.id
+Ref: PrescriptionItemVersion.prescriptionVersionId > PrescriptionVersion.id
+Ref: PrescriptionItemVersion.drugId > Drug.id
+Ref: PrescriptionItemVersion.batchId > InventoryBatch.id
+Ref: Refill.prescriptionId > Prescription.id
+Ref: RefillItem.refillId > Refill.id
+Ref: RefillItem.prescriptionItemId > PrescriptionItem.id
+Ref: Dispense.refillId > Refill.id
+Ref: Dispense.prescriptionVersionId > PrescriptionVersion.id
+Ref: PrescriptionFile.prescriptionId > Prescription.id
+Ref: DispenseEvent.prescriptionId > Prescription.id
+Ref: DispenseItem.dispenseEventId > DispenseEvent.id
+Ref: DispenseItem.batchId > InventoryBatch.id
+Ref: Shift.storeId > Store.id
+Ref: AttendanceLog.userId > User.id
+Ref: AttendanceLog.storeId > Store.id
+Ref: StaffDocument.userId > User.id
+Ref: PerformanceMetric.userId > User.id
+Ref: PerformanceMetric.storeId > Store.id
+Ref: Supplier.storeId > Store.id
+Ref: SupplierLicense.supplierId > Supplier.id
+Ref: PurchaseOrder.storeId > Store.id
+Ref: PurchaseOrder.supplierId > Supplier.id
+Ref: POAttachment.purchaseOrderId > PurchaseOrder.id
+Ref: PurchaseOrderItem.poId > PurchaseOrder.id
+Ref: PurchaseOrderItem.drugId > Drug.id
+Ref: POReceipt.poId > PurchaseOrder.id
+Ref: POTemplateItem.templateId > POTemplate.id
+Ref: GoodsReceivedNote.receivedBy > User.id
+Ref: GoodsReceivedNote.supplierId > Supplier.id
+Ref: GoodsReceivedNote.poId > PurchaseOrder.id
+Ref: GRNAttachment.grnId > GoodsReceivedNote.id
+Ref: GRNItem.grnId > GoodsReceivedNote.id
+Ref: GRNItem.drugId > Drug.id
+Ref: GRNItem.parentItemId > GRNItem.id
+Ref: GRNDiscrepancy.grnId > GoodsReceivedNote.id
+Ref: ConsolidatedInvoice.storeId > Store.id
+Ref: ConsolidatedInvoice.supplierId > Supplier.id
+Ref: ConsolidatedInvoice.createdBy > User.id
+Ref: ConsolidatedInvoice.confirmedBy > User.id
+Ref: ConsolidatedInvoiceGRN.consolidatedInvoiceId > ConsolidatedInvoice.id
+Ref: ConsolidatedInvoiceGRN.grnId > GoodsReceivedNote.id
+Ref: ConsolidatedInvoiceItem.consolidatedInvoiceId > ConsolidatedInvoice.id
+Ref: ConsolidatedInvoiceItem.grnItemId > GRNItem.id
+Ref: SupplierInvoicePayment.consolidatedInvoiceId > ConsolidatedInvoice.id
+Ref: SupplierInvoicePayment.createdBy > User.id
+Ref: SupplierReturn.poId > PurchaseOrder.id
+Ref: SupplierReturn.storeId > Store.id
+Ref: SupplierReturn.supplierId > Supplier.id
+Ref: SupplierReturn.requestedBy > User.id
+Ref: SupplierReturn.approvedBy > User.id
+Ref: SupplierReturnItem.returnId > SupplierReturn.id
+Ref: SupplierReturnItem.drugId > Drug.id
+Ref: Sale.storeId > Store.id
+Ref: Sale.prescriptionId > Prescription.id
+Ref: Sale.dispenseId > Dispense.id
+Ref: Sale.patientId > Patient.id
+Ref: Sale.dispenseForPatientId > Patient.id
+Ref: Sale.originalSaleId > Sale.id
+Ref: SaleItem.saleId > Sale.id
+Ref: SaleItem.drugId > Drug.id
+Ref: SaleItem.batchId > InventoryBatch.id
+Ref: PaymentSplit.saleId > Sale.id
+Ref: InvoiceAllocation.saleId > Sale.id
+Ref: InvoiceAllocation.ledgerId > CustomerLedger.id
+Ref: SaleDraft.storeId > Store.id
+Ref: SaleRefund.originalSaleId > Sale.id
+Ref: SaleRefund.storeId > Store.id
+Ref: SaleRefundItem.refundId > SaleRefund.id
+Ref: Expense.storeId > Store.id
+Ref: Expense.categoryId > ExpenseCategory.id
+Ref: BankTransaction.accountId > BankAccount.id
+Ref: MatchSuggestion.bankTxnId > BankTransaction.id
+Ref: GatewayTransaction.gatewayId > PaymentGateway.id
+Ref: Settlement.gatewayId > PaymentGateway.id
+Ref: WebhookLog.gatewayId > PaymentGateway.id
+Ref: GSTLedgerEntry.storeId > Store.id
+Ref: GSTLedgerEntry.periodSnapshotId > GSTPeriodSnapshot.id
+Ref: GSTPeriodSnapshot.storeId > Store.id
+Ref: GSTErrorLog.storeId > Store.id
+Ref: WhatsAppAccount.storeId > Store.id
+Ref: MarginLedger.storeId > Store.id
+Ref: MarginLedger.drugId > Drug.id
+Ref: MarginLedger.batchId > InventoryBatch.id
+Ref: MarginLedger.saleId > Sale.id
+Ref: MarginLedger.saleItemId > SaleItem.id
+Ref: Conversation.whatsappAccountId > WhatsAppAccount.id
+Ref: Message.conversationId > Conversation.id
+Ref: WhatsAppTemplate.whatsappAccountId > WhatsAppAccount.id
+Ref: Campaign.storeId > Store.id
+Ref: CampaignTarget.campaignId > Campaign.id
+Ref: CouponUsage.couponId > Coupon.id
+Ref: AuditLog.storeId > Store.id
+Ref: AuditLog.userId > User.id
+Ref: AccessLog.userId > User.id
+Ref: Alert.storeId > Store.id
+Ref: AlertPreference.userId > User.id
+Ref: AlertPreference.storeId > Store.id
+Ref: BarcodeRegistry.batchId > InventoryBatch.id
+Ref: ScanAudit.barcodeId > BarcodeRegistry.id
+Ref: Location.parentId > Location.id
+Ref: LocationMapping.drugId > Drug.id
+Ref: LocationMapping.locationId > Location.id
+Ref: LocationMismatch.expectedLocationId > Location.id
+Ref: PartialStripInventory.batchId > InventoryBatch.id
+Ref: APIRequest.apiKeyId > APIKey.id
+Ref: BackupSnapshot.planId > BackupPlan.id
+Ref: PatientAudit.patientId > Patient.id
+Ref: DrugUnit.drugId > Drug.id
+Ref: Salt.createdById > User.id
+Ref: DrugSaltLink.drugId > Drug.id
+Ref: DrugSaltLink.saltId > Salt.id
+Ref: SaltMappingAudit.drugId > Drug.id
+Ref: SaltMappingAudit.userId > User.id
+Ref: UserAvatar.userId > User.id
+Ref: EmailAccount.storeId > Store.id
+Ref: EmailTemplate.emailAccountId > EmailAccount.id
+Ref: EmailLog.emailAccountId > EmailAccount.id
+Ref: PatientRelation.patientId > Patient.id
+Ref: PatientRelation.relatedPatientId > Patient.id
+Ref: LoyaltyProfile.patientId > Patient.id
+Ref: LoyaltyEvent.profileId > LoyaltyProfile.id
+Ref: LoyaltyReward.profileId > LoyaltyProfile.id
+Ref: MedicineSaltLink.medicineId > MedicineMaster.id
+Ref: MedicineSaltLink.saltId > Salt.id
+Ref: StoreOverlay.storeId > Store.id
+Ref: StoreOverlay.canonicalId > MedicineMaster.id
+Ref: PendingMedicine.resolvedCanonicalId > MedicineMaster.id
+Ref: MedicineVersion.medicineId > MedicineMaster.id
+Ref: IdMapping.canonicalId > MedicineMaster.id
+Ref: CreditNote.storeId > Store.id
+Ref: CreditNote.issuedToId > Patient.id
+Ref: CreditNote.issuedById > User.id
+Ref: CreditNote.refundId > SaleRefund.id

@@ -67,39 +67,56 @@ async function main() {
             // DELETE STORE DATA (Reverse Dependency Order)
             console.log('\n   ⚠️  Wiping ALL Store Data...');
 
-            // 1. Transactional Data
-            await prisma.saleItem.deleteMany({ where: { sale: { storeId: { in: storeIds } } } }); // via relation if possible, or skip if cascade
+            // 1. Financial & Sales Data (Reverse Dependency Order)
+            console.log('   - Clearing Sales & Refunds...');
+            await prisma.creditNote.deleteMany({ where: { storeId: { in: storeIds } } });
+            await prisma.saleRefund.deleteMany({ where: { storeId: { in: storeIds } } });
+            await prisma.invoiceAllocation.deleteMany({ where: { sale: { storeId: { in: storeIds } } } });
+            await prisma.paymentSplit.deleteMany({ where: { sale: { storeId: { in: storeIds } } } });
+            await prisma.marginLedger.deleteMany({ where: { storeId: { in: storeIds } } });
+            await prisma.saleItem.deleteMany({ where: { sale: { storeId: { in: storeIds } } } });
+
+            // Delete credit note sales first (recursive FK constraint on originalSaleId)
+            await prisma.sale.deleteMany({ where: { storeId: { in: storeIds }, originalSaleId: { not: null } } });
             await prisma.sale.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Sales`);
 
             await prisma.saleDraft.deleteMany({ where: { storeId: { in: storeIds } } });
-            await prisma.saleRefund.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Drafts & Refunds`);
+            await prisma.payment.deleteMany({ where: { storeId: { in: storeIds } } });
+            await prisma.customerLedger.deleteMany({ where: { storeId: { in: storeIds } } });
+            console.log(`   - Cleared Sales, Drafts, Refunds & Financial Records`);
 
-            const purchaseOrders = await prisma.purchaseOrder.findMany({ where: { storeId: { in: storeIds } }, select: { id: true } });
-            const poIds = purchaseOrders.map(p => p.id);
+            // 2. Prescriptions & Dispensing (Reverse Dependency Order)
+            console.log('   - Clearing Prescriptions & Dispenses...');
+            await prisma.refillItem.deleteMany({ where: { refill: { prescription: { storeId: { in: storeIds } } } } });
+            await prisma.refill.deleteMany({ where: { prescription: { storeId: { in: storeIds } } } });
+            await prisma.dispenseItem.deleteMany({ where: { dispenseEvent: { prescription: { storeId: { in: storeIds } } } } });
+            await prisma.dispenseEvent.deleteMany({ where: { prescription: { storeId: { in: storeIds } } } });
+            await prisma.prescriptionItem.deleteMany({ where: { prescription: { storeId: { in: storeIds } } } });
+            await prisma.prescription.deleteMany({ where: { storeId: { in: storeIds } } });
+            await prisma.interactionCheckLog.deleteMany({ where: { storeId: { in: storeIds } } });
+
+            // 3. Procurement
+            console.log('   - Clearing Purchase Orders & GRNs...');
+            const poIds = (await prisma.purchaseOrder.findMany({ where: { storeId: { in: storeIds } }, select: { id: true } })).map(p => p.id);
             await prisma.purchaseOrderItem.deleteMany({ where: { poId: { in: poIds } } });
             await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
-            console.log(`   - Cleared Purchase Orders`);
-
+            await prisma.supplierReturn.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.expense.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.campaign.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Expenses & Campaigns`);
 
-            // 2. Inventory & Catalog
+            // 4. Inventory & Catalog
+            console.log('   - Clearing Inventory Batches & Movements...');
+            await prisma.stockMovement.deleteMany({ where: { batch: { storeId: { in: storeIds } } } });
             await prisma.inventoryBatch.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Inventory Batches`);
-
             await prisma.drug.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Drugs`);
 
-            // 3. People & Relations
+            // 5. People & Relations
             await prisma.patient.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.prescriber.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.supplier.deleteMany({ where: { storeId: { in: storeIds } } });
             console.log(`   - Cleared Patients, Prescribers, Suppliers`);
 
-            // 4. Operations & Settings
+            // 6. Operations & Settings
             await prisma.storeLicense.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.storeOperatingHours.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.storeSettings.deleteMany({ where: { storeId: { in: storeIds } } });
@@ -111,21 +128,11 @@ async function main() {
                 await prisma.whatsAppAccount.deleteMany({ where: { storeId: { in: storeIds } } });
             } catch (e) { }
 
-            console.log(`   - Cleared Licenses, Settings, Devices, Accounts`);
-
-            // 4b. Alerts, Logs, Shifts & Operations
-            await prisma.prescriptionItem.deleteMany({ where: { prescription: { storeId: { in: storeIds } } } }); // via relation if needed
-            await prisma.prescription.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.alert.deleteMany({ where: { storeId: { in: storeIds } } });
-            await prisma.auditLog.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.shift.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.performanceMetric.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.attendanceLog.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Prescriptions, Alerts, Logs, Shifts`);
 
-            // 4c. Advanced Records & GST
-            await prisma.creditNote.deleteMany({ where: { storeId: { in: storeIds } } });
-            await prisma.marginLedger.deleteMany({ where: { storeId: { in: storeIds } } });
             await prisma.storeOverlay.deleteMany({ where: { storeId: { in: storeIds } } });
 
             try {
@@ -133,17 +140,10 @@ async function main() {
                 await prisma.gSTPeriodSnapshot.deleteMany({ where: { storeId: { in: storeIds } } });
                 await prisma.gSTErrorLog.deleteMany({ where: { storeId: { in: storeIds } } });
             } catch (e) { }
-            console.log(`   - Cleared Credit Notes, Overlays, GST Records`);
 
-            // 5. Invoices & Start/Stop data
             await prisma.consolidatedInvoice.deleteMany({ where: { storeId: { in: storeIds } } });
-            await prisma.customerLedger.deleteMany({ where: { storeId: { in: storeIds } } });
-            await prisma.payment.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Financial Records`);
-
-            // 6. Subscription (Cascades usually, but explicit is good)
             await prisma.subscription.deleteMany({ where: { storeId: { in: storeIds } } });
-            console.log(`   - Cleared Subscriptions`);
+            console.log(`   - Cleared Licenses, Settings, Logs, GST & Subscription`);
 
         } // End Store Data Deletion
 

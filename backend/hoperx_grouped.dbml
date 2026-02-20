@@ -1,0 +1,2148 @@
+// HopeRx Pharma Organized Schema
+
+TableGroup "Identity & Access" {
+  User
+  MagicLink
+  Role
+  Permission
+  RolePermission
+  StoreUser
+  UserRoleAssignment
+  AdminPin
+  AuditLog
+  AccessLog
+  UserAvatar
+}
+
+TableGroup "Organization & Auth" {
+  OnboardingProgress
+  BusinessTypeConfig
+  Store
+  StoreCreditPolicy
+  StoreLicense
+  StoreOperatingHours
+  StoreSettings
+  HardwareDevice
+  SubscriptionPlan
+  Subscription
+  StoreOverlay
+}
+
+TableGroup "Clinical & Patients" {
+  Patient
+  PatientConsent
+  PatientInsurance
+  PatientAdherence
+  InteractionCheckLog
+  Prescription
+  PrescriptionItem
+  Prescriber
+  PrescriptionVersion
+  PrescriptionItemVersion
+  Refill
+  RefillItem
+  Dispense
+  PrescriptionFile
+  DispenseEvent
+  DispenseItem
+  DispenseWorkflowStep
+  PatientAudit
+  PatientRelation
+}
+
+TableGroup "Inventory & Catalog" {
+  Drug
+  HsnCode
+  InventoryBatch
+  StockMovement
+  StockAdjustment
+  StockAlert
+  InventoryCount
+  InventoryForecast
+  PurchaseOrder
+  PurchaseOrderItem
+  GRNAttachment
+  GRNItem
+  GRNDiscrepancy
+  ConsolidatedInvoiceGRN
+  BarcodeRegistry
+  PartialStripInventory
+  DrugUnit
+  Salt
+  DrugSaltLink
+  SaltMappingAudit
+  MedicineMaster
+  MedicineSaltLink
+  PendingMedicine
+  MedicineVersion
+  MedicineImage
+}
+
+TableGroup "Retail & POS" {
+  Sale
+  SaleItem
+  SaleDraft
+  SaleRefund
+  SaleRefundItem
+  Coupon
+  CouponUsage
+  LoyaltyProgram
+  LoyaltyProfile
+  LoyaltyEvent
+  LoyaltyReward
+}
+
+TableGroup "Financials & GST" {
+  Payment
+  PaymentEvent
+  PaymentReconciliation
+  CustomerLedger
+  ConsolidatedInvoice
+  ConsolidatedInvoiceItem
+  SupplierInvoicePayment
+  PaymentSplit
+  InvoiceAllocation
+  Expense
+  ExpenseCategory
+  Claim
+  BankAccount
+  BankTransaction
+  PaymentGateway
+  Settlement
+  GSTLedgerEntry
+  GSTPeriodSnapshot
+  GSTErrorLog
+  MarginLedger
+  CreditNote
+}
+
+TableGroup "Messaging & Alerts" {
+  WhatsAppAccount
+  Conversation
+  Message
+  WhatsAppTemplate
+  WhatsAppOutboundQueue
+  WhatsAppFlow
+  WhatsAppConsent
+  EmailMessageLog
+  SMSMessageLog
+  Campaign
+  CampaignTarget
+  Alert
+  AlertPreference
+  EmailAccount
+  EmailTemplate
+  EmailLog
+  PlatformEmailConfig
+}
+
+TableGroup "Other" {
+  UsageQuota
+  WebhookEvent
+  IdempotencyCache
+  SavedFilter
+  TaxSlab
+  TaxRate
+  Shift
+  AttendanceLog
+  StaffDocument
+  PerformanceMetric
+  Supplier
+  SupplierLicense
+  POAttachment
+  POReceipt
+  POTemplate
+  POTemplateItem
+  GoodsReceivedNote
+  SupplierReturn
+  SupplierReturnItem
+  Reconciliation
+  OCRJob
+  MatchSuggestion
+  GatewayTransaction
+  WebhookLog
+  IRN
+  ComplianceCheck
+  ScanAudit
+  FEFODeviation
+  EmployeeBehaviorMetric
+  OperationOverride
+  Location
+  LocationMapping
+  LocationMismatch
+  APIKey
+  APIRequest
+  WebhookEndpoint
+  BackupPlan
+  BackupSnapshot
+  Document
+  AvatarObject
+  IdMapping
+}
+
+Table User {
+  id String [pk]
+  email String [unique]
+  phoneNumber String [unique]
+  passwordHash String 
+  firstName String 
+  lastName String 
+  role UserRole 
+  isActive Boolean 
+  isEmailVerified Boolean 
+  pinAttempts Int 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table OnboardingProgress {
+  id String [pk]
+  userId String [unique]
+  currentStep Int 
+  data Json 
+  isComplete Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table MagicLink {
+  id String [pk]
+  email String 
+  token String [unique]
+  expiresAt DateTime 
+  used Boolean 
+  createdAt DateTime 
+}
+
+Table Role {
+  id String [pk]
+  name String [unique]
+  builtIn Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Permission {
+  id String [pk]
+  code String [unique]
+  name String 
+  category String 
+  createdAt DateTime 
+}
+
+Table RolePermission {
+  roleId String 
+  permissionId String 
+}
+
+Table StoreUser {
+  userId String 
+  storeId String 
+  isPrimary Boolean 
+  assignedAt DateTime 
+}
+
+Table UserRoleAssignment {
+  id String [pk]
+  userId String 
+  roleId String 
+  assignedAt DateTime 
+}
+
+Table AdminPin {
+  id String [pk]
+  userId String [unique]
+  pinHash String 
+  salt String 
+  failedAttempts Int 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table BusinessTypeConfig {
+  id String [pk]
+  businessType String [unique]
+  featureConfig Json 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Store {
+  id String [pk]
+  name String 
+  displayName String 
+  email String [unique]
+  phoneNumber String 
+  addressLine1 String 
+  city String 
+  state String 
+  pinCode String 
+  is24x7 Boolean 
+  homeDelivery Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+  isDemo Boolean 
+  rxNumberCounter Int 
+}
+
+Table StoreCreditPolicy {
+  id String [pk]
+  storeId String [unique]
+  maxCreditIdentified Decimal 
+  maxCreditEstablished Decimal 
+  maxCreditTrusted Decimal 
+  gracePeriodDays Int 
+  lateAfterDays Int 
+  autoSuspendAfterLates Int 
+  minOnTimeRate Float 
+  minVisitsEstablished Int 
+  minVisitsTrusted Int 
+  minDaysSinceFirstVisit Int 
+  riskTolerance RiskTolerance 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table StoreLicense {
+  id String [pk]
+  storeId String 
+  type String 
+  number String 
+  validFrom DateTime 
+  validTo DateTime 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table StoreOperatingHours {
+  id String [pk]
+  storeId String 
+  dayOfWeek Int 
+  openTime String 
+  closeTime String 
+  isClosed Boolean 
+}
+
+Table StoreSettings {
+  id String [pk]
+  storeId String [unique]
+  lowStockThreshold Int 
+  nearExpiryThreshold Int 
+  defaultUoM String 
+  defaultGSTSlab String 
+  batchTracking Boolean 
+  autoGenerateCodes Boolean 
+  purchaseRounding Boolean 
+  allowNegativeStock Boolean 
+  invoiceFormat String 
+  paymentMethods String 
+  billingType String 
+  printFormat String 
+  footerText String 
+  autoRounding Boolean 
+  defaultCustomerType String 
+  enableGSTBilling Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+  workbenchMode String 
+}
+
+Table HardwareDevice {
+  id String [pk]
+  storeId String 
+  name String 
+  type String 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table SubscriptionPlan {
+  id String [pk]
+  name String [unique]
+  displayName String 
+  price Decimal 
+  currency String 
+  billingCycle String 
+  multiStore Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Subscription {
+  id String [pk]
+  storeId String [unique]
+  status SubscriptionStatus 
+  currentPeriodStart DateTime 
+  currentPeriodEnd DateTime 
+  autoRenew Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+  billingCycle String 
+  welcomeShown Boolean 
+}
+
+Table UsageQuota {
+  id String [pk]
+  subscriptionId String [unique]
+  patientCountUsed Int 
+  prescriptionCountUsed Int 
+  storageMbUsed Int 
+  resetsAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Payment {
+  id String [pk]
+  storeId String 
+  amount Decimal 
+  currency String 
+  status String 
+  razorpayOrderId String [unique]
+  createdAt DateTime 
+  updatedAt DateTime 
+  amountPaise Int 
+}
+
+Table PaymentEvent {
+  id String [pk]
+  paymentId String 
+  eventType String 
+  eventSource String 
+  newStatus String 
+  createdAt DateTime 
+  createdBy String 
+}
+
+Table WebhookEvent {
+  id String [pk]
+  razorpayEventId String [unique]
+  eventType String 
+  signature String 
+  rawPayload Json 
+  processed Boolean 
+  receivedAt DateTime 
+}
+
+Table PaymentReconciliation {
+  id String [pk]
+  paymentId String 
+  attemptNumber Int 
+  status String 
+  attemptedAt DateTime 
+}
+
+Table IdempotencyCache {
+  id String [pk]
+  key String [unique]
+  statusCode Int 
+  responseBody Json 
+  createdAt DateTime 
+  expiresAt DateTime 
+}
+
+Table Patient {
+  id String [pk]
+  storeId String 
+  firstName String 
+  lastName String 
+  phoneNumber String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  lifecycleStage PatientLifecycleStage 
+  creditEnabled Boolean 
+  profileStrength Int 
+  creditLimit Decimal 
+  currentBalance Decimal 
+  // Analytics 
+  visitCount Int 
+}
+
+Table SavedFilter {
+  id String [pk]
+  name String 
+  userId String 
+  filters Json 
+  type String 
+  alertEnabled Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table PatientConsent {
+  id String [pk]
+  patientId String 
+  type String 
+  status String 
+  grantedDate DateTime 
+}
+
+Table PatientInsurance {
+  id String [pk]
+  patientId String 
+  provider String 
+  policyNumber String 
+  validUntil DateTime 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table PatientAdherence {
+  id String [pk]
+  patientId String 
+  prescriptionId String 
+  expectedRefillDate DateTime 
+  adherenceRate Float 
+  createdAt DateTime 
+}
+
+Table InteractionCheckLog {
+  id String [pk]
+  storeId String 
+  checkedBy String 
+  hasInteractions Boolean 
+  createdAt DateTime 
+}
+
+Table CustomerLedger {
+  id String [pk]
+  storeId String 
+  patientId String 
+  type LedgerType 
+  amount Decimal 
+  balanceAfter Decimal 
+  referenceType LedgerReferenceType 
+  createdAt DateTime 
+}
+
+Table Drug {
+  id String [pk]
+  name String 
+  gstRate Decimal 
+  requiresPrescription Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+  storeId String 
+  ingestionStatus DrugIngestionStatus 
+}
+
+Table TaxSlab {
+  id String [pk]
+  name String 
+  rate Decimal 
+  taxType String 
+  isActive Boolean 
+  isSplit Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table HsnCode {
+  id String [pk]
+  code String 
+  description String 
+  taxSlabId String 
+  isActive Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table TaxRate {
+  id String [pk]
+  hsnCode String [unique]
+  gstRate Decimal 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table InventoryBatch {
+  id String [pk]
+  storeId String 
+  drugId String 
+  batchNumber String 
+  expiryDate DateTime 
+  // REMOVED: 
+  mrp Decimal 
+  purchasePrice Decimal 
+  createdAt DateTime 
+  updatedAt DateTime 
+  baseUnitQuantity Decimal 
+  baseUnitReserved Decimal 
+  looseTabletsCount Int 
+  partialStripsCount Int 
+}
+
+Table StockMovement {
+  id String [pk]
+  batchId String 
+  movementType String 
+  quantity Int 
+  createdAt DateTime 
+}
+
+Table StockAdjustment {
+  id String [pk]
+  storeId String 
+  batchId String 
+  quantityAdjusted Int 
+  reason String 
+  userId String 
+  createdAt DateTime 
+}
+
+Table StockAlert {
+  id String [pk]
+  storeId String 
+  drugId String 
+  alertType String 
+  status String 
+  createdAt DateTime 
+}
+
+Table InventoryCount {
+  id String [pk]
+  storeId String 
+  countDate DateTime 
+  countedBy String 
+  status String 
+  createdAt DateTime 
+}
+
+Table InventoryForecast {
+  id String [pk]
+  storeId String 
+  drugId String 
+  forecastDate DateTime 
+  predictedDemand Int 
+  confidence Float 
+  algorithm String 
+  createdAt DateTime 
+}
+
+Table Prescription {
+  id String [pk]
+  storeId String 
+  patientId String 
+  source String 
+  priority String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  controlledFlag Boolean 
+  prescriptionNumber String 
+  type PrescriptionType 
+  issueDate DateTime 
+  expiryDate DateTime 
+  totalRefills Int 
+  status PrescriptionStatus 
+}
+
+Table PrescriptionItem {
+  id String [pk]
+  prescriptionId String 
+  drugId String 
+  quantityPrescribed Int 
+  isControlled Boolean 
+}
+
+Table Prescriber {
+  id String [pk]
+  name String 
+  licenseNumber String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  storeId String 
+}
+
+Table PrescriptionVersion {
+  id String [pk]
+  prescriptionId String 
+  versionNumber Int 
+  createdBy String 
+  createdAt DateTime 
+}
+
+Table PrescriptionItemVersion {
+  id String [pk]
+  prescriptionVersionId String 
+  drugId String 
+  quantityPrescribed Int 
+  substitutionAllowed Boolean 
+  isControlled Boolean 
+  refillsAllowed Int 
+}
+
+Table Refill {
+  id String [pk]
+  prescriptionId String 
+  refillNumber Int 
+  authorizedQty Int 
+  dispensedQty Int 
+  remainingQty Int 
+  status RefillStatus 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table RefillItem {
+  id String [pk]
+  refillId String 
+  prescriptionItemId String 
+  quantityDispensed Int 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Dispense {
+  id String [pk]
+  refillId String 
+  prescriptionVersionId String 
+  status DispenseStatus 
+  queuedAt DateTime 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table PrescriptionFile {
+  id String [pk]
+  prescriptionId String 
+  fileUrl String 
+  uploadedBy String 
+  createdAt DateTime 
+}
+
+Table DispenseEvent {
+  id String [pk]
+  prescriptionId String 
+  workflowStatus DispenseWorkflowStatus 
+  createdAt DateTime 
+}
+
+Table DispenseItem {
+  id String [pk]
+  dispenseEventId String 
+  batchId String 
+  quantityDispensed Int 
+}
+
+Table Shift {
+  id String [pk]
+  storeId String 
+  name String 
+  startTime String 
+  endTime String 
+  isActive Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table AttendanceLog {
+  id String [pk]
+  userId String 
+  storeId String 
+  checkInTime DateTime 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table StaffDocument {
+  id String [pk]
+  userId String 
+  documentType String 
+  fileUrl String 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table PerformanceMetric {
+  id String [pk]
+  userId String 
+  storeId String 
+  date DateTime 
+  salesAmount Decimal 
+  hoursWorked Float 
+  prescriptionsProcessed Int 
+  prescriptionsVerified Int 
+  prescriptionsRejected Int 
+  createdAt DateTime 
+}
+
+Table DispenseWorkflowStep {
+  id String [pk]
+  storeId String 
+  stepName String 
+  isRequired Boolean 
+  order Int 
+  createdAt DateTime 
+}
+
+Table Supplier {
+  id String [pk]
+  name String 
+  category String 
+  status String 
+  contactName String 
+  phoneNumber String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  storeId String 
+}
+
+Table SupplierLicense {
+  id String [pk]
+  supplierId String 
+  type String 
+  number String 
+  validFrom DateTime 
+  validTo DateTime 
+}
+
+Table PurchaseOrder {
+  id String [pk]
+  storeId String 
+  supplierId String 
+  poNumber String [unique]
+  status POStatus 
+  orderDate DateTime 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  currency String 
+  createdBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table POAttachment {
+  id String [pk]
+  purchaseOrderId String 
+  fileName String 
+  fileType String 
+  mimeType String 
+  originalSize BigInt 
+  compressedSize BigInt 
+  r2Key String 
+  url String 
+  uploadedAt DateTime 
+  uploadedBy String 
+}
+
+Table PurchaseOrderItem {
+  id String [pk]
+  poId String 
+  drugId String 
+  quantity Int 
+  receivedQty Int 
+  packSize Int 
+  packUnit String 
+  unitPrice Decimal 
+  discountPercent Decimal 
+  gstPercent Decimal 
+  lineTotal Decimal 
+}
+
+Table POReceipt {
+  id String [pk]
+  poId String 
+  receiptDate DateTime 
+  receivedBy String 
+  itemsReceived Json 
+  createdAt DateTime 
+}
+
+Table POTemplate {
+  id String [pk]
+  storeId String 
+  name String 
+  createdBy String 
+  isActive Boolean 
+  usageCount Int 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table POTemplateItem {
+  id String [pk]
+  templateId String 
+  drugId String 
+  quantity Int 
+  discountPercent Decimal 
+}
+
+Table GoodsReceivedNote {
+  id String [pk]
+  grnNumber String [unique]
+  poId String 
+  storeId String 
+  supplierId String 
+  status GRNStatus 
+  receivedBy String 
+  receivedDate DateTime 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table GRNAttachment {
+  id String [pk]
+  grnId String 
+  fileName String 
+  fileType String 
+  mimeType String 
+  originalSize BigInt 
+  compressedSize BigInt 
+  r2Key String 
+  url String 
+  uploadedAt DateTime 
+  uploadedBy String 
+}
+
+Table GRNItem {
+  id String [pk]
+  grnId String 
+  poItemId String 
+  drugId String 
+  orderedQty Int 
+  receivedQty Int 
+  freeQty Int 
+  rejectedQty Int 
+  batchNumber String 
+  mrp Decimal 
+  unitPrice Decimal 
+  discountPercent Decimal 
+  gstPercent Decimal 
+  lineTotal Decimal 
+  discountType String 
+  isSplit Boolean 
+}
+
+Table GRNDiscrepancy {
+  id String [pk]
+  grnId String 
+  reason DiscrepancyReason 
+  discrepancyQty Int 
+  description String 
+  debitNoteGenerated Boolean 
+  createdAt DateTime 
+}
+
+Table ConsolidatedInvoice {
+  id String [pk]
+  invoiceNumber String [unique]
+  storeId String 
+  invoiceDate DateTime 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  type ConsolidatedInvoiceType 
+  status ConsolidatedInvoiceStatus 
+  createdBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  adjustments Decimal 
+  paidAmount Decimal 
+  paymentStatus PaymentStatus 
+}
+
+Table ConsolidatedInvoiceGRN {
+  id String [pk]
+  consolidatedInvoiceId String 
+  grnId String 
+}
+
+Table ConsolidatedInvoiceItem {
+  id String [pk]
+  consolidatedInvoiceId String 
+  drugId String 
+  drugName String 
+  unit String 
+  unitPrice Decimal 
+  gstPercent Decimal 
+  discountPercent Decimal 
+  subtotal Decimal 
+  taxAmount Decimal 
+  lineTotal Decimal 
+  billedQty Int 
+  freeQty Int 
+  isDisputed Boolean 
+  isExcluded Boolean 
+  receivedQty Int 
+}
+
+Table SupplierInvoicePayment {
+  id String [pk]
+  consolidatedInvoiceId String 
+  amount Decimal 
+  paymentDate DateTime 
+  paymentMethod PaymentMethod 
+  createdAt DateTime 
+  createdBy String 
+}
+
+Table SupplierReturn {
+  id String [pk]
+  returnNumber String [unique]
+  poId String 
+  storeId String 
+  supplierId String 
+  status ReturnStatus 
+  reason String 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  requestedBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table SupplierReturnItem {
+  id String [pk]
+  returnId String 
+  drugId String 
+  batchNumber String 
+  expiryDate DateTime 
+  quantity Int 
+  unitPrice Decimal 
+  lineTotal Decimal 
+  reason ReturnReason 
+  createdAt DateTime 
+}
+
+Table Sale {
+  id String [pk]
+  storeId String 
+  invoiceNumber String [unique]
+  invoiceType InvoiceType 
+  subtotal Decimal 
+  discountAmount Decimal 
+  taxAmount Decimal 
+  roundOff Decimal 
+  total Decimal 
+  soldBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  status SaleStatus 
+  balance Decimal 
+  paymentStatus PaymentStatus 
+  cessAmount Decimal 
+  cgstAmount Decimal 
+  igstAmount Decimal 
+  isIgst Boolean 
+  sgstAmount Decimal 
+  taxableAmount Decimal 
+}
+
+Table SaleItem {
+  id String [pk]
+  saleId String 
+  drugId String 
+  batchId String 
+  quantity Int 
+  mrp Decimal 
+  discount Decimal 
+  gstRate Decimal 
+  lineTotal Decimal 
+  cessAmount Decimal 
+  cgstAmount Decimal 
+  igstAmount Decimal 
+  sgstAmount Decimal 
+  taxableAmount Decimal 
+  isPartialSale Boolean 
+  scanned Boolean 
+}
+
+Table PaymentSplit {
+  id String [pk]
+  saleId String 
+  paymentMethod PaymentMethod 
+  amount Decimal 
+  createdAt DateTime 
+}
+
+Table InvoiceAllocation {
+  id String [pk]
+  saleId String 
+  ledgerId String 
+  amount Decimal 
+  createdAt DateTime 
+}
+
+Table SaleDraft {
+  id String [pk]
+  storeId String 
+  draftNumber String [unique]
+  items Json 
+  subtotal Decimal 
+  taxAmount Decimal 
+  total Decimal 
+  createdBy String 
+  expiresAt DateTime 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table SaleRefund {
+  id String [pk]
+  refundNumber String [unique]
+  originalSaleId String 
+  storeId String 
+  refundAmount Decimal 
+  refundReason String 
+  status RefundStatus 
+  requestedBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table SaleRefundItem {
+  id String [pk]
+  refundId String 
+  saleItemId String 
+  drugId String 
+  batchId String 
+  quantity Int 
+  refundAmount Decimal 
+  isResellable Boolean 
+  reason String 
+  createdAt DateTime 
+}
+
+Table Expense {
+  id String [pk]
+  storeId String 
+  vendorName String 
+  invoiceNumber String 
+  invoiceDate DateTime 
+  grossAmount Decimal 
+  gstAmount Decimal 
+  tdsAmount Decimal 
+  netAmount Decimal 
+  categoryId String 
+  status ExpenseStatus 
+  createdBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table ExpenseCategory {
+  id String [pk]
+  name String [unique]
+  createdAt DateTime 
+}
+
+Table Claim {
+  id String [pk]
+  storeId String 
+  type String 
+  reason String 
+  amount Decimal 
+  status String 
+  createdBy String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Reconciliation {
+  id String [pk]
+  storeId String 
+  reconcileDate DateTime 
+  expectedCash Decimal 
+  actualCash Decimal 
+  difference Decimal 
+  cardAmount Decimal 
+  upiAmount Decimal 
+  walletAmount Decimal 
+  reconciledBy String 
+  createdAt DateTime 
+}
+
+Table OCRJob {
+  id String [pk]
+  storeId String 
+  documentUrl String 
+  documentType String 
+  status String 
+  createdAt DateTime 
+}
+
+Table BankAccount {
+  id String [pk]
+  storeId String 
+  accountNumber String 
+  bankName String 
+  ifscCode String 
+  accountType String 
+  balance Decimal 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table BankTransaction {
+  id String [pk]
+  accountId String 
+  txnDate DateTime 
+  amount Decimal 
+  direction String 
+  description String 
+  bankReference String 
+  status String 
+  createdAt DateTime 
+}
+
+Table MatchSuggestion {
+  id String [pk]
+  bankTxnId String 
+  candidateType String 
+  candidateId String 
+  score Float 
+  reason String 
+}
+
+Table PaymentGateway {
+  id String [pk]
+  storeId String 
+  provider String 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table GatewayTransaction {
+  id String [pk]
+  gatewayId String 
+  providerTxnId String [unique]
+  amount Decimal 
+  currency String 
+  status String 
+  paymentMethod String 
+  createdAt DateTime 
+}
+
+Table Settlement {
+  id String [pk]
+  gatewayId String 
+  settlementId String [unique]
+  amount Decimal 
+  fee Decimal 
+  tax Decimal 
+  netAmount Decimal 
+  status String 
+  createdAt DateTime 
+}
+
+Table WebhookLog {
+  id String [pk]
+  gatewayId String 
+  event String 
+  payload Json 
+  status String 
+  retryCount Int 
+  createdAt DateTime 
+}
+
+Table GSTLedgerEntry {
+  id String [pk]
+  storeId String 
+  date DateTime 
+  // Linkage 
+  eventId String 
+  eventType GSTEventType 
+  // Tax 
+  hsnCode String 
+  taxableValue Decimal 
+  cgstAmount Decimal 
+  sgstAmount Decimal 
+  igstAmount Decimal 
+  cessAmount Decimal 
+  // ITC 
+  itcEligible Boolean 
+  itcStatus GSTItcStatus 
+  // Location 
+  // Audit 
+  reconciled Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table GSTPeriodSnapshot {
+  id String [pk]
+  storeId String 
+  period String 
+  version Int 
+  // Filing 
+  // Status 
+  status GSTFilingStatus 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table GSTErrorLog {
+  id String [pk]
+  storeId String 
+  severity String 
+  errorCode String 
+  errorMessage String 
+  // Context 
+  resolved Boolean 
+  createdAt DateTime 
+}
+
+Table IRN {
+  id String [pk]
+  saleId String [unique]
+  irn String [unique]
+  ackNo String 
+  ackDate DateTime 
+  createdAt DateTime 
+}
+
+Table ComplianceCheck {
+  id String [pk]
+  storeId String 
+  checkType String 
+  status String 
+  findings Json 
+  checkedAt DateTime 
+}
+
+Table WhatsAppAccount {
+  id String [pk]
+  storeId String [unique]
+  status WhatsAppStatus 
+  businessVerified Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table MarginLedger {
+  id String [pk]
+  storeId String 
+  saleId String 
+  saleItemId String 
+  batchId String 
+  drugId String 
+  costPrice Decimal 
+  sellingPrice Decimal 
+  taxAmount Decimal 
+  quantity Decimal 
+  totalCost Decimal 
+  totalRevenue Decimal 
+  marginAmount Decimal 
+  marginPercent Decimal 
+  isProvisional Boolean 
+  type String 
+  finalizedAt DateTime 
+  createdAt DateTime 
+}
+
+Table Conversation {
+  id String [pk]
+  storeId String 
+  whatsappAccountId String 
+  phoneNumber String 
+  status String 
+  unreadCount Int 
+  sessionActive Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Message {
+  id String [pk]
+  conversationId String 
+  storeId String 
+  direction MessageDirection 
+  type MessageType 
+  createdAt DateTime 
+}
+
+Table WhatsAppTemplate {
+  id String [pk]
+  storeId String 
+  name String 
+  language String 
+  category String 
+  body String 
+  status String 
+  usageCount Int 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table WhatsAppOutboundQueue {
+  id BigInt [pk]
+  storeId String 
+  payload Json 
+  attemptCount Int 
+  maxAttempts Int 
+  runAfter DateTime 
+  status String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table WhatsAppFlow {
+  id String [pk]
+  storeId String 
+  name String 
+  trigger String 
+  nodes Json 
+  active Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table WhatsAppConsent {
+  id String [pk]
+  patientId String 
+  method String 
+  source String 
+  scope String 
+  grantedAt DateTime 
+}
+
+Table EmailMessageLog {
+  id String [pk]
+  storeId String 
+  to String 
+  providerMsgId String 
+  sentAt DateTime 
+}
+
+Table SMSMessageLog {
+  id String [pk]
+  storeId String 
+  to String 
+  providerMsgId String 
+  sentAt DateTime 
+}
+
+Table Campaign {
+  id String [pk]
+  storeId String 
+  name String 
+  channel String 
+  status String 
+  targetAudience Json 
+  messageContent String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table CampaignTarget {
+  id String [pk]
+  campaignId String 
+  patientId String 
+  status String 
+}
+
+Table Coupon {
+  id String [pk]
+  storeId String 
+  code String [unique]
+  type String 
+  value Decimal 
+  validFrom DateTime 
+  validTo DateTime 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table CouponUsage {
+  id String [pk]
+  couponId String 
+  saleId String 
+  discountAmount Decimal 
+  usedAt DateTime 
+}
+
+Table LoyaltyProgram {
+  id String [pk]
+  storeId String 
+  tierName String 
+  pointsRequired Int 
+  benefits String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table AuditLog {
+  id String [pk]
+  storeId String 
+  action String 
+  entityType String 
+  entityId String 
+  createdAt DateTime 
+}
+
+Table AccessLog {
+  id String [pk]
+  userId String 
+  eventType String 
+  ipAddress String 
+  createdAt DateTime 
+}
+
+Table Alert {
+  id String [pk]
+  storeId String 
+  type String 
+  severity AlertSeverity 
+  title String 
+  description String 
+  source String 
+  status AlertStatus 
+  createdAt DateTime 
+  blockAction Boolean 
+  category AlertCategory 
+  priority AlertPriority 
+}
+
+Table AlertPreference {
+  id String [pk]
+  userId String 
+  storeId String 
+  category AlertCategory 
+  enabled Boolean 
+  digestMode Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table BarcodeRegistry {
+  id String [pk]
+  barcode String [unique]
+  batchId String 
+  barcodeType String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table ScanAudit {
+  id String [pk]
+  employeeId String 
+  scannedAt DateTime 
+  scanType String 
+  storeId String 
+}
+
+Table FEFODeviation {
+  id String [pk]
+  saleId String 
+  drugId String 
+  recommendedBatchId String 
+  actualBatchId String 
+  deviationDays Int 
+  employeeId String 
+  storeId String 
+  createdAt DateTime 
+}
+
+Table EmployeeBehaviorMetric {
+  id String [pk]
+  employeeId String 
+  storeId String 
+  date DateTime 
+  scanBypassCount Int 
+  voidCount Int 
+  overrideCount Int 
+  fefoDeviationCount Int 
+  manualEntryCount Int 
+  totalSalesCount Int 
+  manualEntryRate Float 
+  anomalyScore Float 
+  lastCalculatedAt DateTime 
+}
+
+Table OperationOverride {
+  id String [pk]
+  employeeId String 
+  storeId String 
+  overrideType String 
+  entityType String 
+  entityId String 
+  reason String 
+  timestamp DateTime 
+}
+
+Table Location {
+  id String [pk]
+  storeId String 
+  name String 
+  displayName String 
+  type String 
+  isActive Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table LocationMapping {
+  id String [pk]
+  drugId String 
+  locationId String 
+  storeId String 
+  isPrimary Boolean 
+  lastRestockAt DateTime 
+  createdAt DateTime 
+}
+
+Table LocationMismatch {
+  id String [pk]
+  saleId String 
+  drugId String 
+  storeId String 
+  expectedLocationId String 
+  detectedAt DateTime 
+}
+
+Table PartialStripInventory {
+  id String [pk]
+  batchId String 
+  storeId String 
+  stripIdentifier String 
+  totalTablets Int 
+  tabletsRemaining Int 
+  firstOpenedAt DateTime 
+  lastSoldAt DateTime 
+}
+
+Table APIKey {
+  id String [pk]
+  storeId String 
+  name String 
+  keyPrefix String 
+  keyHash String 
+  createdAt DateTime 
+}
+
+Table APIRequest {
+  id String [pk]
+  apiKeyId String 
+  endpoint String 
+  method String 
+  statusCode Int 
+  responseTime Int 
+  ipAddress String 
+  createdAt DateTime 
+}
+
+Table WebhookEndpoint {
+  id String [pk]
+  storeId String 
+  url String 
+  secret String 
+  active Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table BackupPlan {
+  id String [pk]
+  storeId String 
+  name String 
+  frequency String 
+  retentionDays Int 
+  includeDocuments Boolean 
+  active Boolean 
+  nextRunAt DateTime 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table BackupSnapshot {
+  id String [pk]
+  planId String 
+  storeId String 
+  size BigInt 
+  status String 
+  storageLocation String 
+  createdAt DateTime 
+}
+
+Table Document {
+  id String [pk]
+  storeId String 
+  entityType String 
+  entityId String 
+  fileType String 
+  filePath String 
+  fileSize Int 
+  uploadedBy String 
+  createdAt DateTime 
+}
+
+Table PatientAudit {
+  id String [pk]
+  patientId String 
+  userId String 
+  action String 
+  changes Json 
+  createdAt DateTime 
+}
+
+Table DrugUnit {
+  id String [pk]
+  drugId String 
+  baseUnit String 
+  childUnit String 
+  conversion Decimal 
+  isDefault Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table Salt {
+  id String [pk]
+  name String [unique]
+  status String 
+  highRisk Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table DrugSaltLink {
+  id String [pk]
+  drugId String 
+  saltId String 
+  strengthValue Decimal 
+  strengthUnit String 
+  role String 
+  order Int 
+  createdAt DateTime 
+}
+
+Table SaltMappingAudit {
+  id String [pk]
+  drugId String 
+  userId String 
+  action String 
+  newValue Json 
+  wasAutoMapped Boolean 
+  createdAt DateTime 
+}
+
+Table UserAvatar {
+  id String [pk]
+  userId String 
+  sha String 
+  key String 
+  version Int 
+  isActive Boolean 
+  uploadedAt DateTime 
+}
+
+Table AvatarObject {
+  sha String [pk]
+  key String 
+  sizeBytes BigInt 
+  refCount Int 
+  createdAt DateTime 
+  lastAccessed DateTime 
+}
+
+Table EmailAccount {
+  id String [pk]
+  storeId String 
+  email String 
+  provider String 
+  useTLS Boolean 
+  isVerified Boolean 
+  isActive Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+  isPrimary Boolean 
+  authMethod String 
+}
+
+Table EmailTemplate {
+  id String [pk]
+  emailAccountId String 
+  name String 
+  subject String 
+  bodyHtml String 
+  createdAt DateTime 
+  updatedAt DateTime 
+  category String 
+  isBuiltIn Boolean 
+}
+
+Table EmailLog {
+  id String [pk]
+  emailAccountId String 
+  subject String 
+  bodyHtml String 
+  status EmailStatus 
+  sentBy String 
+  createdAt DateTime 
+}
+
+Table PatientRelation {
+  id String [pk]
+  patientId String 
+  relatedPatientId String 
+  relationType String 
+  createdAt DateTime 
+}
+
+Table LoyaltyProfile {
+  id String [pk]
+  patientId String [unique]
+  storeId String 
+  status LoyaltyStatus 
+  statusSince DateTime 
+  totalPoints Int 
+  purchaseCount Int 
+  feedbackCount Int 
+  daysSinceFirst Int 
+  consistencyScore Decimal 
+  engagementScore Decimal 
+  milestoneProgress Decimal 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table LoyaltyEvent {
+  id String [pk]
+  profileId String 
+  storeId String 
+  eventType LoyaltyEventType 
+  points Int 
+  frequencyBonus Int 
+  timeBonus Int 
+  createdAt DateTime 
+}
+
+Table LoyaltyReward {
+  id String [pk]
+  profileId String 
+  storeId String 
+  type LoyaltyRewardType 
+  status LoyaltyRewardStatus 
+  title String 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table PlatformEmailConfig {
+  id String [pk]
+  isActive Boolean 
+  createdAt DateTime 
+  updatedAt DateTime 
+  authMethod String 
+}
+
+Table MedicineMaster {
+  id String [pk]
+  // Core 
+  name String 
+  // Composition 
+  compositionText String 
+  // Physical 
+  form String 
+  packSize String 
+  // Manufacturer 
+  manufacturerName String 
+  // Regulatory 
+  requiresPrescription Boolean 
+  defaultGstRate Decimal 
+  // Barcodes 
+  // Status 
+  status MedicineStatus 
+  confidenceScore Int 
+  usageCount Int 
+  // Media 
+  // Metadata 
+  createdAt DateTime 
+  updatedAt DateTime 
+  // Version 
+  version Int 
+  // Relations 
+}
+
+Table MedicineSaltLink {
+  id String [pk]
+  medicineId String 
+  saltId String 
+  saltName String 
+  strengthValue Decimal 
+  strengthUnit String 
+  role String 
+  order Int 
+  createdAt DateTime 
+}
+
+Table StoreOverlay {
+  id String [pk]
+  storeId String 
+  canonicalId String 
+  // Pricing 
+  // Inventory 
+  // Store-specific 
+  // Inventory 
+  // Custom 
+  // Status 
+  isActive Boolean 
+  isFavorite Boolean 
+  // Metadata 
+  createdAt DateTime 
+  updatedAt DateTime 
+  // Relations 
+}
+
+Table PendingMedicine {
+  id String [pk]
+  // Submitted 
+  submittedData Json 
+  source IngestionSource 
+  // Processing 
+  status PendingMedicineStatus 
+  // Validation 
+  // Scoring 
+  confidenceScore Int 
+  dataCompletenessScore Int 
+  // Usage 
+  sourceStoreId String 
+  // Review 
+  // Resolution 
+  // Metadata 
+  createdAt DateTime 
+  updatedAt DateTime 
+  // Relations 
+}
+
+Table MedicineVersion {
+  id String [pk]
+  medicineId String 
+  versionNumber Int 
+  // Snapshot 
+  snapshotData Json 
+  // Change 
+  changeType String 
+  changedAt DateTime 
+  // Rollback 
+  isRolledBack Boolean 
+  // Relations 
+}
+
+Table IdMapping {
+  id String [pk]
+  oldId String [unique]
+  canonicalId String 
+  source String 
+  createdAt DateTime 
+  // Relations 
+}
+
+Table MedicineImage {
+  id String [pk]
+  canonicalId String 
+  imageType ImageType 
+  // Storage 
+  url String 
+  contentHash String 
+  fileSize Int 
+  mimeType String 
+  // Global 
+  isGlobal Boolean 
+  // Metadata 
+  createdAt DateTime 
+  updatedAt DateTime 
+}
+
+Table CreditNote {
+  id String [pk]
+  storeId String 
+  code String [unique]
+  amount Decimal 
+  balance Decimal 
+  status CreditNoteStatus 
+  issuedById String 
+  issuedAt DateTime 
+}
+
+
+// Relationships
+Ref: User.shiftId > Shift.id
+Ref: OnboardingProgress.userId > User.id
+Ref: Role.storeId > Store.id
+Ref: RolePermission.roleId > Role.id
+Ref: RolePermission.permissionId > Permission.id
+Ref: StoreUser.userId > User.id
+Ref: StoreUser.storeId > Store.id
+Ref: UserRoleAssignment.userId > User.id
+Ref: UserRoleAssignment.roleId > Role.id
+Ref: UserRoleAssignment.storeId > Store.id
+Ref: AdminPin.userId > User.id
+Ref: StoreCreditPolicy.storeId > Store.id
+Ref: StoreLicense.storeId > Store.id
+Ref: StoreOperatingHours.storeId > Store.id
+Ref: StoreSettings.storeId > Store.id
+Ref: HardwareDevice.storeId > Store.id
+Ref: Subscription.storeId > Store.id
+Ref: Subscription.planId > SubscriptionPlan.id
+Ref: UsageQuota.subscriptionId > Subscription.id
+Ref: Payment.storeId > Store.id
+Ref: Payment.subscriptionId > Subscription.id
+Ref: PaymentEvent.paymentId > Payment.id
+Ref: Patient.storeId > Store.id
+Ref: SavedFilter.userId > User.id
+Ref: PatientConsent.patientId > Patient.id
+Ref: PatientInsurance.patientId > Patient.id
+Ref: PatientAdherence.patientId > Patient.id
+Ref: CustomerLedger.patientId > Patient.id
+Ref: CustomerLedger.storeId > Store.id
+Ref: Drug.hsnCodeId > HsnCode.id
+Ref: Drug.storeId > Store.id
+Ref: Drug.confirmedBy > User.id
+Ref: Drug.canonicalId > MedicineMaster.id
+Ref: HsnCode.taxSlabId > TaxSlab.id
+Ref: InventoryBatch.storeId > Store.id
+Ref: InventoryBatch.drugId > Drug.id
+Ref: InventoryBatch.supplierId > Supplier.id
+Ref: StockMovement.batchId > InventoryBatch.id
+Ref: Prescription.storeId > Store.id
+Ref: Prescription.patientId > Patient.id
+Ref: Prescription.prescriberId > Prescriber.id
+Ref: PrescriptionItem.prescriptionId > Prescription.id
+Ref: PrescriptionItem.drugId > Drug.id
+Ref: PrescriptionItem.batchId > InventoryBatch.id
+Ref: Prescriber.storeId > Store.id
+Ref: PrescriptionVersion.prescriptionId > Prescription.id
+Ref: PrescriptionItemVersion.prescriptionVersionId > PrescriptionVersion.id
+Ref: PrescriptionItemVersion.drugId > Drug.id
+Ref: PrescriptionItemVersion.batchId > InventoryBatch.id
+Ref: Refill.prescriptionId > Prescription.id
+Ref: RefillItem.refillId > Refill.id
+Ref: RefillItem.prescriptionItemId > PrescriptionItem.id
+Ref: Dispense.refillId > Refill.id
+Ref: Dispense.prescriptionVersionId > PrescriptionVersion.id
+Ref: PrescriptionFile.prescriptionId > Prescription.id
+Ref: DispenseEvent.prescriptionId > Prescription.id
+Ref: DispenseItem.dispenseEventId > DispenseEvent.id
+Ref: DispenseItem.batchId > InventoryBatch.id
+Ref: Shift.storeId > Store.id
+Ref: AttendanceLog.userId > User.id
+Ref: AttendanceLog.storeId > Store.id
+Ref: StaffDocument.userId > User.id
+Ref: PerformanceMetric.userId > User.id
+Ref: PerformanceMetric.storeId > Store.id
+Ref: Supplier.storeId > Store.id
+Ref: SupplierLicense.supplierId > Supplier.id
+Ref: PurchaseOrder.storeId > Store.id
+Ref: PurchaseOrder.supplierId > Supplier.id
+Ref: POAttachment.purchaseOrderId > PurchaseOrder.id
+Ref: PurchaseOrderItem.poId > PurchaseOrder.id
+Ref: PurchaseOrderItem.drugId > Drug.id
+Ref: POReceipt.poId > PurchaseOrder.id
+Ref: POTemplateItem.templateId > POTemplate.id
+Ref: GoodsReceivedNote.receivedBy > User.id
+Ref: GoodsReceivedNote.supplierId > Supplier.id
+Ref: GoodsReceivedNote.poId > PurchaseOrder.id
+Ref: GRNAttachment.grnId > GoodsReceivedNote.id
+Ref: GRNItem.grnId > GoodsReceivedNote.id
+Ref: GRNItem.drugId > Drug.id
+Ref: GRNItem.parentItemId > GRNItem.id
+Ref: GRNDiscrepancy.grnId > GoodsReceivedNote.id
+Ref: ConsolidatedInvoice.storeId > Store.id
+Ref: ConsolidatedInvoice.supplierId > Supplier.id
+Ref: ConsolidatedInvoice.createdBy > User.id
+Ref: ConsolidatedInvoice.confirmedBy > User.id
+Ref: ConsolidatedInvoiceGRN.consolidatedInvoiceId > ConsolidatedInvoice.id
+Ref: ConsolidatedInvoiceGRN.grnId > GoodsReceivedNote.id
+Ref: ConsolidatedInvoiceItem.consolidatedInvoiceId > ConsolidatedInvoice.id
+Ref: ConsolidatedInvoiceItem.grnItemId > GRNItem.id
+Ref: SupplierInvoicePayment.consolidatedInvoiceId > ConsolidatedInvoice.id
+Ref: SupplierInvoicePayment.createdBy > User.id
+Ref: SupplierReturn.poId > PurchaseOrder.id
+Ref: SupplierReturn.storeId > Store.id
+Ref: SupplierReturn.supplierId > Supplier.id
+Ref: SupplierReturn.requestedBy > User.id
+Ref: SupplierReturn.approvedBy > User.id
+Ref: SupplierReturnItem.returnId > SupplierReturn.id
+Ref: SupplierReturnItem.drugId > Drug.id
+Ref: Sale.storeId > Store.id
+Ref: Sale.prescriptionId > Prescription.id
+Ref: Sale.dispenseId > Dispense.id
+Ref: Sale.patientId > Patient.id
+Ref: Sale.dispenseForPatientId > Patient.id
+Ref: Sale.originalSaleId > Sale.id
+Ref: SaleItem.saleId > Sale.id
+Ref: SaleItem.drugId > Drug.id
+Ref: SaleItem.batchId > InventoryBatch.id
+Ref: PaymentSplit.saleId > Sale.id
+Ref: InvoiceAllocation.saleId > Sale.id
+Ref: InvoiceAllocation.ledgerId > CustomerLedger.id
+Ref: SaleDraft.storeId > Store.id
+Ref: SaleRefund.originalSaleId > Sale.id
+Ref: SaleRefund.storeId > Store.id
+Ref: SaleRefundItem.refundId > SaleRefund.id
+Ref: Expense.storeId > Store.id
+Ref: Expense.categoryId > ExpenseCategory.id
+Ref: BankTransaction.accountId > BankAccount.id
+Ref: MatchSuggestion.bankTxnId > BankTransaction.id
+Ref: GatewayTransaction.gatewayId > PaymentGateway.id
+Ref: Settlement.gatewayId > PaymentGateway.id
+Ref: WebhookLog.gatewayId > PaymentGateway.id
+Ref: GSTLedgerEntry.storeId > Store.id
+Ref: GSTLedgerEntry.periodSnapshotId > GSTPeriodSnapshot.id
+Ref: GSTPeriodSnapshot.storeId > Store.id
+Ref: GSTErrorLog.storeId > Store.id
+Ref: WhatsAppAccount.storeId > Store.id
+Ref: MarginLedger.storeId > Store.id
+Ref: MarginLedger.drugId > Drug.id
+Ref: MarginLedger.batchId > InventoryBatch.id
+Ref: MarginLedger.saleId > Sale.id
+Ref: MarginLedger.saleItemId > SaleItem.id
+Ref: Conversation.whatsappAccountId > WhatsAppAccount.id
+Ref: Message.conversationId > Conversation.id
+Ref: WhatsAppTemplate.whatsappAccountId > WhatsAppAccount.id
+Ref: Campaign.storeId > Store.id
+Ref: CampaignTarget.campaignId > Campaign.id
+Ref: CouponUsage.couponId > Coupon.id
+Ref: AuditLog.storeId > Store.id
+Ref: AuditLog.userId > User.id
+Ref: AccessLog.userId > User.id
+Ref: Alert.storeId > Store.id
+Ref: AlertPreference.userId > User.id
+Ref: AlertPreference.storeId > Store.id
+Ref: BarcodeRegistry.batchId > InventoryBatch.id
+Ref: ScanAudit.barcodeId > BarcodeRegistry.id
+Ref: Location.parentId > Location.id
+Ref: LocationMapping.drugId > Drug.id
+Ref: LocationMapping.locationId > Location.id
+Ref: LocationMismatch.expectedLocationId > Location.id
+Ref: PartialStripInventory.batchId > InventoryBatch.id
+Ref: APIRequest.apiKeyId > APIKey.id
+Ref: BackupSnapshot.planId > BackupPlan.id
+Ref: PatientAudit.patientId > Patient.id
+Ref: DrugUnit.drugId > Drug.id
+Ref: Salt.createdById > User.id
+Ref: DrugSaltLink.drugId > Drug.id
+Ref: DrugSaltLink.saltId > Salt.id
+Ref: SaltMappingAudit.drugId > Drug.id
+Ref: SaltMappingAudit.userId > User.id
+Ref: UserAvatar.userId > User.id
+Ref: EmailAccount.storeId > Store.id
+Ref: EmailTemplate.emailAccountId > EmailAccount.id
+Ref: EmailLog.emailAccountId > EmailAccount.id
+Ref: PatientRelation.patientId > Patient.id
+Ref: PatientRelation.relatedPatientId > Patient.id
+Ref: LoyaltyProfile.patientId > Patient.id
+Ref: LoyaltyEvent.profileId > LoyaltyProfile.id
+Ref: LoyaltyReward.profileId > LoyaltyProfile.id
+Ref: MedicineSaltLink.medicineId > MedicineMaster.id
+Ref: MedicineSaltLink.saltId > Salt.id
+Ref: StoreOverlay.storeId > Store.id
+Ref: StoreOverlay.canonicalId > MedicineMaster.id
+Ref: PendingMedicine.resolvedCanonicalId > MedicineMaster.id
+Ref: MedicineVersion.medicineId > MedicineMaster.id
+Ref: IdMapping.canonicalId > MedicineMaster.id
+Ref: CreditNote.storeId > Store.id
+Ref: CreditNote.issuedToId > Patient.id
+Ref: CreditNote.issuedById > User.id
+Ref: CreditNote.refundId > SaleRefund.id
