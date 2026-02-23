@@ -107,6 +107,7 @@ export const authApi = {
             document.cookie = "logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT";
             document.cookie = "logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure";
             document.cookie = "logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=None";
+            document.cookie = "logged_in=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=None; Partitioned";
         }
     },
 
@@ -138,7 +139,7 @@ export const authApi = {
                 const cookiesToClear = ['token', 'accessToken', 'refreshToken', 'logged_in', 'refresh_token'];
                 const domains = ['', `.${window.location.hostname}`];
                 const paths = ['/', '/api', '/auth'];
-                
+
                 // Clear cookies with all possible combinations
                 cookiesToClear.forEach(name => {
                     domains.forEach(domain => {
@@ -153,18 +154,20 @@ export const authApi = {
                             document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure`;
                             // With Secure + SameSite=None
                             document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=None`;
+                            // With Secure + SameSite=None + Partitioned
+                            document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=None; Partitioned`;
                             // With SameSite=Lax
                             document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Lax`;
                         });
                     });
                 });
             }
-            
+
             // Clear all localStorage items
             if (typeof localStorage !== 'undefined') {
                 localStorage.clear();
             }
-            
+
             // Clear all sessionStorage items
             if (typeof sessionStorage !== 'undefined') {
                 sessionStorage.clear();

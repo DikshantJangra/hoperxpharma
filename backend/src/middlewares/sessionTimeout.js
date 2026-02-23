@@ -35,14 +35,15 @@ const sessionTimeout = (req, res, next) => {
 
         // Clear cookies with matching attributes (CRITICAL for production)
         const isProduction = process.env.NODE_ENV === 'production';
-        
+
         const cookieOptions = {
             path: '/',
             httpOnly: true,
             secure: isProduction,
-            sameSite: isProduction ? 'none' : 'lax'
+            sameSite: isProduction ? 'none' : 'lax',
+            partitioned: isProduction
         };
-        
+
         res.clearCookie('accessToken', cookieOptions);
         res.clearCookie('refreshToken', cookieOptions);
 

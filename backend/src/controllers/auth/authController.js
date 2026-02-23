@@ -227,7 +227,7 @@ const refresh = asyncHandler(async (req, res) => {
     const userAgent = req.headers['user-agent'];
     const ip = req.ip;
     logger.info('Processing token refresh request', { ip, userAgent: userAgent?.substring(0, 50) });
-    
+
     const tokens = await authService.refreshToken(refreshToken);
 
     // Determine production mode for cookie security
@@ -283,6 +283,7 @@ const logout = asyncHandler(async (req, res) => {
         httpOnly: true,
         secure: isProduction,
         sameSite: isProduction ? 'none' : 'lax',
+        partitioned: isProduction,
     };
 
     // Clear both access and refresh token cookies with matching attributes

@@ -139,6 +139,13 @@ export const useAuthStore = create<AuthState>()(
             },
 
             checkAuth: async () => {
+                // CRITICAL: Skip checkAuth if logout is in progress
+                const isLoggingOut = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isLoggingOut') === 'true';
+                if (isLoggingOut) {
+                    console.log('[AUTH_STORE] Logout in progress - skipping checkAuth');
+                    return;
+                }
+
                 console.log('[AUTH_STORE] checkAuth called');
                 let token = tokenManager.getAccessToken();
                 console.log('[AUTH_STORE] Initial token check:', { hasToken: !!token });

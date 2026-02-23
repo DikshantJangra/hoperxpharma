@@ -301,13 +301,19 @@ class OnboardingRepository {
                 );
             }
 
-            // Create user accounts for team members
+            // Create user accounts for team members (only if they have valid email and phone)
             if (users && users.length > 0) {
                 const bcrypt = require('bcrypt');
                 const defaultPassword = await bcrypt.hash('Change@123', 10);
 
                 await Promise.all(
                     users.map(async (user) => {
+                        // Skip if no valid email or phone
+                        if (!user.email || !user.phone) {
+                            console.warn('Skipping user creation - missing email or phone:', user);
+                            return;
+                        }
+
                         // Map role to schema enum
                         const roleMap = {
                             'PHARMACIST': 'PHARMACIST',
@@ -319,27 +325,25 @@ class OnboardingRepository {
                         const userRole = user.role ? user.role.toUpperCase() : 'PHARMACIST';
                         const mappedRole = roleMap[userRole] || 'PHARMACIST';
 
-                        // Check for existing user first
-                        let newUser;
-                        const existingUser = await tx.user.findUnique({
-                            where: { email: user.email }
+                        // Check for existing user by email or phone
+                        let newUser = await tx.user.findFirst({
+                            where: {
+                                OR: [
+                                    { email: user.email },
+                                    { phoneNumber: user.phone }
+                                ]
+                            }
                         });
 
-                        if (existingUser) {
-                            newUser = existingUser;
-                            // Update user details if needed, but be careful not to overwrite critical data
-                            // Linking is the priority here
-                        } else {
-                            // Create new user account if not exists
-                            // Generate unique employeeId with timestamp to avoid collisions
+                        if (!newUser) {
                             const timestamp = Date.now();
                             const random = Math.random().toString(36).substring(2, 5).toUpperCase();
                             const employeeId = `EMP-${timestamp}-${random}`;
 
                             newUser = await tx.user.create({
                                 data: {
-                                    email: user.email || `user-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@temp.local`,
-                                    phoneNumber: user.phone || `TEMP-${Date.now()}${Math.random().toString(36).substring(2, 6)}`,
+                                    email: user.email,
+                                    phoneNumber: user.phone,
                                     passwordHash: user.password ? await bcrypt.hash(user.password, 10) : defaultPassword,
                                     firstName: user.firstName,
                                     lastName: user.lastName,
@@ -350,7 +354,7 @@ class OnboardingRepository {
                             });
                         }
 
-                        // Associate user with store to avoid duplicates
+                        // Associate user with store
                         const existingAssociation = await tx.storeUser.findUnique({
                             where: {
                                 userId_storeId: {

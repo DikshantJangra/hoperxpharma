@@ -25,8 +25,8 @@ const app = express();
 whatsappRetryWorker.startWorker(60000); // Check every minute
 
 // Trust proxy - Required for production deployment behind reverse proxy (Render, etc.)
-// This allows Express to correctly read X-Forwarded-* headers
-app.set('trust proxy', true);
+// Number 1 means trust the first proxy in front of the app
+app.set('trust proxy', 1);
 
 // Security middleware - Enhanced
 app.use(helmet({
@@ -92,7 +92,7 @@ function isOriginAllowed(origin) {
       if (allowed instanceof RegExp) {
         return allowed.test(origin);
       }
-      
+
       try {
         const allowedUrl = new URL(allowed);
         // Exact match: protocol, hostname, and port must all match

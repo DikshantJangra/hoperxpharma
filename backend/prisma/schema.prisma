@@ -381,6 +381,7 @@ model SubscriptionPlan {
   prescriptionLimit Int?
   storageLimit      Int?
   multiStore        Boolean        @default(false)
+  isActive          Boolean        @default(true)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
   subscriptions     Subscription[]
