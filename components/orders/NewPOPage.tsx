@@ -394,29 +394,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
         </div>
       </div>
 
-      {/* Toast Notifications */}
-      <Toaster
-        position="top-right"
-        toastOptions={{
-          duration: 4000,
-          style: {
-            background: '#fff',
-            color: '#363636',
-          },
-          success: {
-            iconTheme: {
-              primary: '#10b981',
-              secondary: '#fff',
-            },
-          },
-          error: {
-            iconTheme: {
-              primary: '#ef4444',
-              secondary: '#fff',
-            },
-          },
-        }}
-      />
+      {/* Toast Notifications - Removed: Already handled by ToastProvider in root layout */}
     </div>
   );
 }

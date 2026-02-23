@@ -192,17 +192,32 @@ class OnboardingRepository {
             });
 
             // 2. Associate user & Update profile
-            if (storeData.ownerFirstName || storeData.contactName || storeData.phoneNumber || storeData.approvalPin) {
+            if (storeData.ownerFirstName || storeData.contactName || storeData.phoneNumber || storeData.approvalPin || storeData.profilePic) {
                 await tx.user.update({
                     where: { id: userId },
                     data: {
                         firstName: storeData.ownerFirstName || (storeData.contactName ? storeData.contactName.split(' ')[0] : undefined),
                         lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
                         phoneNumber: storeData.phoneNumber || undefined,
-                        // faceDataUrl removed — use UserAvatar for profile pictures
                         approvalPin: storeData.approvalPin || undefined,
                     }
                 });
+
+                // Save profile picture to UserAvatar table if provided
+                if (storeData.profilePic) {
+                    const crypto = require('crypto');
+                    const sha = crypto.createHash('sha256').update(storeData.profilePic).digest('hex');
+                    
+                    await tx.userAvatar.create({
+                        data: {
+                            userId,
+                            sha,
+                            key: storeData.profilePic,
+                            version: 1,
+                            isActive: true,
+                        }
+                    });
+                }
             }
 
             await tx.storeUser.create({

@@ -534,11 +534,18 @@ model Patient {
   creditEnabled         Boolean               @default(false)
   creditSuspendedAt     DateTime?
   profileStrength       Int                   @default(0)
-  lastVisitAt           DateTime?
-  creditLimit           Decimal               @default(0.00) @db.Decimal(10, 2)
-  currentBalance        Decimal               @default(0.00) @db.Decimal(10, 2)
-  relatedTo             PatientRelation[]     @relation("SourcePatient")
-  relatedFrom           PatientRelation[]     @relation("RelatedPatient")
+  lastVisitAt             DateTime?
+  firstVisitAt            DateTime?
+  visitCount              Int                   @default(0)
+  avgBillAmount           Decimal?              @db.Decimal(10, 2)
+  onTimePaymentRate       Decimal?              @db.Decimal(5, 2)
+  systemTrustLevel        TrustLevel?
+  riskLevel               RiskLevel             @default(LOW)
+  profileLastCalculatedAt DateTime?
+  creditLimit             Decimal               @default(0.00) @db.Decimal(10, 2)
+  currentBalance          Decimal               @default(0.00) @db.Decimal(10, 2)
+  relatedTo               PatientRelation[]     @relation("SourcePatient")
+  relatedFrom             PatientRelation[]     @relation("RelatedPatient")
   store                 Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
   prescriptions         Prescription[]
   sales                 Sale[]
@@ -3642,4 +3649,11 @@ enum CreditNoteStatus {
   REDEEMED
   EXPIRED
   CANCELLED
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  ELEVATED
+  HIGH
 }

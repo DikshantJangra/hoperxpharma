@@ -156,9 +156,9 @@ class AccessLogService {
             timestamp: log.createdAt,
             user: {
                 id: log.user.id,
-                name: `${log.user.firstName} ${log.user.lastName}`,
-                email: log.user.email,
-                role: log.user.role.toLowerCase(),
+                name: log.user ? `${log.user.firstName} ${log.user.lastName}` : 'System/Unknown',
+                email: log.user?.email || 'N/A',
+                role: log.user?.role ? log.user.role.toLowerCase() : 'unknown',
             },
             eventType: log.eventType,
             loginMethod: log.loginMethod, // Include authentication method

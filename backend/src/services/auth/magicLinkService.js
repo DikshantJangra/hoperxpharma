@@ -34,14 +34,15 @@ class MagicLinkService {
         // STRICT LOGIN ENFORCEMENT: Check if user exists before sending login link
         const existingUser = await prisma.user.findUnique({
             where: { email: normalizedEmail },
-            select: { id: true, firstName: true }
+            select: { id: true, firstName: true, isEmailVerified: true }
         });
 
         if (mode === 'login' && !existingUser) {
             throw ApiError.notFound('Account not found. Please sign up first.');
         }
 
-        if (mode === 'signup' && existingUser) {
+        // Allow 'signup' mode (verification resend) only if user doesn't exist OR is not verified
+        if (mode === 'signup' && existingUser && existingUser.isEmailVerified) {
             throw ApiError.conflict('An account already exists with this email. Please sign in instead.');
         }
 

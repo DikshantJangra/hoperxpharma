@@ -246,9 +246,6 @@ class PrescriptionService {
                     data: files.map(f => ({
                         prescriptionId: prescription.id,
                         fileUrl: f.url,
-                        r2Key: f.key, // NEW
-                        originalSize: f.originalSize ? BigInt(f.originalSize) : null,
-                        compressedSize: f.compressedSize ? BigInt(f.compressedSize) : null,
                         thumbnailUrl: null,
                         ocrData: f.ocrData || null,
                         uploadedBy: userId
@@ -399,9 +396,6 @@ class PrescriptionService {
                     data: files.map(f => ({
                         prescriptionId: prescription.id,
                         fileUrl: f.url,
-                        r2Key: f.key, // NEW
-                        originalSize: f.originalSize ? BigInt(f.originalSize) : null,
-                        compressedSize: f.compressedSize ? BigInt(f.compressedSize) : null,
                         thumbnailUrl: null,
                         ocrData: f.ocrData || null,
                         uploadedBy: userId

@@ -10,6 +10,34 @@ import type { Medicine, MedicineSearchResult } from '@/types/medicine';
 class MedicineSearchAdapter {
   private indexLoaded = false;
   private totalCount = 0;
+  private cacheInitialized = false;
+
+  /**
+   * Initialize cache in background (non-blocking)
+   */
+  private async initializeCacheInBackground() {
+    if (this.cacheInitialized) return;
+    this.cacheInitialized = true;
+
+    try {
+      const { medicineCacheService } = await import('@/lib/cache/medicineCacheService');
+      const cacheInfo = await medicineCacheService.getCacheInfo();
+
+      if (!cacheInfo.hasCache) {
+        console.log('📥 No cache found - downloading medicines in background...');
+        // Start download in background (don't await)
+        medicineCacheService.loadAllMedicines((loaded, total) => {
+          console.log(`📦 Cache progress: ${loaded}/${total}`);
+        }).catch(err => console.error('Cache download failed:', err));
+      } else {
+        console.log(`✅ Cache ready: ${cacheInfo.count.toLocaleString()} medicines`);
+        // Sync in background
+        medicineCacheService.syncWithServer().catch(err => console.error('Cache sync failed:', err));
+      }
+    } catch (error) {
+      console.error('Cache initialization failed:', error);
+    }
+  }
 
   /**
    * Load the index (fetch stats from API)
@@ -29,6 +57,9 @@ class MedicineSearchAdapter {
       this.indexLoaded = true;
 
       console.log(`✅ Connected to medicine API (${this.totalCount.toLocaleString()} medicines)`);
+      
+      // Initialize cache in background (non-blocking)
+      this.initializeCacheInBackground();
     } catch (error) {
       console.error('❌ Failed to connect to medicine API:', error);
       throw error;
@@ -51,47 +82,45 @@ class MedicineSearchAdapter {
     }
 
     try {
-      // Try local cache first (ultra-fast)
+      // ALWAYS try local cache first (ultra-fast)
       const { medicineCacheService } = await import('@/lib/cache/medicineCacheService');
-      const cacheInfo = await medicineCacheService.getCacheInfo();
-
-      if (cacheInfo.hasCache && cacheInfo.count > 0) {
-        console.log('🚀 Using local cache for search');
+      
+      try {
         const results = await medicineCacheService.search(query, { limit: options?.limit });
-        console.log('📦 Cache returned:', results.length, 'results');
-        if (results.length > 0) console.log('First result:', results[0]);
-
-        // Transform to match expected format
-        return results.map(result => ({
-          id: result.id,
-          name: result.name,
-          genericName: result.genericName || undefined,
-          price: 0, // Not stored in cache
-          manufacturerName: result.manufacturerName || undefined,
-          packSize: result.packSize || undefined,
-          composition: result.compositionText || undefined,
-          type: result.form || undefined,
-          discontinued: false, // Discontinued items not in cache
-          score: 1,
-          match: {}
-        }));
+        if (results.length > 0) {
+          console.log('🚀 Cache hit:', results.length, 'results');
+          // Transform to match expected format
+          return results.map(result => ({
+            id: result.id,
+            name: result.name,
+            genericName: result.genericName || undefined,
+            price: 0,
+            manufacturerName: result.manufacturerName || undefined,
+            packSize: result.packSize || undefined,
+            composition: result.compositionText || undefined,
+            type: result.form || undefined,
+            discontinued: false,
+            score: 1,
+            match: {}
+          }));
+        }
+      } catch (cacheError) {
+        console.warn('Cache search failed, using API:', cacheError);
       }
 
-      // Fallback to API search
-      console.log('📡 Using API search (no local cache)');
+      // Fallback to API search only if cache fails or returns no results
+      console.log('📡 Using API search');
       const results = await medicineApi.search({
         q: query,
-        limit: options?.limit || 50, // Increased from 20 to 50
+        limit: options?.limit || 50,
         discontinued: options?.includeDiscontinued,
       });
 
-      // API returns array directly, not { results: [] }
       if (!Array.isArray(results)) {
         console.error('Unexpected API response format:', results);
         return [];
       }
 
-      // Transform API response to match old format
       return results.map((result: any) => ({
         id: result.id || result.canonicalId,
         name: result.name,

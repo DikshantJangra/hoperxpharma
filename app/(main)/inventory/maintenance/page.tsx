@@ -4,10 +4,10 @@ import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  FiLoader, FiSearch, FiCamera, FiEdit2,
+  FiSearch, FiCamera, FiEdit2,
   FiChevronLeft, FiCheck, FiAlertCircle,
   FiX, FiZap, FiTrendingUp, FiCheckCircle,
-  FiRefreshCw
+  FiRefreshCw, FiLoader
 } from 'react-icons/fi';
 import { useAuthStore } from '@/lib/store/auth-store';
 import CompositionEditModal from '@/components/inventory/CompositionEditModal';

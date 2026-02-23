@@ -12,72 +12,9 @@ import { useOnboarding } from "@/contexts/OnboardingContext";
 import { onboardingApi } from "@/lib/api/onboarding";
 import { useAuthStore } from "@/lib/store/auth-store";
 import { apiClient } from "@/lib/api/client";
+import { PaymentButton } from "@/components/payments/PaymentButton";
 
 import Logo from "@/components/ui/Logo";
-
-// ── Razorpay helpers ──
-const loadRazorpayScript = (): Promise<boolean> => {
-    return new Promise((resolve, reject) => {
-        if ((window as any).Razorpay) { resolve(true); return; }
-        const script = document.createElement('script');
-        script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        script.onload = () => resolve(true);
-        script.onerror = () => reject(new Error('Failed to load Razorpay'));
-        document.body.appendChild(script);
-    });
-};
-
-const initiatePaymentFlow = async (planId: string, storeId: string | undefined, billingCycle: string, opts: any = {}) => {
-    // 1. Create order via backend payment service
-    // If storeId is undefined, the backend will use onboardingData to create a minimal store.
-    const orderRes = await apiClient.post('/payments/create-order', {
-        planId,
-        storeId,
-        billingCycle,
-        onboardingData: opts.onboardingData
-    });
-    const order = orderRes.data;
-
-    // 2. Load Razorpay
-    await loadRazorpayScript();
-    const keyRes = await apiClient.get('/payments/razorpay-key');
-
-    // 3. Open Razorpay checkout
-    const rzpResponse: any = await new Promise((resolve, reject) => {
-        const rzp = new (window as any).Razorpay({
-            key: keyRes.data.keyId,
-            amount: Math.round(order.amountPaise), // Ensure it's an integer
-            currency: order.currency || 'INR',
-            name: 'HopeRx Pharma',
-            description: order.planName || 'Subscription',
-            order_id: order.razorpayOrderId,
-            handler: (res: any) => resolve(res),
-            modal: { ondismiss: () => reject(new Error('Payment cancelled by user')) },
-            prefill: opts.prefill || {},
-            theme: { color: opts.themeColor || '#10B981' },
-        });
-        rzp.open();
-    });
-
-    // 4. Verify signature via backend
-    await apiClient.post('/payments/verify', {
-        razorpay_order_id: rzpResponse.razorpay_order_id,
-        razorpay_payment_id: rzpResponse.razorpay_payment_id,
-        razorpay_signature: rzpResponse.razorpay_signature,
-    });
-
-    // 5. Poll for final confirmed status
-    const paymentId = order.paymentId;
-    for (let i = 0; i < 20; i++) {
-        await new Promise(r => setTimeout(r, 2000));
-        try {
-            const statusRes = await apiClient.get(`/payments/${paymentId}/status`);
-            if (statusRes.data.status === 'SUCCESS') return { success: true, data: statusRes.data };
-            if (['FAILED', 'EXPIRED'].includes(statusRes.data.status)) return { success: false, data: statusRes.data };
-        } catch { /* keep polling */ }
-    }
-    return { success: false, data: { status: 'TIMEOUT' } };
-};
 
 // ── UI Visual Mapping (Frontend Only - Not in DB) ──
 const PLAN_VISUALS: Record<string, any> = {
@@ -260,52 +197,24 @@ export default function SubscriptionPage() {
     };
 
     // ── Subscribe: Pay first, then Dashboard ──
-    const handleSubscribe = async (plan: Plan) => {
-        setIsProcessingPayment(true);
-        try {
-            const visual = PLAN_VISUALS[plan.name] || PLAN_VISUALS['starter'];
-            toast.loading(`Opening secure checkout for ${plan.displayName}...`, { id: 'payment' });
+    const handlePaymentSuccess = async () => {
+        // IMPORTANT: Set session key IMMEDIATELY for the blast
+        sessionStorage.setItem('show_welcome_blast', 'true');
+        toast.success("Payment successful! Welcome to HopeRx 🎉");
 
-            const result = await initiatePaymentFlow(
-                plan.id,
-                primaryStore?.id, // Can be undefined, backend will handle it
-                billingCycle,
-                {
-                    onboardingData: !primaryStore?.id ? getOnboardingPayload() : undefined,
-                    prefill: {
-                        name: `${state.data.storeIdentity.ownerFirstName || ''} ${state.data.storeIdentity.ownerLastName || ''}`.trim(),
-                        email: state.data.storeIdentity.email,
-                        contact: state.data.storeIdentity.phoneNumber
-                    },
-                    themeColor: visual.borderColor
-                }
-            );
+        // Refresh data and redirect
+        await refreshUserData();
+        completeOnboarding(); // Mark onboarding as done in local state
 
-            if (result.success) {
-                // IMPORTANT: Set session key IMMEDIATELY for the blast
-                sessionStorage.setItem('show_welcome_blast', 'true');
-                toast.success("Payment successful! Welcome to HopeRx 🎉", { id: 'payment' });
+        // Small delay to ensure sessionStorage is persistence and toast is seen
+        setTimeout(() => {
+            router.push("/dashboard/overview");
+        }, 800);
+    };
 
-                // Refresh data and redirect
-                await refreshUserData();
-                completeOnboarding(); // Mark onboarding as done in local state
-
-                // Small delay to ensure sessionStorage is persistence and toast is seen
-                setTimeout(() => {
-                    router.push("/dashboard/overview");
-                }, 800);
-            } else {
-                toast.error("Payment verification failed. Please try again.", { id: 'payment' });
-            }
-        } catch (error: any) {
-            if (error.message === "Payment cancelled by user") {
-                toast.info("Payment cancelled. You can try again or start a free trial.", { id: 'payment' });
-            } else {
-                toast.error(error.message || "Something went wrong.", { id: 'payment' });
-            }
-        } finally {
-            setIsProcessingPayment(false);
-        }
+    const handlePaymentError = (error: any) => {
+        console.error('[Subscription] Payment error:', error);
+        toast.error(error?.message || "Payment failed. Please try again.");
     };
 
     const handleTryFree = async () => {
@@ -441,26 +350,30 @@ export default function SubscriptionPage() {
                                     ))}
                                 </ul>
 
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); handleSubscribe(plan); }}
-                                    disabled={isWorking}
+                                <PaymentButton
+                                    planId={plan.id}
+                                    storeId={primaryStore?.id || ''}
+                                    billingCycle={billingCycle}
+                                    amount={price}
+                                    planName={plan.displayName}
+                                    user={{
+                                        firstName: state.data.storeIdentity.ownerFirstName,
+                                        lastName: state.data.storeIdentity.ownerLastName,
+                                        email: state.data.storeIdentity.email,
+                                        phoneNumber: state.data.storeIdentity.phoneNumber,
+                                    }}
+                                    onSuccess={handlePaymentSuccess}
+                                    onError={handlePaymentError}
                                     className={`w-full py-4 rounded-xl font-black text-sm transition-all duration-300 transform active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${isSelected
                                         ? `bg-gradient-to-r ${visual.gradient} text-white shadow-xl hover:shadow-2xl`
                                         : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                                         }`}
                                 >
-                                    {isProcessingPayment && isSelected ? (
-                                        <span className="flex items-center justify-center gap-2">
-                                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-white/40 border-t-white" />
-                                            SECUREING PAYMENT...
-                                        </span>
-                                    ) : (
-                                        <span className="flex items-center justify-center gap-2 tracking-widest uppercase">
-                                            Get {plan.displayName}
-                                            <FiArrowRight className="w-4 h-4" />
-                                        </span>
-                                    )}
-                                </button>
+                                    <span className="flex items-center justify-center gap-2 tracking-widest uppercase">
+                                        Get {plan.displayName}
+                                        <FiArrowRight className="w-4 h-4" />
+                                    </span>
+                                </PaymentButton>
                             </div>
                         );
                     })}

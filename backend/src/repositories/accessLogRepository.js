@@ -18,6 +18,7 @@ class AccessLogRepository {
                         firstName: true,
                         lastName: true,
                         email: true,
+                        role: true,
                     },
                 },
             },
@@ -86,7 +87,7 @@ class AccessLogRepository {
                             firstName: true,
                             lastName: true,
                             email: true,
-                            
+                            role: true,
                         },
                     },
                 },
@@ -121,7 +122,7 @@ class AccessLogRepository {
                         firstName: true,
                         lastName: true,
                         email: true,
-                        
+                        role: true,
                     },
                 },
             },
@@ -284,7 +285,7 @@ class AccessLogRepository {
                         firstName: true,
                         lastName: true,
                         email: true,
-                        
+                        role: true,
                     },
                 },
             },
