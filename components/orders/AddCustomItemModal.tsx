@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { HiOutlineXMark } from 'react-icons/hi2';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 import { apiClient } from '@/lib/api/client';
 

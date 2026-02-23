@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { FiX, FiSearch, FiAlertCircle, FiArrowRight, FiCheck } from "react-icons/fi";
 import { usePatientSearch } from "@/hooks/usePatientSearch";
 import { patientsApi } from "@/lib/api/patients";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 interface PatientMergeModalProps {
     isOpen: boolean;

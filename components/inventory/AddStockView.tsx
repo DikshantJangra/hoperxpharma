@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { FiX, FiCheck, FiPlus, FiAlertCircle, FiExternalLink } from 'react-icons/fi';
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import Link from 'next/link';
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 import { inventoryApi } from '@/lib/api/inventory';

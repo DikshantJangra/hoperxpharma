@@ -3,6 +3,7 @@ const drugRepository = require('../../repositories/drugRepository');
 const purchaseOrderRepository = require('../../repositories/purchaseOrderRepository');
 const supplierRepository = require('../../repositories/supplierRepository');
 const saleRepository = require('../../repositories/saleRepository');
+const { getGstRateForDrug } = require('../../utils/gst-utils');
 
 /**
  * Gemini Function Calling Tools for HopeRx Pharmacy
@@ -221,8 +222,8 @@ const toolHandlers = {
                 form: drug.form,
                 manufacturer: drug.manufacturer,
                 schedule: drug.schedule,
-                hsnCode: drug.hsnCode,
-                gstRate: drug.gstRate,
+                hsnCode: drug.hsnCode || null,
+                gstRate: getGstRateForDrug(drug),
                 requiresPrescription: drug.requiresPrescription,
                 description: drug.description,
             };

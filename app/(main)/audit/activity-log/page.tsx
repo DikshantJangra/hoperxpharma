@@ -10,7 +10,7 @@ import ExportModal from "@/components/audit/activity-log/ExportModal";
 import AnnotateModal from "@/components/audit/activity-log/AnnotateModal";
 import RevertModal from "@/components/audit/activity-log/RevertModal";
 import { auditApi } from "@/lib/api/audit";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 const StatCardSkeleton = () => (
   <div className="bg-gray-50 border border-gray-100 rounded-lg p-3 animate-pulse">

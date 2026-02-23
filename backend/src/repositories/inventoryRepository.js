@@ -83,14 +83,8 @@ class InventoryRepository {
                                 take: 10
                             }
                         }
-                    },
-                    saltLinks: {
-                        include: {
-                            salt: true
-                        },
-                        orderBy: { order: 'asc' }
                     }
-                },
+                }
             }),
             prisma.drug.count({ where }),
         ]);
@@ -158,12 +152,6 @@ class InventoryRepository {
         const drug = await prisma.drug.findUnique({
             where: { id },
             include: {
-                saltLinks: {
-                    include: {
-                        salt: true
-                    },
-                    orderBy: { order: 'asc' }
-                },
                 inventory: {
                     where: { deletedAt: null },
                     orderBy: { expiryDate: 'asc' },
@@ -219,13 +207,6 @@ class InventoryRepository {
                 storeId
             },
             include: {
-                unitConfigurations: true,
-                saltLinks: {
-                    include: {
-                        salt: true
-                    },
-                    orderBy: { order: 'asc' }
-                },
                 inventory: {
                     where: {
                         storeId,
@@ -251,11 +232,29 @@ class InventoryRepository {
     }
 
     /**
+     * Helper to sanitize drug data
+     */
+    _sanitizeDrugData(data) {
+        const {
+            storeId, name, genericName, manufacturer, rxcui, strength, form, defaultUnit, schedule,
+            requiresPrescription, hsnCode, gstRate, lowStockThreshold, description, lastSyncedAt, createdAt, updatedAt
+        } = data;
+        return {
+            storeId, name, genericName, manufacturer, rxcui, strength, form, defaultUnit, schedule,
+            requiresPrescription, hsnCode, gstRate, lowStockThreshold, description, lastSyncedAt, createdAt, updatedAt
+        };
+    }
+
+    /**
      * Create drug
      */
     async createDrug(drugData) {
+        // Only strip out undefined fields so Prisma can use DB defaults
+        const cleanData = Object.fromEntries(
+            Object.entries(this._sanitizeDrugData(drugData)).filter(([_, v]) => v !== undefined)
+        );
         return await prisma.drug.create({
-            data: drugData,
+            data: cleanData,
         });
     }
 
@@ -263,9 +262,12 @@ class InventoryRepository {
      * Update drug
      */
     async updateDrug(id, drugData) {
+        const cleanData = Object.fromEntries(
+            Object.entries(this._sanitizeDrugData(drugData)).filter(([_, v]) => v !== undefined)
+        );
         return await prisma.drug.update({
             where: { id },
-            data: drugData,
+            data: cleanData,
         });
     }
 
@@ -369,11 +371,29 @@ class InventoryRepository {
     }
 
     /**
+     * Helper to sanitize batch data
+     */
+    _sanitizeBatchData(data) {
+        const {
+            storeId, drugId, batchNumber, baseUnitQuantity, expiryDate, purchasePrice, mrp, supplierId, location,
+            createdAt, updatedAt, deletedAt
+        } = data;
+        return {
+            storeId, drugId, batchNumber, baseUnitQuantity, expiryDate, purchasePrice, mrp, supplierId, location,
+            createdAt, updatedAt, deletedAt
+        };
+    }
+
+    /**
      * Create inventory batch
      */
     async createBatch(batchData) {
+        // Only strip out undefined fields so Prisma can use DB defaults
+        const cleanData = Object.fromEntries(
+            Object.entries(this._sanitizeBatchData(batchData)).filter(([_, v]) => v !== undefined)
+        );
         return await prisma.inventoryBatch.create({
-            data: batchData,
+            data: cleanData,
             include: {
                 drug: true,
             },
@@ -556,13 +576,6 @@ SUM(ib."baseUnitQuantity" * ib."purchasePrice") as "totalValue",
             take: 20,
             orderBy: { name: 'asc' },
             include: {
-                unitConfigurations: true,
-                saltLinks: {
-                    include: {
-                        salt: true
-                    },
-                    orderBy: { order: 'asc' }
-                },
                 inventory: {
                     where: {
                         baseUnitQuantity: { gt: 0 },

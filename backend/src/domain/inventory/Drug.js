@@ -25,7 +25,8 @@ class Drug {
         this.schedule = data.schedule; // H, H1, X, etc.
         this.requiresPrescription = data.requiresPrescription || false;
         this.hsnCode = data.hsnCode;
-        this.gstRate = data.gstRate || 12;
+        this.gstRate = (data.gstRate !== undefined && data.gstRate !== null) ? parseFloat(data.gstRate.toString()) : 12;
+        if (isNaN(this.gstRate)) this.gstRate = 12;
 
         // Stock management
         this.lowStockThreshold = data.lowStockThreshold || 10;
@@ -73,7 +74,9 @@ class Drug {
             ocrMetadata: prismaData.ocrMetadata,
             stripImageUrl: prismaData.stripImageUrl,
             createdAt: prismaData.createdAt,
-            updatedAt: prismaData.updatedAt
+            updatedAt: prismaData.updatedAt,
+            // Derive GST rate
+            gstRate: prismaData.gstRate != null ? parseFloat(prismaData.gstRate.toString()) : 12
         });
     }
 

@@ -4,16 +4,24 @@ import { OnboardingProvider, useOnboarding } from "@/contexts/OnboardingContext"
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { FiCheck, FiUser, FiLogOut } from "react-icons/fi";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuthStore } from "@/lib/store/auth-store";
 import Logo from "@/components/ui/Logo";
 
 function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
     const { state, isSaving, lastSaved, isModalOpen } = useOnboarding();
-    const { user, logout } = useAuthStore();
+    const { user, logout, isOnboardingComplete } = useAuthStore();
     const router = useRouter();
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [isProgressOpen, setIsProgressOpen] = useState(false);
+    const pathname = usePathname();
+
+    // Redirect to dashboard if onboarding is already complete
+    useEffect(() => {
+        if (isOnboardingComplete && pathname !== '/onboarding/subscription') {
+            router.push('/dashboard/overview');
+        }
+    }, [isOnboardingComplete, pathname, router]);
 
     const steps = [
         { number: 1, title: "Identity", path: "/onboarding/step-1" },
@@ -30,8 +38,7 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
 
     const progress = (state.currentStep / 10) * 100;
 
-    const pathname = usePathname();
-    const isFullScreenPage = pathname === '/onboarding/welcome' || pathname === '/onboarding/business-type';
+    const isFullScreenPage = pathname === '/onboarding/welcome' || pathname === '/onboarding/business-type' || pathname === '/onboarding/subscription';
 
     if (isFullScreenPage) {
         return (
@@ -140,8 +147,8 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                                 onClick={() => setIsProfileOpen(!isProfileOpen)}
                                 className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 hover:bg-emerald-100 transition-colors overflow-hidden"
                             >
-                                {state.data.storeIdentity.profilePic || user?.avatarUrl || user?.faceDataUrl ? (
-                                    <img src={state.data.storeIdentity.profilePic || user?.avatarUrl || user?.faceDataUrl} alt="Profile" className="w-full h-full object-cover" />
+                                {state.data.storeIdentity.profilePic || user?.avatarUrl ? (
+                                    <img src={state.data.storeIdentity.profilePic || user?.avatarUrl} alt="Profile" className="w-full h-full object-cover" />
                                 ) : (
                                     <FiUser size={20} />
                                 )}

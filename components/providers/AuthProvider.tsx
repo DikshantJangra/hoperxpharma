@@ -22,33 +22,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         checkAuth();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    // Derived onboarding status - replaces unstable local state
-    const onboardingComplete = isAuthenticated && hasStore;
+    // Derived onboarding status from store
+    const { isOnboardingComplete } = useAuthStore();
+    const onboardingComplete = isAuthenticated && isOnboardingComplete;
 
     // Monitor authentication state and handle redirects
     useEffect(() => {
-        if (isLoading || !pathname) return;
+        console.log('[AuthProvider] Effect triggered:', { isLoading, pathname, isAuthenticated, hasStore, onboardingComplete, userRole: user?.role });
 
-        const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback'];
+        if (isLoading || !pathname) {
+            console.log('[AuthProvider] Skipping - still loading or no pathname');
+            return;
+        }
+
+        const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback', '/reset-password', '/forgot-password'];
         const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
         const isOnboardingRoute = pathname.startsWith('/onboarding');
         const isDashboardRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/(main)');
         const isAdmin = user?.role === 'ADMIN';
-        const { isOnboardingComplete } = useAuthStore.getState(); // Get fresh state
+
+        console.log('[AuthProvider] Route checks:', { isPublicRoute, isOnboardingRoute, isDashboardRoute, isAdmin });
 
         // 1. Redirect unauthenticated users away from private routes
         if (!isAuthenticated && !isPublicRoute) {
-            console.log('🔒 Unauthenticated access to private route -> Redirecting to login');
-            router.replace('/login');
+            // CRITICAL: Only redirect once - check if we're already redirecting
+            const isRedirecting = sessionStorage.getItem('auth_redirecting');
+            if (!isRedirecting && pathname !== '/login') {
+                console.log('🔒 Unauthenticated access to private route -> Redirecting to login');
+                sessionStorage.setItem('auth_redirecting', 'true');
+                router.replace('/login');
+                // Clear flag after redirect completes
+                setTimeout(() => sessionStorage.removeItem('auth_redirecting'), 1000);
+            }
             return;
+        }
+
+        // Clear redirect flag if authenticated
+        if (isAuthenticated) {
+            sessionStorage.removeItem('auth_redirecting');
         }
 
         // 2. Handle authenticated users
         if (isAuthenticated) {
+            console.log('[AuthProvider] User is authenticated, checking routing logic');
             // A. If on a public route, redirect to dashboard or onboarding
             // EXCEPT for /setup routes which should always be accessible manually
             if (isPublicRoute && !pathname.startsWith('/setup')) {
-                if (isOnboardingComplete) {
+                if (onboardingComplete) {
                     console.log('✅ Auth + Onboarding complete -> Redirecting to dashboard');
                     router.replace('/dashboard/overview');
                 } else if (isAdmin) {
@@ -57,23 +77,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 }
             }
             // B. If an Admin is on dashboard but hasn't finished onboarding, force onboarding
-            else if (isDashboardRoute && isAdmin && !isOnboardingComplete) {
+            else if (isDashboardRoute && isAdmin && !onboardingComplete) {
                 console.log('⚠️ Admin with pending onboarding on dashboard -> Redirecting to onboarding');
                 router.replace('/onboarding');
             }
             // C. If onboarding is complete but user is on onboarding route, move to dashboard
-            else if (isOnboardingRoute && isOnboardingComplete) {
+            else if (isOnboardingRoute && onboardingComplete) {
                 console.log('✨ Onboarding already complete -> Moving to dashboard');
                 router.replace('/dashboard/overview');
+            } else {
+                console.log('[AuthProvider] No redirect needed - user is on correct route');
             }
         }
-    }, [isAuthenticated, isLoading, user, pathname, router]);
+    }, [isAuthenticated, isLoading, user, pathname, router, onboardingComplete, hasStore]);
 
     // Determine if we should show the loading screen overlay
     const showLoadingOverlay = useMemo(() => {
         if (!pathname) return true;
 
-        const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback'];
+        const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback', '/reset-password', '/forgot-password'];
         const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
 
         // Skip loading screen for public landing pages to ensure fast SEO/First Paint

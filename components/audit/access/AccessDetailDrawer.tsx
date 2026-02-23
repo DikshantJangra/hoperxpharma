@@ -12,7 +12,7 @@ import {
 } from "react-icons/fi";
 import { MdBlock, MdLock, MdSecurity, MdHistory } from "react-icons/md";
 import { auditApi } from "@/lib/api/audit";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 
 interface AccessDetailDrawerProps {
   eventId: string;

@@ -226,7 +226,9 @@ class DispenseService {
                         batchNumber: item.batch.batchNumber,
                         quantity: item.quantityDispensed,
                         mrp: item.batch.mrp,
-                        gstRate: item.batch.drug.gstRate,
+                        gstRate: item.batch.drug.gstRate != null
+                            ? parseFloat(item.batch.drug.gstRate.toString())
+                            : 12,
                         discount: 0 // Default, can be applied at POS
                     })),
 

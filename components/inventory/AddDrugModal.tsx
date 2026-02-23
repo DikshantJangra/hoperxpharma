@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FiX } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import ModalWrapper from '@/components/ui/ModalWrapper';
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 

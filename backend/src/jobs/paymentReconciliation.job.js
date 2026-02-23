@@ -20,6 +20,12 @@ const reconcileStuckPayments = async () => {
     console.log(`[ReconciliationJob] Looking for payments stuck in PROCESSING since ${cutoffTime.toISOString()}`);
 
     try {
+        // Check if prisma is available
+        if (!prisma || !prisma.payment) {
+            console.log('[ReconciliationJob] Prisma not initialized, skipping...');
+            return { reconciled: 0, failed: 0 };
+        }
+
         // Find payments in PROCESSING for > 30 minutes
         const stuckPayments = await prisma.payment.findMany({
             where: {
@@ -34,7 +40,7 @@ const reconcileStuckPayments = async () => {
             select: {
                 id: true,
                 razorpayPaymentId: true,
-                amountPaise: true,
+                amount: true,
                 storeId: true,
                 createdAt: true,
                 updatedAt: true

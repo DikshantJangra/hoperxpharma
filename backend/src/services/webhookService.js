@@ -152,8 +152,8 @@ const handlePaymentCaptured = async (paymentEntity) => {
             return { status: 'already_processed', paymentId: payment.id };
         }
 
-        // 4. Transition to SUCCESS
-        await transitionPaymentState({
+        // 4. Transition to SUCCESS (This will create the store if it's an onboarding order)
+        const updatedPayment = await transitionPaymentState({
             paymentId: payment.id,
             newStatus: PAYMENT_STATUS.SUCCESS,
             eventType: PAYMENT_EVENT_TYPE.PAYMENT_CAPTURED,
@@ -164,8 +164,9 @@ const handlePaymentCaptured = async (paymentEntity) => {
         });
 
         // 5. Activate subscription (atomic with payment update)
+        // CRITICAL: Use updatedPayment.storeId because it might have been created during transition
         const subscriptionResult = await subscriptionActivationService.activateSubscription(
-            payment.storeId,
+            updatedPayment.storeId,
             payment.metadata,
             payment.amountPaise,
             tx // Pass transaction

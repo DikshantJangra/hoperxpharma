@@ -49,35 +49,39 @@ const authenticate = async (req, res, next) => {
 
         // Find primary store
         const primaryStoreUser = user.storeUsers?.find(su => su.isPrimary);
-        // console.log('[Auth] Primary Store:', primaryStoreUser?.store?.id);
+        const currentStoreId = primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id;
+
+        // Derive role (dual-read) using utility
+        const { deriveEffectiveRole } = require('../utils/rbac-utils');
+        const effectiveRole = deriveEffectiveRole(user, currentStoreId);
 
         // Attach user to request with complete store information
         req.user = {
             id: user.id,
             email: user.email,
-            role: user.role,
+            role: effectiveRole,
             primaryStore: primaryStoreUser ? {
                 id: primaryStoreUser.store.id,
                 name: primaryStoreUser.store.name
             } : null,
             storeUsers: user.storeUsers?.map(su => ({
-                storeId: su.store.id,
-                storeName: su.store.name,
+                storeId: su.store?.id,
+                storeName: su.store?.name,
                 isPrimary: su.isPrimary,
             })) || [],
             stores: user.storeUsers?.map(su => ({
-                id: su.store.id,
-                name: su.store.name,
+                id: su.store?.id,
+                name: su.store?.name,
                 isPrimary: su.isPrimary,
             })) || [],
-            storeId: primaryStoreUser?.store.id || user.storeUsers?.[0]?.store.id,
+            storeId: primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id,
         };
 
 
         // console.log('[Auth] Assigned req.user.storeId:', req.user.storeId);
 
         // Also set storeId directly for convenience (from primary store or first store)
-        req.storeId = primaryStoreUser?.store.id || user.storeUsers?.[0]?.store.id;
+        req.storeId = primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id;
         // console.log('[Auth] Assigned req.storeId:', req.storeId);
 
         next();
@@ -109,10 +113,18 @@ const optionalAuth = async (req, res, next) => {
             const user = await userRepository.findById(decoded.userId);
 
             if (user && user.isActive) {
+                // Find primary store
+                const primaryStoreUser = user.storeUsers?.find(su => su.isPrimary);
+                const currentStoreId = primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id;
+
+                // Derive role (dual-read) using utility
+                const { deriveEffectiveRole } = require('../utils/rbac-utils');
+                const effectiveRole = deriveEffectiveRole(user, currentStoreId);
+
                 req.user = {
                     id: user.id,
                     email: user.email,
-                    role: user.role,
+                    role: effectiveRole,
                 };
             }
         }

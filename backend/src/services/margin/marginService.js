@@ -15,6 +15,10 @@ const { Decimal } = require('@prisma/client/runtime/library');
  */
 const calculateAndRecordSaleMargin = async (saleId, storeId) => {
     try {
+        if (!prisma.marginLedger) {
+            console.log(`[MarginService] MarginLedger model missing. Skipping calculation for Sale: ${saleId}`);
+            return;
+        }
         console.log(`[MarginService] Starting calculation for Sale: ${saleId}`);
 
         // 1. Fetch Sale with Items and Batch details (Cost Price is in Batch)
@@ -115,6 +119,8 @@ const calculateAndRecordSaleMargin = async (saleId, storeId) => {
  * @param {string} saleId 
  */
 const getMarginForSale = async (saleId) => {
+    if (!prisma.marginLedger) return { margin: new Decimal(0), revenue: new Decimal(0), cost: new Decimal(0) };
+
     const aggregations = await prisma.marginLedger.aggregate({
         where: { saleId: saleId },
         _sum: {
@@ -135,6 +141,8 @@ const getMarginForSale = async (saleId) => {
  * Get aggregated margin stats for a period
  */
 const getAggregatedMargin = async (storeId, startDate, endDate) => {
+    if (!prisma.marginLedger) return { totalMargin: 0, totalRevenue: 0, totalCost: 0, netMarginPercent: 0 };
+
     const aggregations = await prisma.marginLedger.aggregate({
         where: {
             storeId: storeId,

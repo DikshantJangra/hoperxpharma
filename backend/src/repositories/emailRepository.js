@@ -7,6 +7,7 @@ class EmailRepository {
      * @returns {Promise<Object>} Created email account
      */
     async createEmailAccount(data) {
+        if (!prisma.emailAccount) return null;
         return await prisma.emailAccount.create({
             data,
             include: {
@@ -37,6 +38,7 @@ class EmailRepository {
      * @returns {Promise<Array>} Email accounts (primary first)
      */
     async getAllEmailAccounts(storeId) {
+        if (!prisma.emailAccount) return [];
         return await prisma.emailAccount.findMany({
             where: { storeId },
             orderBy: [
@@ -61,6 +63,7 @@ class EmailRepository {
      * @returns {Promise<Object|null>} Primary email account or null
      */
     async getPrimaryEmailAccount(storeId) {
+        if (!prisma.emailAccount) return null;
         return await prisma.emailAccount.findFirst({
             where: {
                 storeId,
@@ -84,6 +87,7 @@ class EmailRepository {
      * @returns {Promise<Object|null>} Email account or null
      */
     async getEmailAccountById(accountId) {
+        if (!prisma.emailAccount) return null;
         return await prisma.emailAccount.findUnique({
             where: { id: accountId },
             include: {
@@ -140,6 +144,7 @@ class EmailRepository {
      * @returns {Promise<Object>} Updated email account
      */
     async updateEmailAccountById(accountId, data) {
+        if (!prisma.emailAccount) return null;
         return await prisma.emailAccount.update({
             where: { id: accountId },
             data,
@@ -152,6 +157,7 @@ class EmailRepository {
      * @returns {Promise<Object>} Deleted email account
      */
     async deleteEmailAccountById(accountId) {
+        if (!prisma.emailAccount) return null;
         return await prisma.emailAccount.delete({
             where: { id: accountId },
         });
@@ -163,6 +169,7 @@ class EmailRepository {
      * @returns {Promise<number>} Account count
      */
     async countEmailAccounts(storeId) {
+        if (!prisma.emailAccount) return 0;
         return await prisma.emailAccount.count({
             where: { storeId },
         });

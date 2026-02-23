@@ -24,10 +24,8 @@ export default function Step5Page() {
     const [editIndex, setEditIndex] = useState<number | null>(null);
     const [formData, setFormData] = useState({
         name: "",
-        contactName: "",
         phone: "",
         email: "",
-        whatsapp: "",
         category: "Distributor",
         gstin: "",
         dlNumber: "",
@@ -42,6 +40,7 @@ export default function Step5Page() {
         creditLimit: ""
     });
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [showOptionalFields, setShowOptionalFields] = useState(false);
 
     // Validation functions
     const validatePhone = (phone: string) => {
@@ -55,7 +54,7 @@ export default function Step5Page() {
 
     const validateEmail = (email: string) => {
         if (!email) return ""; // Email is optional
-        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
         return emailRegex.test(email) ? "" : "Please enter a valid email address";
     };
 
@@ -77,14 +76,6 @@ export default function Step5Page() {
         return pinRegex.test(pinCode) ? "" : "PIN code must be exactly 6 digits";
     };
 
-    const validateWhatsApp = (whatsapp: string) => {
-        if (!whatsapp) return ""; // WhatsApp is optional
-        if (!/^\d{10}$/.test(whatsapp)) {
-            return "WhatsApp number must be exactly 10 digits";
-        }
-        return "";
-    };
-
     const handleFieldChange = (field: string, value: string) => {
         setFormData({ ...formData, [field]: value });
         // Clear error when user starts typing
@@ -101,6 +92,34 @@ export default function Step5Page() {
         setCurrentStep(5);
     }, [setCurrentStep]);
 
+    // Auto-detect state from PIN code
+    useEffect(() => {
+        if (formData.pinCode.length === 6) {
+            const pinPrefix = formData.pinCode.substring(0, 2);
+            const stateMap: Record<string, string> = {
+                "11": "Delhi", "12": "Haryana", "13": "Punjab", "14": "Himachal Pradesh", "15": "Jammu and Kashmir",
+                "16": "Chandigarh", "17": "Punjab", "18": "Haryana", "19": "Uttar Pradesh", "20": "Uttar Pradesh",
+                "21": "Uttar Pradesh", "22": "Uttar Pradesh", "23": "Uttar Pradesh", "24": "Uttar Pradesh", "25": "Uttar Pradesh",
+                "26": "Uttarakhand", "27": "Uttar Pradesh", "28": "Uttar Pradesh", "30": "Rajasthan", "31": "Rajasthan",
+                "32": "Rajasthan", "33": "Rajasthan", "34": "Rajasthan", "35": "Gujarat", "36": "Gujarat",
+                "37": "Gujarat", "38": "Gujarat", "39": "Gujarat", "40": "Maharashtra", "41": "Maharashtra",
+                "42": "Maharashtra", "43": "Maharashtra", "44": "Maharashtra", "45": "Karnataka", "46": "Karnataka",
+                "47": "Karnataka", "48": "Karnataka", "49": "Karnataka", "50": "Telangana", "51": "Andhra Pradesh",
+                "52": "Andhra Pradesh", "53": "Andhra Pradesh", "56": "Karnataka", "57": "Karnataka", "58": "Karnataka",
+                "59": "Karnataka", "60": "Tamil Nadu", "61": "Tamil Nadu", "62": "Tamil Nadu", "63": "Tamil Nadu",
+                "64": "Tamil Nadu", "67": "Kerala", "68": "Kerala", "69": "Kerala", "70": "West Bengal",
+                "71": "West Bengal", "72": "West Bengal", "73": "West Bengal", "74": "West Bengal", "75": "West Bengal",
+                "76": "Odisha", "77": "Odisha", "78": "Assam", "79": "Assam", "80": "Bihar", "81": "Bihar",
+                "82": "Bihar", "83": "Bihar", "84": "Bihar", "85": "Jharkhand", "86": "Jharkhand", "87": "Madhya Pradesh",
+                "88": "Chhattisgarh"
+            };
+            const detectedState = stateMap[pinPrefix];
+            if (detectedState && !formData.state) {
+                setFormData(prev => ({ ...prev, state: detectedState }));
+            }
+        }
+    }, [formData.pinCode]);
+
     const handleAdd = () => {
         const newErrors: Record<string, string> = {};
 
@@ -108,24 +127,20 @@ export default function Step5Page() {
         const trimmedData = {
             ...formData,
             name: formData.name.trim(),
-            contactName: formData.contactName.trim(),
             phone: formData.phone.trim(),
+            email: formData.email.trim(),
             addressLine1: formData.addressLine1.trim(),
             addressLine2: formData.addressLine2.trim(),
             city: formData.city.trim(),
-            deliveryArea: formData.deliveryArea.trim()
+            deliveryArea: formData.deliveryArea.trim(),
+            contactName: formData.name.trim(), // Use supplier name as contact name
+            whatsapp: formData.phone.trim() // Use phone as WhatsApp
         };
 
         if (!trimmedData.name) {
             newErrors.name = "Supplier name is required";
         } else if (trimmedData.name.length > 100) {
             newErrors.name = "Name is too long";
-        }
-
-        if (!trimmedData.contactName) {
-            newErrors.contactName = "Contact person name is required";
-        } else if (trimmedData.contactName.length > 100) {
-            newErrors.contactName = "Contact name is too long";
         }
 
         const phoneError = validatePhone(trimmedData.phone);
@@ -136,9 +151,6 @@ export default function Step5Page() {
         // Optional field validations
         const emailError = validateEmail(trimmedData.email);
         if (emailError) newErrors.email = emailError;
-
-        const whatsappError = validateWhatsApp(trimmedData.whatsapp);
-        if (whatsappError) newErrors.whatsapp = whatsappError;
 
         const gstinError = validateGSTIN(trimmedData.gstin);
         if (gstinError) newErrors.gstin = gstinError;
@@ -196,10 +208,8 @@ export default function Step5Page() {
         // Reset form
         setFormData({
             name: "",
-            contactName: "",
             phone: "",
             email: "",
-            whatsapp: "",
             category: "Distributor",
             gstin: "",
             dlNumber: "",
@@ -215,16 +225,15 @@ export default function Step5Page() {
         });
         setErrors({});
         setShowForm(false);
+        setShowOptionalFields(false);
     };
 
     const handleEdit = (index: number) => {
         const supplier = state.data.suppliers[index];
         setFormData({
             name: supplier.name || "",
-            contactName: supplier.contactName || "",
             phone: supplier.phone || "",
             email: supplier.email || "",
-            whatsapp: supplier.whatsapp || "",
             category: supplier.category || "Distributor",
             gstin: supplier.gstin || "",
             dlNumber: supplier.dlNumber || "",
@@ -241,6 +250,7 @@ export default function Step5Page() {
         setErrors({});
         setEditIndex(index);
         setShowForm(true);
+        setShowOptionalFields(true); // Show all fields when editing
     };
 
     const handleDelete = (index: number) => {
@@ -335,11 +345,20 @@ export default function Step5Page() {
                 {/* Add Supplier Form */}
                 {showForm ? (
                     <div className="bg-gray-50 rounded-xl p-5 border border-gray-100 animate-fade-in-up">
-                        <div className="space-y-6">
-                            {/* Section 1: Identity & Contact */}
+                        <div className="space-y-6" onKeyDown={(e) => {
+                            if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'submit') {
+                                e.preventDefault();
+                                const form = e.currentTarget;
+                                const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+                                const currentIndex = inputs.indexOf(e.target as HTMLElement);
+                                const nextInput = inputs[currentIndex + 1] as HTMLElement;
+                                if (nextInput) nextInput.focus();
+                            }
+                        }}>
+                            {/* Section 1: Basic Information */}
                             <div>
                                 <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-200">
-                                    Identity & Contact
+                                    Basic Information
                                 </h3>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="group">
@@ -361,87 +380,6 @@ export default function Step5Page() {
                                     </div>
 
                                     <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Category</label>
-                                        <div className="relative">
-                                            <select
-                                                value={formData.category}
-                                                onChange={(e) => handleFieldChange('category', e.target.value)}
-                                                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 appearance-none"
-                                            >
-                                                <option value="Distributor">Distributor</option>
-                                                <option value="Manufacturer">Manufacturer</option>
-                                                <option value="Wholesaler">Wholesaler</option>
-                                            </select>
-                                            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">GSTIN</label>
-                                        <input
-                                            type="text"
-                                            value={formData.gstin}
-                                            onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
-                                            className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.gstin ? 'border-red-500' : 'border-gray-200'}`}
-                                            placeholder="27AAAAA0000A1Z5"
-                                            maxLength={15}
-                                        />
-                                        {errors.gstin && <p className="text-xs text-red-500 mt-1 ml-1">{errors.gstin}</p>}
-                                    </div>
-
-                                    <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Drug License No.</label>
-                                        <input
-                                            type="text"
-                                            value={formData.dlNumber}
-                                            onChange={(e) => handleFieldChange('dlNumber', e.target.value)}
-                                            className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
-                                            placeholder="DL/ABC/12345"
-                                        />
-                                    </div>
-
-                                    <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">PAN</label>
-                                        <input
-                                            type="text"
-                                            value={formData.pan}
-                                            onChange={(e) => handleFieldChange('pan', e.target.value.toUpperCase())}
-                                            className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.pan ? 'border-red-500' : 'border-gray-200'}`}
-                                            placeholder="AAAAA0000A"
-                                            maxLength={10}
-                                        />
-                                        {errors.pan && <p className="text-xs text-red-500 mt-1 ml-1">{errors.pan}</p>}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Section 2: Contact Information */}
-                            <div>
-                                <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-200">
-                                    Contact Information
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Contact Person <span className="text-red-500">*</span></label>
-                                        <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                                <FiUser size={18} />
-                                            </div>
-                                            <input
-                                                type="text"
-                                                value={formData.contactName}
-                                                onChange={(e) => handleFieldChange('contactName', e.target.value)}
-                                                maxLength={100}
-                                                className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.contactName ? 'border-red-500' : 'border-gray-200'}`}
-                                                placeholder="Contact person name"
-                                            />
-                                        </div>
-                                        {errors.contactName && <p className="text-xs text-red-500 mt-1 ml-1">{errors.contactName}</p>}
-                                    </div>
-
-                                    <div className="group">
                                         <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Phone <span className="text-red-500">*</span></label>
                                         <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
                                             <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
@@ -460,6 +398,7 @@ export default function Step5Page() {
                                             />
                                         </div>
                                         {errors.phone && <p className="text-xs text-red-500 mt-1 ml-1">{errors.phone}</p>}
+                                        <p className="text-xs text-gray-500 mt-1 ml-1">Will also be used for WhatsApp</p>
                                     </div>
 
                                     <div className="group">
@@ -480,30 +419,87 @@ export default function Step5Page() {
                                     </div>
 
                                     <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">WhatsApp</label>
-                                        <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                                <FiPhone size={18} />
+                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Category</label>
+                                        <div className="relative">
+                                            <select
+                                                value={formData.category}
+                                                onChange={(e) => handleFieldChange('category', e.target.value)}
+                                                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 appearance-none"
+                                            >
+                                                <option value="Distributor">Distributor</option>
+                                                <option value="Manufacturer">Manufacturer</option>
+                                                <option value="Wholesaler">Wholesaler</option>
+                                            </select>
+                                            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
                                             </div>
-                                            <input
-                                                type="tel"
-                                                value={formData.whatsapp}
-                                                onChange={(e) => {
-                                                    const value = e.target.value.replace(/[^0-9]/g, '');
-                                                    if (value.length <= 10) handleFieldChange('whatsapp', value);
-                                                }}
-                                                className={`w-full pl-11 pr-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.whatsapp ? 'border-red-500' : 'border-gray-200'}`}
-                                                placeholder="9876543210"
-                                                maxLength={10}
-                                            />
                                         </div>
-                                        {errors.whatsapp && <p className="text-xs text-red-500 mt-1 ml-1">{errors.whatsapp}</p>}
                                     </div>
                                 </div>
                             </div>
 
-                            {/* Section 3: Address */}
-                            <div>
+                            {/* Show More Toggle */}
+                            <button
+                                type="button"
+                                onClick={() => setShowOptionalFields(!showOptionalFields)}
+                                className="w-full py-2.5 text-sm font-medium text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors flex items-center justify-center gap-2"
+                            >
+                                {showOptionalFields ? 'Hide' : 'Show'} Additional Details (Optional)
+                                <svg className={`w-4 h-4 transition-transform ${showOptionalFields ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path>
+                                </svg>
+                            </button>
+
+                            {/* Optional Fields */}
+                            {showOptionalFields && (
+                                <>
+                                {/* Tax & Compliance */}
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-200">
+                                        Tax & Compliance
+                                    </h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="group">
+                                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">GSTIN</label>
+                                            <input
+                                                type="text"
+                                                value={formData.gstin}
+                                                onChange={(e) => handleFieldChange('gstin', e.target.value.toUpperCase())}
+                                                className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.gstin ? 'border-red-500' : 'border-gray-200'}`}
+                                                placeholder="27AAAAA0000A1Z5"
+                                                maxLength={15}
+                                            />
+                                            {errors.gstin && <p className="text-xs text-red-500 mt-1 ml-1">{errors.gstin}</p>}
+                                        </div>
+
+                                        <div className="group">
+                                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Drug License No.</label>
+                                            <input
+                                                type="text"
+                                                value={formData.dlNumber}
+                                                onChange={(e) => handleFieldChange('dlNumber', e.target.value)}
+                                                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
+                                                placeholder="DL/ABC/12345"
+                                            />
+                                        </div>
+
+                                        <div className="group">
+                                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">PAN</label>
+                                            <input
+                                                type="text"
+                                                value={formData.pan}
+                                                onChange={(e) => handleFieldChange('pan', e.target.value.toUpperCase())}
+                                                className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.pan ? 'border-red-500' : 'border-gray-200'}`}
+                                                placeholder="AAAAA0000A"
+                                                maxLength={10}
+                                            />
+                                            {errors.pan && <p className="text-xs text-red-500 mt-1 ml-1">{errors.pan}</p>}
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Address */}
+                                <div>
                                 <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-200">
                                     Address
                                 </h3>
@@ -554,6 +550,22 @@ export default function Step5Page() {
                                     </div>
 
                                     <div>
+                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">PIN Code</label>
+                                        <input
+                                            type="text"
+                                            value={formData.pinCode}
+                                            onChange={(e) => {
+                                                const value = e.target.value.replace(/[^0-9]/g, '');
+                                                if (value.length <= 6) handleFieldChange('pinCode', value);
+                                            }}
+                                            className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.pinCode ? 'border-red-500' : 'border-gray-200'}`}
+                                            placeholder="400001"
+                                            maxLength={6}
+                                        />
+                                        {errors.pinCode && <p className="text-xs text-red-500 mt-1 ml-1">{errors.pinCode}</p>}
+                                    </div>
+
+                                    <div>
                                         <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">State</label>
                                         <div className="relative">
                                             <select
@@ -573,22 +585,6 @@ export default function Step5Page() {
                                     </div>
 
                                     <div>
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">PIN Code</label>
-                                        <input
-                                            type="text"
-                                            value={formData.pinCode}
-                                            onChange={(e) => {
-                                                const value = e.target.value.replace(/[^0-9]/g, '');
-                                                if (value.length <= 6) handleFieldChange('pinCode', value);
-                                            }}
-                                            className={`w-full px-4 py-3 bg-white border rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 ${errors.pinCode ? 'border-red-500' : 'border-gray-200'}`}
-                                            placeholder="400001"
-                                            maxLength={6}
-                                        />
-                                        {errors.pinCode && <p className="text-xs text-red-500 mt-1 ml-1">{errors.pinCode}</p>}
-                                    </div>
-
-                                    <div>
                                         <div className="flex justify-between items-center mb-1.5 ml-1">
                                             <label className="block text-gray-700 text-xs font-semibold">Delivery Area</label>
                                             <span className="text-[10px] text-gray-400 font-medium">{formData.deliveryArea.length}/255</span>
@@ -603,64 +599,67 @@ export default function Step5Page() {
                                         />
                                     </div>
                                 </div>
-                            </div>
+                                </div>
 
-                            {/* Section 4: Business Terms */}
-                            <div>
-                                <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-200">
-                                    Business Terms
-                                </h3>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Payment Terms</label>
-                                        <div className="relative">
-                                            <select
-                                                value={formData.creditTerms}
-                                                onChange={(e) => handleFieldChange('creditTerms', e.target.value)}
-                                                className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 appearance-none"
-                                            >
-                                                <option value="Net 0">Net 0 (Immediate)</option>
-                                                <option value="Net 7">Net 7 Days</option>
-                                                <option value="Net 15">Net 15 Days</option>
-                                                <option value="Net 30">Net 30 Days</option>
-                                                <option value="Net 45">Net 45 Days</option>
-                                                <option value="Net 60">Net 60 Days</option>
-                                            </select>
-                                            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                {/* Business Terms */}
+                                <div>
+                                    <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-200">
+                                        Business Terms
+                                    </h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="group">
+                                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Payment Terms</label>
+                                            <div className="relative">
+                                                <select
+                                                    value={formData.creditTerms}
+                                                    onChange={(e) => handleFieldChange('creditTerms', e.target.value)}
+                                                    className="w-full px-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900 appearance-none"
+                                                >
+                                                    <option value="Net 0">Net 0 (Immediate)</option>
+                                                    <option value="Net 7">Net 7 Days</option>
+                                                    <option value="Net 15">Net 15 Days</option>
+                                                    <option value="Net 30">Net 30 Days</option>
+                                                    <option value="Net 45">Net 45 Days</option>
+                                                    <option value="Net 60">Net 60 Days</option>
+                                                </select>
+                                                <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
+                                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
 
-                                    <div className="group">
-                                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Credit Limit (₹)</label>
-                                        <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                            <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                                <FiCreditCard size={18} />
+                                        <div className="group">
+                                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">Credit Limit (₹)</label>
+                                            <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
+                                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
+                                                    <FiCreditCard size={18} />
+                                                </div>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="1"
+                                                    value={formData.creditLimit}
+                                                    onChange={(e) => handleFieldChange('creditLimit', e.target.value)}
+                                                    className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
+                                                    placeholder="50000"
+                                                />
                                             </div>
-                                            <input
-                                                type="number"
-                                                min="0"
-                                                step="1"
-                                                value={formData.creditLimit}
-                                                onChange={(e) => handleFieldChange('creditLimit', e.target.value)}
-                                                className="w-full pl-11 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 transition-all text-sm text-gray-900"
-                                                placeholder="50000"
-                                            />
+                                            <p className="text-xs text-gray-500 mt-1 ml-1">Leave empty for no credit limit</p>
                                         </div>
-                                        <p className="text-xs text-gray-500 mt-1 ml-1">Leave empty for no credit limit</p>
                                     </div>
                                 </div>
-                            </div>
+                                </>
+                            )}
 
                             {/* Info Note */}
                             <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-3 text-xs text-blue-700">
-                                <strong>Note:</strong> Only supplier name, contact person, and phone are required. You can add more details later from the Suppliers page.
+                                <strong>Note:</strong> Only supplier name and phone are required. You can add more details later from the Suppliers page.
                             </div>
 
                             {/* Actions */}
                             <div className="flex gap-3 pt-2">
                                 <button
+                                    type="button"
                                     onClick={() => {
                                         setShowForm(false);
                                         setEditIndex(null);
@@ -671,6 +670,7 @@ export default function Step5Page() {
                                     Cancel
                                 </button>
                                 <button
+                                    type="button"
                                     onClick={handleAdd}
                                     className="flex-1 px-4 py-3 bg-emerald-500 text-white rounded-xl font-medium hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/20"
                                 >
@@ -694,6 +694,7 @@ export default function Step5Page() {
                 {/* Navigation */}
                 <div className="pt-4 flex justify-between items-center">
                     <button
+                        type="button"
                         onClick={handleBack}
                         className="px-6 py-2.5 text-gray-500 font-medium hover:text-gray-700 hover:bg-gray-50 rounded-lg transition-colors flex items-center gap-2"
                     >
@@ -703,6 +704,7 @@ export default function Step5Page() {
                     <div className="flex gap-3">
                         {state.data.suppliers.length === 0 && !showForm && (
                             <button
+                                type="button"
                                 onClick={handleSkip}
                                 className="px-6 py-3 text-gray-500 font-medium hover:text-gray-700 hover:bg-gray-50 rounded-xl transition-colors"
                             >
@@ -710,6 +712,7 @@ export default function Step5Page() {
                             </button>
                         )}
                         <button
+                            type="button"
                             onClick={handleNext}
                             className="px-8 py-3.5 bg-emerald-500 text-white rounded-xl font-semibold hover:bg-emerald-600 transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/40 transform hover:-translate-y-0.5 active:translate-y-0 flex items-center gap-2"
                         >

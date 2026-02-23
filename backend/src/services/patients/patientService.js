@@ -321,13 +321,13 @@ class PatientService {
             overdueCount: creditMetrics.overdueCount,
             onTimeRate: onTimePaymentRate,
             currentBalance: Number(patient.currentBalance || 0),
-            effectiveLimit: Number(patient.creditLimit || 0)
+            effectiveLimit: Number(policy.maxCreditIdentified || 0) // Defaulting to store policy limit
         }, policy);
 
         // Update patient with cached values
         const updatedPatient = await patientRepository.update(patientId, {
             lifecycleStage,
-            profileStrength,
+            profileStrength: profileStrength.score,
             lastVisitAt,
             visitCount,
             firstVisitAt,
@@ -446,7 +446,7 @@ class PatientService {
             },
             creditUsage: {
                 currentBalance: Number(patient.currentBalance || 0),
-                creditLimit: Number(patient.creditLimit || 0),
+                creditLimit: Number(policy.maxCreditIdentified || 0), // Default limit for insights
                 creditEnabled: patient.creditEnabled,
                 creditSuspendedAt: patient.creditSuspendedAt,
                 recentCreditSales: creditMetrics.recentCreditSales,
@@ -476,8 +476,8 @@ class PatientService {
         if (lifecycleStage === 'TRUSTED') stageMax = Number(policy.maxCreditTrusted);
         if (lifecycleStage === 'CREDIT_ELIGIBLE') stageMax = Number(policy.maxCreditTrusted);
 
-        const customerLimit = Number(patient.creditLimit || 0);
-        const effectiveLimit = Math.min(customerLimit || 0, stageMax || 0) || customerLimit || stageMax || 0;
+        const customerLimit = 0; // No individual credit limit on patient anymore
+        const effectiveLimit = Math.max(customerLimit, stageMax || 0);
         const currentBalance = Number(patient.currentBalance || 0);
 
         // Family risk check: If family balance is close to aggregated limit?
@@ -628,13 +628,7 @@ class PatientService {
             });
         }
 
-        if (patientData.creditLimit !== undefined && Number(patientData.creditLimit) !== Number(existingPatient.creditLimit)) {
-            creditChanges.push({
-                field: 'creditLimit',
-                oldValue: parseFloat(existingPatient.creditLimit),
-                newValue: Number(patientData.creditLimit)
-            });
-        }
+        // Removed creditLimit tracking since it's not a field anymore
 
         if (patientData.manualTrustLevel !== undefined && patientData.manualTrustLevel !== existingPatient.manualTrustLevel) {
             creditChanges.push({

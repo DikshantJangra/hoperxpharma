@@ -7,7 +7,7 @@ import { prescriptionApi } from '@/lib/api/prescriptions';
 import PatientSearchSelect from '@/components/prescriptions/PatientSearchSelect';
 import PrescriberSelect from './PrescriberSelect';
 import BatchModal from '@/components/pos/BatchModal';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { useKeyboardCommand } from '@/hooks/useKeyboardCommand';
 import { formatStockQuantity, formatUnitName } from '@/lib/utils/stock-display';
 import dynamic from 'next/dynamic';

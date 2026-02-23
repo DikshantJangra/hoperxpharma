@@ -5,7 +5,7 @@ import DispenseWorkflow from './components/DispenseWorkflow';
 import { prescriptionApi } from '@/lib/api/prescriptions';
 import { useParams, useRouter } from 'next/navigation';
 import { FiRefreshCw } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 export default function DispensePage() {
     const { id } = useParams();

@@ -42,9 +42,10 @@ class PrescriptionService {
      * Generate unique prescription number for a store (with customizable format)
      */
     async generatePrescriptionNumber(storeId) {
-        // Fetch store config
-        const store = await prisma.store.findUnique({
+        // Atomically increment counter to prevent race conditions under concurrent load
+        const store = await prisma.store.update({
             where: { id: storeId },
+            data: { rxNumberCounter: { increment: 1 } },
             select: {
                 id: true,
                 rxNumberFormat: true,
@@ -57,17 +58,15 @@ class PrescriptionService {
             throw new Error('Store not found');
         }
 
+        const format = store.rxNumberFormat || 'SXXX-PREFIX-YY-NNNNNN'; // Default includes year
+        const nextCounter = store.rxNumberCounter; // Already incremented atomically
+
         console.log('🔵 [generatePrescriptionNumber] Store config:', {
             storeId,
             rxNumberFormat: store.rxNumberFormat,
             rxNumberPrefix: store.rxNumberPrefix,
-            rxNumberCounter: store.rxNumberCounter
+            rxNumberCounter: nextCounter
         });
-
-        const format = store.rxNumberFormat || 'SXXX-PREFIX-YY-NNNNNN'; // Default includes year
-
-        // Increment counter (no yearly reset)
-        const nextCounter = (store.rxNumberCounter || 0) + 1;
 
         // Generate number using format
         const prescriptionNumber = this.parseRxFormat(format, store, nextCounter);
@@ -76,12 +75,6 @@ class PrescriptionService {
             format,
             nextCounter,
             prescriptionNumber
-        });
-
-        // Update store counter
-        await prisma.store.update({
-            where: { id: storeId },
-            data: { rxNumberCounter: nextCounter }
         });
 
         return prescriptionNumber;
@@ -868,23 +861,9 @@ class PrescriptionService {
                 include: {
                     patient: true,
                     prescriber: true,
-                    versions: {
-                        orderBy: { versionNumber: 'desc' },
-                        take: 1,
-                        select: {
-                            versionNumber: true,
-                            items: {
-                                include: {
-                                    drug: { select: { name: true, form: true } }
-                                }
-                            }
-                        }
-                    },
-                    refills: {
-                        select: {
-                            refillNumber: true,
-                            status: true,
-                            remainingQty: true
+                    prescriptionItems: {
+                        include: {
+                            drug: { select: { name: true, form: true } }
                         }
                     }
                 },

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiClient } from '@/lib/api/client';
 import { FiX, FiCopy, FiTrash2, FiClock } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface Template {
     id: string;

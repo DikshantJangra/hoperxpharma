@@ -78,13 +78,11 @@ export function useBillingState(): BillingStateData {
         // Build subscription state object
         const subState = {
             status: statusLower,
-            expiresAt: subscription?.trialEndsAt
-                ? new Date(subscription.trialEndsAt)
-                : subscription?.currentPeriodEnd
-                    ? new Date(subscription.currentPeriodEnd)
-                    : null,
-            // isTrial is false if status is ACTIVE or PAID
-            isTrial: statusLower === 'trial' || !subscription?.status,
+            expiresAt: subscription?.currentPeriodEnd
+                ? new Date(subscription.currentPeriodEnd)
+                : (subscription?.trialEndsAt ? new Date(subscription.trialEndsAt) : null),
+            // isTrial is false if status indicates a payment
+            isTrial: statusLower === 'trial' || (!subscription?.status && !subscription?.currentPeriodEnd),
             nextBillingDate: subscription?.currentPeriodEnd
                 ? new Date(subscription.currentPeriodEnd)
                 : null,
@@ -106,10 +104,19 @@ export function useBillingState(): BillingStateData {
             // Use new vertical-based subscription fields
             activeModules = subscription.activeVerticals.map((v: string) => v.toUpperCase());
         } else if (primaryStore.businessType) {
-            // Fallback for backward compat
-            activeModules = Array.isArray(primaryStore.businessType)
-                ? primaryStore.businessType.map((t: string) => t.toUpperCase())
-                : [primaryStore.businessType.toUpperCase()];
+            // Fallback for backward compat - normalize names to match Feature requiredModules
+            const types = Array.isArray(primaryStore.businessType)
+                ? primaryStore.businessType
+                : primaryStore.businessType.split(',').map((t: string) => t.trim());
+
+            activeModules = types.map((type: string) => {
+                const t = type.toLowerCase();
+                if (t.includes('retail')) return 'RETAIL';
+                if (t.includes('wholesale')) return 'WHOLESALE';
+                if (t.includes('hospital')) return 'HOSPITAL';
+                if (t.includes('multi')) return 'MULTICHAIN';
+                return type.toUpperCase();
+            });
         } else {
             // Default to RETAIL
             activeModules = ['RETAIL'];

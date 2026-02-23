@@ -29,8 +29,8 @@ const SQL_INJECTION_PATTERNS = [
     // Boolean-based blind injection
     /(\b1=1\b)|(\b1=2\b)|(\bOR\s+1\s*=\s*1\b)|(\bAND\s+1\s*=\s*1\b)/i,
 
-    // Hex encoding attempts
-    /(0x[0-9a-f]+)/i,
+    // Hex encoding attempts (more specific - must start with 0x and be followed by SQL keywords or have spaces)
+    /(0x[0-9a-f]+\s+(SELECT|INSERT|UPDATE|DELETE|UNION|OR|AND))/i,
 
     // Database-specific functions
     /(CHAR\(|CHR\(|ASCII\(|SUBSTRING\(|MID\(|USER\(\)|DATABASE\(\)|VERSION\(\))/i,
@@ -41,6 +41,17 @@ const SQL_INJECTION_PATTERNS = [
  */
 function containsSQLInjection(value) {
     if (typeof value !== 'string') return false;
+
+    // Whitelist: CUID format (starts with 'c' followed by 25 alphanumeric chars)
+    // Example: cmly40i0x000k14oxzkk2e5kn
+    if (/^c[a-z0-9]{24,25}$/i.test(value)) {
+        return false;
+    }
+
+    // Whitelist: UUID format
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
+        return false;
+    }
 
     // Decode URL encoding first
     let decodedValue = value;

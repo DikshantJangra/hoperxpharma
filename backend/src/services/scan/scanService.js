@@ -2,6 +2,7 @@ const barcodeRepository = require('../../repositories/barcodeRepository');
 const inventoryRepository = require('../../repositories/inventoryRepository');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../config/logger');
+const { getGstRateForDrug } = require('../../utils/gst-utils');
 const { v4: uuidv4 } = require('uuid');
 const QRCode = require('qrcode');
 const dayjs = require('dayjs');
@@ -221,7 +222,7 @@ class ScanService {
             isExpired: daysToExpiry < 0,
             baseUnitQuantity: batch.baseUnitQuantity,
             mrp: batch.mrp,
-            gstRate: batch.drug.gstRate,
+            gstRate: getGstRateForDrug(batch.drug),
             location: batch.location,
             tabletsPerStrip: batch.tabletsPerStrip,
             hasPartialStrips: batch.partialStripsCount > 0,

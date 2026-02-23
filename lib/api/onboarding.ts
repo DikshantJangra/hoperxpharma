@@ -19,12 +19,12 @@ export interface StoreData {
     gstin?: string;
     dlNumber?: string;
     pan?: string;
-    addressLine1: string;
+    addressLine1?: string;
     addressLine2?: string;
-    city: string;
-    state: string;
-    pinCode: string;
-    phoneNumber: string;
+    city?: string;
+    state?: string;
+    pinCode?: string;
+    phoneNumber?: string;
     email?: string;
     whatsapp?: string;
     is24x7?: boolean;

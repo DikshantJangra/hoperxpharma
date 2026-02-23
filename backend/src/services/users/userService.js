@@ -20,15 +20,19 @@ class UserService {
 
 
         // Remove sensitive data but KEEP approvalPin for client-side lock checking
-        const { passwordHash, avatars, ...userProfile } = user;
+        const { passwordHash, ...userProfile } = user;
 
-        // Populate avatarUrl if an active avatar exists
-        if (avatars && avatars.length > 0) {
-            userProfile.avatarUrl = storageService.getPublicUrl(avatars[0].key);
-        }
+        // Derive role (dual-read)
+        const { deriveEffectiveRole } = require('../../utils/rbac-utils');
+        userProfile.role = deriveEffectiveRole(user);
 
         // Add helper flag for frontend (checking if they have a real password)
         userProfile.hasPassword = !!passwordHash && passwordHash !== 'oauth_user' && passwordHash !== 'magic_link_user';
+
+        // Map faceDataUrl to avatarUrl for frontend compatibility
+        if (user.faceDataUrl) {
+            userProfile.avatarUrl = user.faceDataUrl;
+        }
 
         return userProfile;
     }
@@ -58,12 +62,16 @@ class UserService {
      */
     async updateUserProfile(userId, updateData) {
         // Validate that only allowed fields are being updated
-        const allowedFields = ['firstName', 'lastName', 'phoneNumber', 'preferences', 'approvalPin'];
+        const allowedFields = ['firstName', 'lastName', 'phoneNumber', 'approvalPin', 'faceDataUrl', 'avatarUrl'];
         const filteredData = {};
 
         for (const field of allowedFields) {
             if (updateData[field] !== undefined) {
-                filteredData[field] = updateData[field];
+                if (field === 'avatarUrl') {
+                    filteredData['faceDataUrl'] = updateData[field];
+                } else {
+                    filteredData[field] = updateData[field];
+                }
             }
         }
 
@@ -75,12 +83,7 @@ class UserService {
 
         logger.info(`User profile updated: ${userId}`);
 
-        const { avatars, ...userProfile } = updatedUser;
-        if (avatars && avatars.length > 0) {
-            userProfile.avatarUrl = storageService.getPublicUrl(avatars[0].key);
-        }
-
-        return userProfile;
+        return updatedUser;
     }
 
     /**
@@ -149,10 +152,7 @@ class UserService {
                         }
                     }
                 },
-                avatars: {
-                    where: { isActive: true },
-                    take: 1
-                },
+
                 userRoles: {
                     include: {
                         role: true
@@ -163,12 +163,13 @@ class UserService {
         });
 
         // Remove sensitive data and map avatarUrl
-        return users.map(user => {
-            const { passwordHash, pinHash, approvalPin, avatars, ...safeUser } = user;
+        const { deriveEffectiveRole } = require('../../utils/rbac-utils');
 
-            if (avatars && avatars.length > 0) {
-                safeUser.avatarUrl = storageService.getPublicUrl(avatars[0].key);
-            }
+        return users.map(user => {
+            const { passwordHash, pinHash, approvalPin, ...safeUser } = user;
+
+            // Derive role (dual-read)
+            safeUser.role = deriveEffectiveRole(user);
 
             return safeUser;
         });
@@ -211,6 +212,9 @@ class UserService {
         // Hash PIN if provided
         const pinHash = pin ? await bcrypt.hash(pin, 12) : null;
 
+        // Generate robust sequential employee ID
+        const employeeId = await userRepository.generateNextEmployeeId();
+
         // Create user with role assignment in transaction
         const db = require('../../config/database');
         const prisma = db.getClient();
@@ -228,8 +232,8 @@ class UserService {
                     lastName: lastName || null,
                     passwordHash,
                     pinHash,
+                    employeeId,
                     isActive: true,
-                    role: 'PHARMACIST', // Default role for backward compatibility
                 },
             });
 
@@ -306,7 +310,6 @@ class UserService {
         if (firstName !== undefined) updates.firstName = firstName;
         if (lastName !== undefined) updates.lastName = lastName;
         if (phoneNumber !== undefined) updates.phoneNumber = phoneNumber;
-        if (role !== undefined) updates.role = role; // Enum fallback
         if (approvalPin !== undefined) updates.approvalPin = approvalPin;
         if (typeof isActive === 'boolean') updates.isActive = isActive;
 

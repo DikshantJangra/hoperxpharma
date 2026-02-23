@@ -1,4 +1,5 @@
 const loyaltyRepository = require('../repositories/loyaltyRepository');
+const prisma = require('../db/prisma');
 const scoring = require('../utils/loyaltyScoring');
 
 class LoyaltyService {
@@ -8,7 +9,7 @@ class LoyaltyService {
     async getOrCreateProfile(patientId, storeId) {
         let profile = await loyaltyRepository.getProfileByPatientId(patientId);
 
-        if (!profile) {
+        if (!profile && prisma.loyaltyProfile) {
             // Create new profile
             profile = await loyaltyRepository.createProfile({
                 patientId,
@@ -25,14 +26,16 @@ class LoyaltyService {
             });
 
             // Create welcome event
-            await this.recordEvent({
-                profileId: profile.id,
-                storeId,
-                eventType: 'MILESTONE_REACHED',
-                description: 'Loyalty journey started',
-                points: 0,
-                patientId,
-            });
+            if (profile) {
+                await this.recordEvent({
+                    profileId: profile.id,
+                    storeId,
+                    eventType: 'MILESTONE_REACHED',
+                    description: 'Loyalty journey started',
+                    points: 0,
+                    patientId,
+                });
+            }
         }
 
         return profile;
@@ -81,6 +84,13 @@ class LoyaltyService {
     async processPurchase(saleId, patientId, storeId, saleAmount, itemCount) {
         // Get or create profile
         const profile = await this.getOrCreateProfile(patientId, storeId);
+
+        if (!profile) return {
+            profile: null,
+            pointsEarned: 0,
+            statusChanged: false,
+            newStatus: null
+        };
 
         // Calculate days since first purchase
         const daysSinceFirst = Math.floor((new Date() - profile.createdAt) / (1000 * 60 * 60 * 24));
@@ -197,6 +207,8 @@ class LoyaltyService {
     async processFeedback(feedbackId, patientId, storeId, rating, hasComment) {
         const profile = await this.getOrCreateProfile(patientId, storeId);
 
+        if (!profile) return { pointsEarned: 0 };
+
         const feedbackPoints = scoring.calculateFeedbackPoints(rating, hasComment);
 
         // Create feedback event
@@ -297,6 +309,7 @@ class LoyaltyService {
      * Get profile with full details
      */
     async getProfileDetails(patientId) {
+        if (!prisma.loyaltyProfile) return null;
         const profile = await loyaltyRepository.getProfileByPatientId(patientId);
 
         if (!profile) {
@@ -324,6 +337,7 @@ class LoyaltyService {
      * Get progress breakdown for a profile
      */
     async getProgressBreakdown(patientId) {
+        if (!prisma.loyaltyProfile) return null;
         const profile = await loyaltyRepository.getProfileByPatientId(patientId);
 
         if (!profile) {

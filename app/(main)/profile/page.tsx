@@ -178,12 +178,8 @@ export default function ProfilePage() {
         }
     }, [primaryStore]);
 
-    // Initialize avatar from user profile if API fetch is pending/failed
-    useEffect(() => {
-        if (user?.faceDataUrl && !avatarUrl) {
-            setAvatarUrl(user.faceDataUrl);
-        }
-    }, [user]);
+    // Avatar is fetched by the dedicated useEffect below
+    // Legacy faceDataUrl field has been removed
 
     const handleSave = async () => {
         setIsSaving(true);
@@ -261,36 +257,15 @@ export default function ProfilePage() {
         setIsEditingStore(false);
     };
 
-    // Fetch user's avatar on mount
+    // Fetch user's avatar/profile picture on mount
     useEffect(() => {
-        const fetchAvatar = async () => {
-            if (!user) return;
+        if (!user) return;
 
-            try {
-                console.log('[Avatar] Fetching avatar for user:', user.id);
-
-                const response = await apiClient.get('/avatar/me');
-
-                if (response) {
-                    // apiClient returns the response body directly
-                    const data = response;
-                    console.log('[Avatar] Fetch response data:', data);
-
-                    if (data.success && data.avatarUrl) {
-                        console.log('[Avatar] Setting avatar URL:', data.avatarUrl);
-                        setAvatarUrl(data.avatarUrl);
-                    } else {
-                        console.log('[Avatar] No avatar found for user');
-                    }
-                } else {
-                    console.log('[Avatar] No avatar found (null response)');
-                }
-            } catch (error) {
-                console.error('[Avatar] Failed to fetch avatar:', error);
-            }
-        };
-
-        fetchAvatar();
+        // Use avatarUrl from user profile if available
+        if (user.avatarUrl) {
+            console.log('[Avatar] Using user.avatarUrl:', user.avatarUrl);
+            setAvatarUrl(user.avatarUrl);
+        }
     }, [user]);
 
     // Fetch user stats on mount

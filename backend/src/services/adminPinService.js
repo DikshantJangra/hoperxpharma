@@ -1,5 +1,4 @@
 const bcrypt = require('bcrypt');
-const crypto = require('crypto');
 const prisma = require('../db/prisma');
 const ApiError = require('../utils/ApiError');
 
@@ -9,6 +8,7 @@ const LOCKOUT_DURATION_MINUTES = 30;
 class AdminPinService {
     /**
      * Setup or update admin PIN for a user
+     * Uses User model fields (pinHash, pinSalt, pinAttempts, pinLockedUntil, pinLastUsedAt)
      * @param {string} userId
      * @param {string} pin - 6 digit PIN
      * @returns {Promise<object>}
@@ -21,20 +21,14 @@ class AdminPinService {
 
         // Hash PIN using bcrypt (salt is included in the hash)
         const pinHash = await bcrypt.hash(pin, 10);
-        const salt = 'bcrypt'; // Placeholder as bcrypt handles salt internally
 
-        const adminPin = await prisma.adminPin.upsert({
-            where: { userId },
-            create: {
-                userId,
+        await prisma.user.update({
+            where: { id: userId },
+            data: {
                 pinHash,
-                salt,
-            },
-            update: {
-                pinHash,
-                salt,
-                failedAttempts: 0,
-                lockedUntil: null,
+                pinSalt: 'bcrypt',
+                pinAttempts: 0,
+                pinLockedUntil: null,
             },
         });
 
@@ -48,35 +42,40 @@ class AdminPinService {
      * @returns {Promise<boolean>}
      */
     async verifyPin(userId, pin) {
-        const adminPin = await prisma.adminPin.findUnique({
-            where: { userId },
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                pinHash: true,
+                pinAttempts: true,
+                pinLockedUntil: true,
+            },
         });
 
-        if (!adminPin) {
+        if (!user || !user.pinHash) {
             throw ApiError.notFound('Admin PIN not set up. Please set up your PIN first.');
         }
 
         // Check if locked
-        if (adminPin.lockedUntil && adminPin.lockedUntil > new Date()) {
-            const minutesRemaining = Math.ceil((adminPin.lockedUntil - new Date()) / 60000);
+        if (user.pinLockedUntil && user.pinLockedUntil > new Date()) {
+            const minutesRemaining = Math.ceil((user.pinLockedUntil - new Date()) / 60000);
             throw ApiError.forbidden(
                 `PIN locked due to too many failed attempts. Try again in ${minutesRemaining} minutes.`
             );
         }
 
         // Verify PIN
-        const isValid = await bcrypt.compare(pin, adminPin.pinHash);
+        const isValid = await bcrypt.compare(pin, user.pinHash);
 
         if (!isValid) {
             // Increment failed attempts
-            const failedAttempts = adminPin.failedAttempts + 1;
+            const failedAttempts = (user.pinAttempts || 0) + 1;
             const lockedUntil = failedAttempts >= MAX_FAILED_ATTEMPTS
                 ? new Date(Date.now() + LOCKOUT_DURATION_MINUTES * 60 * 1000)
                 : null;
 
-            await prisma.adminPin.update({
-                where: { userId },
-                data: { failedAttempts, lockedUntil },
+            await prisma.user.update({
+                where: { id: userId },
+                data: { pinAttempts: failedAttempts, pinLockedUntil: lockedUntil },
             });
 
             const attemptsRemaining = MAX_FAILED_ATTEMPTS - failedAttempts;
@@ -92,12 +91,12 @@ class AdminPinService {
         }
 
         // Reset failed attempts and update last used
-        await prisma.adminPin.update({
-            where: { userId },
+        await prisma.user.update({
+            where: { id: userId },
             data: {
-                failedAttempts: 0,
-                lockedUntil: null,
-                lastUsedAt: new Date(),
+                pinAttempts: 0,
+                pinLockedUntil: null,
+                pinLastUsedAt: new Date(),
             },
         });
 
@@ -127,10 +126,11 @@ class AdminPinService {
      * @returns {Promise<boolean>}
      */
     async hasPinSetup(userId) {
-        const adminPin = await prisma.adminPin.findUnique({
-            where: { userId },
+        const user = await prisma.user.findUnique({
+            where: { id: userId },
+            select: { pinHash: true },
         });
-        return !!adminPin;
+        return !!(user && user.pinHash);
     }
 }
 

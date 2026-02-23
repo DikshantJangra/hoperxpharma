@@ -8,7 +8,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { prescribersApi } from '@/lib/api/prescribers';
 import { useAuthStore } from '@/lib/store/auth-store';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 // --- Zod Schema for Validation ---
 const prescriberSchema = z.object({

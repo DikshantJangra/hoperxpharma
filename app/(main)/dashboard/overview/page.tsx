@@ -87,47 +87,62 @@ export default function OverviewPage() {
         const shouldBlast = sessionStorage.getItem('show_welcome_blast');
         if (shouldBlast === 'true') {
             const triggerBlast = async () => {
-                const confetti = (await import('canvas-confetti')).default;
+                try {
+                    const confetti = (await import('canvas-confetti')).default;
 
-                // Multiple side cannons
-                const duration = 2 * 1000;
-                const end = Date.now() + duration;
+                    // Multiple side cannons
+                    const duration = 3 * 1000;
+                    const end = Date.now() + duration;
 
-                const frame = () => {
+                    const frame = () => {
+                        confetti({
+                            particleCount: 7,
+                            angle: 60,
+                            spread: 55,
+                            origin: { x: 0, y: 0.7 },
+                            colors: ['#10B981', '#ffffff', '#FCD34D']
+                        });
+                        confetti({
+                            particleCount: 7,
+                            angle: 120,
+                            spread: 55,
+                            origin: { x: 1, y: 0.7 },
+                            colors: ['#10B981', '#ffffff', '#FCD34D']
+                        });
+
+                        if (Date.now() < end) {
+                            requestAnimationFrame(frame);
+                        }
+                    };
+                    frame();
+
+                    // One big central pop
                     confetti({
-                        particleCount: 5,
-                        angle: 60,
-                        spread: 55,
-                        origin: { x: 0, y: 0.7 },
+                        particleCount: 150,
+                        spread: 80,
+                        origin: { y: 0.6 },
                         colors: ['#10B981', '#ffffff', '#FCD34D']
                     });
-                    confetti({
-                        particleCount: 5,
-                        angle: 120,
-                        spread: 55,
-                        origin: { x: 1, y: 0.7 },
-                        colors: ['#10B981', '#ffffff', '#FCD34D']
-                    });
 
-                    if (Date.now() < end) {
-                        requestAnimationFrame(frame);
-                    }
-                };
-                frame();
+                    // Second burst for extra celebration
+                    setTimeout(() => {
+                        confetti({
+                            particleCount: 100,
+                            spread: 60,
+                            origin: { y: 0.5 },
+                            colors: ['#10B981', '#34D399', '#ffffff']
+                        });
+                    }, 300);
 
-                // One big central pop
-                confetti({
-                    particleCount: 100,
-                    spread: 70,
-                    origin: { y: 0.6 },
-                    colors: ['#10B981', '#ffffff']
-                });
-
-                sessionStorage.removeItem('show_welcome_blast');
+                    sessionStorage.removeItem('show_welcome_blast');
+                } catch (error) {
+                    console.error('Failed to trigger confetti:', error);
+                    sessionStorage.removeItem('show_welcome_blast');
+                }
             };
 
-            // Small delay to ensure layout is ready
-            const timer = setTimeout(triggerBlast, 500);
+            // Medium delay to ensure layout is ready and visible
+            const timer = setTimeout(triggerBlast, 900);
             return () => clearTimeout(timer);
         }
     }, []);

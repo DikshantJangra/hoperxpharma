@@ -17,6 +17,11 @@ class UserRepository {
                         store: true,
                     },
                 },
+                userRoles: {
+                    include: {
+                        role: true,
+                    },
+                },
             },
         });
     }
@@ -43,6 +48,11 @@ class UserRepository {
                         store: true,
                     },
                 },
+                userRoles: {
+                    include: {
+                        role: true,
+                    },
+                },
             },
         });
     }
@@ -53,16 +63,6 @@ class UserRepository {
     async create(userData) {
         return await prisma.user.create({
             data: userData,
-            select: {
-                id: true,
-                email: true,
-                phoneNumber: true,
-                firstName: true,
-                lastName: true,
-                role: true,
-                isActive: true,
-                isEmailVerified: true,
-            },
         });
     }
 
@@ -73,21 +73,6 @@ class UserRepository {
         return await prisma.user.update({
             where: { id },
             data: userData,
-            select: {
-                id: true,
-                email: true,
-                phoneNumber: true,
-                firstName: true,
-                lastName: true,
-                role: true,
-                isActive: true,
-                isEmailVerified: true,
-                updatedAt: true,
-                avatars: {
-                    where: { isActive: true },
-                    take: 1
-                },
-            },
         });
     }
 
@@ -129,9 +114,10 @@ class UserRepository {
             where: { id: userId },
             include: {
                 onboarding: true,
-                avatars: {
-                    where: { isActive: true },
-                    take: 1
+                userRoles: {
+                    include: {
+                        role: true,
+                    },
                 },
                 storeUsers: {
                     orderBy: { assignedAt: 'asc' },
@@ -158,19 +144,50 @@ class UserRepository {
     async findAll() {
         return await prisma.user.findMany({
             where: { deletedAt: null },
-            select: {
-                id: true,
-                email: true,
-                phoneNumber: true,
-                firstName: true,
-                lastName: true,
-                role: true,
-                isActive: true,
-                isEmailVerified: true,
-                createdAt: true,
-            },
             orderBy: { createdAt: 'desc' },
         });
+    }
+
+    /**
+     * Count active users
+     */
+    async countActive() {
+        return await prisma.user.count({
+            where: { deletedAt: null },
+        });
+    }
+
+    /**
+     * Generate robust sequential employee ID
+     */
+    async generateNextEmployeeId() {
+        const lastUser = await prisma.user.findFirst({
+            where: {
+                employeeId: {
+                    startsWith: 'EMP-',
+                },
+                deletedAt: null,
+            },
+            orderBy: {
+                employeeId: 'desc',
+            },
+        });
+
+        if (!lastUser || !lastUser.employeeId) {
+            return 'EMP-00001';
+        }
+
+        const lastId = lastUser.employeeId;
+        const parts = lastId.split('-');
+        const numericPart = parseInt(parts[1]);
+
+        if (isNaN(numericPart)) {
+            const count = await this.countActive();
+            return `EMP-${(count + 1).toString().padStart(5, '0')}`;
+        }
+
+        const nextNumber = numericPart + 1;
+        return `EMP-${nextNumber.toString().padStart(5, '0')}`;
     }
 }
 

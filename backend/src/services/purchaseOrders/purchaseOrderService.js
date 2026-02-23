@@ -1,7 +1,7 @@
 const purchaseOrderRepository = require('../../repositories/purchaseOrderRepository');
 const ApiError = require('../../utils/ApiError');
 const logger = require('../../config/logger');
-const { normalizeGSTRate } = require('../../utils/gst-utils');
+const { normalizeGSTRate, getGstRateForDrug } = require('../../utils/gst-utils');
 const { GSTEventType } = require('../../lib/gst/GSTEngine');
 const gstEventBus = require('../../lib/gst/GSTEventBus');
 const drugRepository = require('../../repositories/drugRepository');
@@ -459,7 +459,7 @@ class PurchaseOrderService {
                     qty: item.qty,
                     pricePerUnit: item.pricePerUnit || lastPO?.unitPrice || 0,
                     discountPercent: item.discountPercent || 0,
-                    gstPercent: normalizeGSTRate(drug.gstRate),
+                    gstPercent: normalizeGSTRate(getGstRateForDrug(drug)),
                     packUnit: drug.defaultUnit || 'Strip',
                     packSize: 10, // Default
                     lastPurchasePrice: lastPO?.unitPrice,

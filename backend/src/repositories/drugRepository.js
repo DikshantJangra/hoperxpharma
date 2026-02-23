@@ -20,30 +20,32 @@ class DrugRepository {
         // Priority: 1 = exact match, 2 = starts with, 3 = contains
         const results = await prisma.$queryRaw`
             SELECT 
-                id,
-                name,
-                strength,
-                form,
-                manufacturer,
-                "hsnCode",
-                "gstRate",
-                "requiresPrescription",
-                "defaultUnit",
-                "lowStockThreshold",
+                d.id,
+                d.name,
+                d.strength,
+                d.form,
+                d.manufacturer,
+                h.code as "hsnCode",
+                COALESCE(ts.rate, 5) as "gstRate",
+                d."requiresPrescription",
+                d."defaultUnit",
+                d."lowStockThreshold",
                 CASE 
-                    WHEN LOWER(name) = ${searchQuery} THEN 1
-                    WHEN LOWER(name) LIKE ${searchQuery + '%'} THEN 2
+                    WHEN LOWER(d.name) = ${searchQuery} THEN 1
+                    WHEN LOWER(d.name) LIKE ${searchQuery + '%'} THEN 2
                     ELSE 3
                 END as priority
-            FROM "Drug"
+            FROM "Drug" d
+            LEFT JOIN "HsnCode" h ON d."hsnCodeId" = h.id
+            LEFT JOIN "TaxSlab" ts ON h."taxSlabId" = ts.id
             WHERE 
-                "storeId" = ${storeId}
+                d."storeId" = ${storeId}
                 AND (
-                    LOWER(name) LIKE ${`%${searchQuery}%`}
-                    OR LOWER(manufacturer) LIKE ${`%${searchQuery}%`}
-                    OR LOWER(form) LIKE ${`%${searchQuery}%`}
+                    LOWER(d.name) LIKE ${`%${searchQuery}%`}
+                    OR LOWER(d.manufacturer) LIKE ${`%${searchQuery}%`}
+                    OR LOWER(d.form) LIKE ${`%${searchQuery}%`}
                 )
-            ORDER BY priority ASC, name ASC
+            ORDER BY priority ASC, d.name ASC
             LIMIT ${limit}
         `;
 
@@ -60,9 +62,6 @@ class DrugRepository {
         return await prisma.drug.findUnique({
             where,
             include: {
-                saltLinks: {
-                    orderBy: { order: 'asc' }
-                },
                 inventory: {
                     where: storeId ? { storeId, deletedAt: null } : { deletedAt: null },
                     select: {
@@ -214,7 +213,7 @@ class DrugRepository {
                 TRIM(CONCAT(d.name, ' ', COALESCE(d.strength, ''), ' ', COALESCE(d.form, ''))) as "description",
                 d.manufacturer,
                 COALESCE(d."lowStockThreshold", 10) as threshold,
-                d."gstRate" as "gstPercent",
+                COALESCE(ts.rate, 12) as "gstPercent",
                 d."defaultUnit" as "defaultUnit",
                 COALESCE(SUM(ib."baseUnitQuantity"), 0)::int as "currentStock",
                 (
@@ -231,9 +230,11 @@ class DrugRepository {
             LEFT JOIN "InventoryBatch" ib ON ib."drugId" = d.id 
                 AND ib."storeId" = ${storeId}
                 AND ib."deletedAt" IS NULL
+            LEFT JOIN "HsnCode" h ON d."hsnCodeId" = h.id
+            LEFT JOIN "TaxSlab" ts ON h."taxSlabId" = ts.id
             WHERE d."storeId" = ${storeId}
                 -- Removed strict NULL check to allow smart defaults
-            GROUP BY d.id, d.name, d.strength, d.form, d.manufacturer, d."lowStockThreshold", d."gstRate", d."defaultUnit"
+            GROUP BY d.id, d.name, d.strength, d.form, d.manufacturer, d."lowStockThreshold", ts.rate, d."defaultUnit"
             HAVING COALESCE(SUM(ib."baseUnitQuantity"), 0) < COALESCE(d."lowStockThreshold", 10)
             ORDER BY 
                 CASE WHEN COALESCE(SUM(ib."baseUnitQuantity"), 0) = 0 THEN 0 ELSE 1 END,

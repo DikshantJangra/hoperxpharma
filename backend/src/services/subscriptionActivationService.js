@@ -19,41 +19,71 @@ const activateSubscription = async (storeId, metadata, amountPaise, tx) => {
     const prismaClient = tx || require('../db/prisma');
 
     const executeActivation = async (client) => {
-        const { planId, planName, billingCycle, vertical } = metadata;
+        // Resolve active verticals (modules like RETAIL, WHOLESALE)
+        // 1. From metadata (payment selection)
+        // 2. Fallback: current store business types mapping
+        // 3. Final fallback: retail
+        let activeVerticals = [];
 
-        // Calculate period dates
-        const now = new Date();
-        const periodDates = calculatePeriodDates(billingCycle, now);
+        const normalizeVertical = (v) => {
+            if (!v) return null;
+            const t = v.toLowerCase();
+            if (t.includes('retail') || t.includes('starter') || t.includes('growth') || t.includes('scale')) return 'RETAIL';
+            if (t.includes('wholesale')) return 'WHOLESALE';
+            if (t.includes('hospital')) return 'HOSPITAL';
+            if (t.includes('multi') || t.includes('chain')) return 'MULTICHAIN';
+            return v.toUpperCase();
+        };
 
-        // Determine subscription status
-        const status = 'ACTIVE'; // Payment successful = active
+        if (vertical) {
+            const rawVerticals = Array.isArray(vertical) ? vertical : [vertical];
+            activeVerticals = rawVerticals.map(v => normalizeVertical(v)).filter(Boolean);
+
+            // Scalability: If GROWTH or SCALE, and they didn't get MULTICHAIN, but plan might include it
+            const hasMultiPath = rawVerticals.some(v => v.toLowerCase().includes('scale') || v.toLowerCase().includes('chain'));
+            if (hasMultiPath) {
+                if (!activeVerticals.includes('MULTICHAIN')) activeVerticals.push('MULTICHAIN');
+            }
+        }
+
+        // If still empty or we want to merge with store types
+        const store = await client.store.findUnique({ where: { id: storeId }, select: { businessType: true } });
+        if (store?.businessType) {
+            const types = store.businessType.split(',').map(s => s.trim());
+            types.forEach(type => {
+                const norm = normalizeVertical(type);
+                if (norm && !activeVerticals.includes(norm)) {
+                    activeVerticals.push(norm);
+                }
+            });
+        }
+
+        if (activeVerticals.length === 0) {
+            activeVerticals = ['RETAIL'];
+        }
 
         // Upsert subscription
         const subscription = await client.subscription.upsert({
             where: { storeId },
             update: {
                 status,
-                activeVerticals: [vertical],
-                monthlyAmount: calculateMonthlyAmount(amountPaise, billingCycle),
-                billingCycle,
                 currentPeriodStart: periodDates.start,
                 currentPeriodEnd: periodDates.end,
-                trialEndsAt: null, // No longer in trial
+                trialEndsAt: null,
                 autoRenew: true,
-                planId, // Legacy field
+                planId,
+                activeVerticals,
                 updatedAt: now
             },
             create: {
                 storeId,
                 status,
-                activeVerticals: [vertical],
-                monthlyAmount: calculateMonthlyAmount(amountPaise, billingCycle),
-                billingCycle,
                 currentPeriodStart: periodDates.start,
                 currentPeriodEnd: periodDates.end,
                 trialEndsAt: null,
                 autoRenew: true,
-                planId
+                planId,
+                activeVerticals
             }
         });
 
@@ -78,7 +108,6 @@ const activateSubscription = async (storeId, metadata, amountPaise, tx) => {
         return {
             subscriptionId: subscription.id,
             status: subscription.status,
-            activeVerticals: subscription.activeVerticals,
             currentPeriodEnd: subscription.currentPeriodEnd
         };
     };
@@ -178,9 +207,6 @@ const getSubscription = async (storeId) => {
     return {
         id: subscription.id,
         status: subscription.status,
-        activeVerticals: subscription.activeVerticals,
-        billingCycle: subscription.billingCycle,
-        monthlyAmount: subscription.monthlyAmount,
         currentPeriodStart: subscription.currentPeriodStart,
         currentPeriodEnd: subscription.currentPeriodEnd,
         autoRenew: subscription.autoRenew,

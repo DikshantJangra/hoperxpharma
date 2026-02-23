@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { apiClient } from '@/lib/api/client';
 import { PurchaseOrder } from '@/types/po';
 import { HiOutlineDocumentText, HiOutlinePrinter, HiOutlinePaperAirplane, HiOutlineChatBubbleLeftRight } from 'react-icons/hi2';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import POPrintView from './POPrintView';
 
 interface POSummaryProps {

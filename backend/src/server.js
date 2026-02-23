@@ -129,4 +129,4 @@ database.connect().then(() => {
     console.error(error.stack);
     if (logger) logger.error('Failed to start server:', error);
     process.exit(1);
-});
+});// restart nodemon Mon Feb 23 00:59:55 IST 2026

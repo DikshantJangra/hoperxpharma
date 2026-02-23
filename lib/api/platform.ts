@@ -1,39 +1,27 @@
 /**
  * Platform Configuration API Client
- * For secret SMTP setup endpoints
+ * For Gmail OAuth email setup endpoints
  */
 
 import { apiClient } from './client';
 
 interface EmailConfig {
-    smtpHost: string;
-    smtpPort: number;
-    smtpUser: string;
-    smtpFromName: string;
-    useTLS: boolean;
-    isActive: boolean;
-    lastTestedAt: string | null;
-    lastTestResult: boolean | null;
-    hasPassword: boolean;
-}
-
-interface OAuthStatus {
-    configured: boolean;
-    authMethod: 'OAUTH' | 'SMTP' | null;
-    email: string | null;
+    authMethod: string;
+    gmailEmail: string | null;
     isActive: boolean;
     connectedAt: string | null;
     lastTestedAt: string | null;
     lastTestResult: boolean | null;
 }
 
-interface EmailConfigInput {
-    smtpUser: string;
-    smtpPassword: string;
-    smtpHost?: string;
-    smtpPort?: number;
-    smtpFromName?: string;
-    useTLS?: boolean;
+interface OAuthStatus {
+    configured: boolean;
+    authMethod: 'OAUTH' | null;
+    email: string | null;
+    isActive: boolean;
+    connectedAt: string | null;
+    lastTestedAt: string | null;
+    lastTestResult: boolean | null;
 }
 
 /**
@@ -82,31 +70,12 @@ export async function getEmailConfig(secret: string): Promise<{
 }
 
 /**
- * Save email configuration (SMTP)
- */
-export async function saveEmailConfig(secret: string, config: EmailConfigInput): Promise<{
-    success: boolean;
-    message: string;
-    data: EmailConfig;
-}> {
-    try {
-        const response = await apiClient.post(`/platform/setup/${secret}/email`, config);
-        return response;
-    } catch (error: any) {
-        if (error.statusCode === 404) {
-            throw new Error('Invalid setup URL');
-        }
-        throw new Error(error.message || 'Failed to save configuration');
-    }
-}
-
-/**
- * Test email connection (works for both OAuth and SMTP)
+ * Test email connection (OAuth)
  */
 export async function testEmailConnection(secret: string): Promise<{
     success: boolean;
     message: string;
-    method?: 'oauth' | 'smtp';
+    method?: 'oauth';
 }> {
     try {
         const response = await apiClient.post(`/platform/setup/${secret}/email/test`);
@@ -147,7 +116,7 @@ export async function disconnectGmail(secret: string): Promise<{
 export async function checkEmailStatus(): Promise<{
     success: boolean;
     configured: boolean;
-    method?: 'oauth' | 'smtp' | null;
+    method?: 'oauth' | null;
 }> {
     try {
         const response = await apiClient.get('/platform/email-status');
@@ -156,4 +125,3 @@ export async function checkEmailStatus(): Promise<{
         return { success: true, configured: false };
     }
 }
-

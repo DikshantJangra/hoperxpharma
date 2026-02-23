@@ -69,11 +69,11 @@ const getDashboardStats = asyncHandler(async (req, res) => {
             _sum: { total: true }
         }),
 
-        // Prescriptions - ACTIVE/VERIFIED (implies refills remaining) or DRAFT status
+        // Prescriptions - IN_PROGRESS/AWAITING_AUTH/PARTIAL_FILLED or ACTIVE/VERIFIED/PARTIALLY_DISPENSED (implies refills remaining) or DRAFT status
         prisma.prescription.count({
             where: {
                 storeId,
-                status: { in: ['ACTIVE', 'VERIFIED', 'DRAFT'] },
+                status: { in: ['IN_PROGRESS', 'AWAITING_AUTH', 'PARTIAL_FILLED', 'DRAFT', 'ACTIVE', 'VERIFIED', 'PARTIALLY_DISPENSED'] },
                 deletedAt: null
             }
         }),
@@ -124,9 +124,13 @@ const getDashboardStats = asyncHandler(async (req, res) => {
         salesCount: todaySales._count || 0,
         prescriptions: prescriptionsCount,
         prescriptionDetails: {
-            active: (prescriptionDetails.find(d => d.status === 'ACTIVE')?._count || 0) + (prescriptionDetails.find(d => d.status === 'VERIFIED')?._count || 0),
+            active: (prescriptionDetails.find(d => d.status === 'IN_PROGRESS')?._count || 0) +
+                (prescriptionDetails.find(d => d.status === 'AWAITING_AUTH')?._count || 0) +
+                (prescriptionDetails.find(d => d.status === 'PARTIAL_FILLED')?._count || 0),
             draft: prescriptionDetails.find(d => d.status === 'DRAFT')?._count || 0,
-            refill: (prescriptionDetails.find(d => d.status === 'ACTIVE')?._count || 0) + (prescriptionDetails.find(d => d.status === 'VERIFIED')?._count || 0) // Updated logic: Verified/Active implies refills available
+            refill: (prescriptionDetails.find(d => d.status === 'IN_PROGRESS')?._count || 0) +
+                (prescriptionDetails.find(d => d.status === 'AWAITING_AUTH')?._count || 0) +
+                (prescriptionDetails.find(d => d.status === 'PARTIAL_FILLED')?._count || 0) // Updated logic: In Progress/Partial Filled implies refills available
         },
         readyForPickup: readyForPickupCount,
         criticalStock: lowStockCount,
@@ -146,7 +150,15 @@ const getSalesChart = asyncHandler(async (req, res) => {
     const storeId = req.storeId;
 
     if (!storeId) {
-        throw new ApiError(400, 'User has no associated store');
+        return res.status(200).json(new ApiResponse(200, {
+            period: req.query.period || 'week',
+            data: [],
+            workflowStats: { new: 0, inProgress: 0, ready: 0, delivered: 0 },
+            averageProcessingTime: 'N/A',
+            growthPercent: '0.0',
+            totalRevenue: 0,
+            totalOrders: 0
+        }));
     }
 
     const period = req.query.period || 'week'; // week, month, year
@@ -318,7 +330,12 @@ const getActionQueues = asyncHandler(async (req, res) => {
     const storeId = req.storeId;
 
     if (!storeId) {
-        throw new ApiError(400, 'User has no associated store');
+        return res.status(200).json(new ApiResponse(200, {
+            pendingPrescriptions: [],
+            lowStockItems: [],
+            expiringItems: [],
+            readyForPickup: []
+        }));
     }
 
     const [
@@ -327,11 +344,11 @@ const getActionQueues = asyncHandler(async (req, res) => {
         expiringItems,
         readyForPickup
     ] = await Promise.all([
-        // Pending prescriptions (DRAFT or VERIFIED)
+        // Pending prescriptions (DRAFT, IN_PROGRESS, AWAITING_AUTH, ACTIVE, VERIFIED)
         prisma.prescription.findMany({
             where: {
                 storeId,
-                status: { in: ['DRAFT', 'VERIFIED'] }
+                status: { in: ['DRAFT', 'IN_PROGRESS', 'AWAITING_AUTH', 'ACTIVE', 'VERIFIED'] }
             },
             take: 5,
             orderBy: { createdAt: 'desc' },

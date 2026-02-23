@@ -8,7 +8,7 @@ import { prescribersApi, Prescriber } from '@/lib/api/prescribers';
 import { useAuthStore } from '@/lib/store/auth-store';
 import PrescriberFormDrawer from '@/components/prescribers/PrescriberFormDrawer';
 import PrescriberRow from '@/components/prescribers/PrescriberRow';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 function PrescribersPageContent() {
     const searchParams = useSearchParams();

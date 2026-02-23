@@ -1,6 +1,5 @@
-const nodemailer = require('nodemailer');
+// SMTP removed — OAuth only
 const emailRepository = require('../../repositories/emailRepository');
-const { encryptSMTPPassword, decryptSMTPPassword } = require('../../utils/encryption');
 const ApiError = require('../../utils/ApiError');
 const storeGmailOAuthService = require('../storeGmailOAuthService');
 const logger = require('../../config/logger');
@@ -15,7 +14,7 @@ class EmailService {
      * @returns {Promise<Object>} Created email account (without password)
      */
     async configureEmailAccount(storeId, emailConfig, setAsPrimary = null) {
-        const { email, provider, smtpHost, smtpPort, smtpUser, smtpPassword, useTLS = true } = emailConfig;
+        const { email, provider = 'GMAIL' } = emailConfig;
 
         // Check if this email already exists for this store
         const existingAccounts = await emailRepository.getAllEmailAccounts(storeId);
@@ -28,9 +27,6 @@ class EmailService {
         const accountCount = await emailRepository.countEmailAccounts(storeId);
         const isPrimary = setAsPrimary !== null ? setAsPrimary : (accountCount === 0);
 
-        // Encrypt the SMTP password
-        const encryptedPassword = encryptSMTPPassword(smtpPassword);
-
         // If setting as primary, unset current primary first
         if (isPrimary && accountCount > 0) {
             const currentPrimary = await emailRepository.getPrimaryEmailAccount(storeId);
@@ -39,22 +35,17 @@ class EmailService {
             }
         }
 
-        // Create email account config
+        // Create email account config (OAuth-only)
         const emailAccount = await emailRepository.createEmailAccount({
             storeId,
             email,
             provider,
-            smtpHost,
-            smtpPort,
-            smtpUser,
-            smtpPasswordEncrypted: encryptedPassword,
-            useTLS,
+            authMethod: 'GMAIL_OAUTH',
             isPrimary,
             isVerified: false,
         });
 
-        // Return without password
-        return this._maskPassword(emailAccount);
+        return emailAccount;
     }
 
     /**
@@ -158,17 +149,11 @@ class EmailService {
 
         const updateData = { ...updates };
 
-        // Encrypt password if provided
-        if (updates.smtpPassword) {
-            updateData.smtpPasswordEncrypted = encryptSMTPPassword(updates.smtpPassword);
-            delete updateData.smtpPassword;
-        }
-
         // Don't allow changing isPrimary through this endpoint (use setPrimaryAccount instead)
         delete updateData.isPrimary;
 
         const updatedAccount = await emailRepository.updateEmailAccountById(accountId, updateData);
-        return this._maskPassword(updatedAccount);
+        return updatedAccount;
     }
 
     /**
@@ -185,14 +170,8 @@ class EmailService {
 
         const updateData = { ...updates };
 
-        // Encrypt password if provided
-        if (updates.smtpPassword) {
-            updateData.smtpPasswordEncrypted = encryptSMTPPassword(updates.smtpPassword);
-            delete updateData.smtpPassword;
-        }
-
         const updatedAccount = await emailRepository.updateEmailAccount(storeId, updateData);
-        return this._maskPassword(updatedAccount);
+        return updatedAccount;
     }
 
     /**
@@ -561,38 +540,7 @@ class EmailService {
         return await this.sendEmail(log.emailAccount.storeId, emailData, userId, context);
     }
 
-    /**
-     * Create Nodemailer transporter
-     * @private
-     */
-    _createTransporter(emailAccount, decryptedPassword) {
-        return nodemailer.createTransport({
-            host: emailAccount.smtpHost,
-            port: emailAccount.smtpPort,
-            secure: emailAccount.useTLS && emailAccount.smtpPort === 465,
-            auth: {
-                user: emailAccount.smtpUser,
-                pass: decryptedPassword,
-            },
-            tls: {
-                rejectUnauthorized: emailAccount.useTLS,
-            },
-        });
-    }
-
-    /**
-     * Mask password in email account object
-     * @private
-     */
-    _maskPassword(emailAccount) {
-        if (!emailAccount) return null;
-
-        const masked = { ...emailAccount };
-        if (masked.smtpPasswordEncrypted) {
-            masked.smtpPasswordEncrypted = '********';
-        }
-        return masked;
-    }
+    /// @deprecated SMTP transporter removed — OAuth only
 }
 
 module.exports = new EmailService();

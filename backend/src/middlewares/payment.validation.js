@@ -37,11 +37,26 @@ const createOrder = validate([
         .withMessage('Plan ID must be a string'),
 
     body('storeId')
-        .trim()
-        .notEmpty()
-        .withMessage('Store ID is required')
+        .optional({ checkFalsy: true })
         .isString()
-        .withMessage('Store ID must be a string')
+        .withMessage('Store ID must be a string'),
+
+    body('onboardingData')
+        .optional()
+        .isObject()
+        .withMessage('Onboarding data must be an object'),
+
+    body('billingCycle')
+        .optional()
+        .isIn(['monthly', 'yearly'])
+        .withMessage('Billing cycle must be either monthly or yearly'),
+
+    body().custom((value) => {
+        if (!value.storeId && !value.onboardingData) {
+            throw new Error('Either Store ID or Onboarding Data is required');
+        }
+        return true;
+    })
 ]);
 
 /**

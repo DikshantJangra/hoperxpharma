@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { FiFile, FiDownload, FiEye, FiUpload, FiTrash2, FiX, FiImage, FiFileText } from 'react-icons/fi';
 import { prescriptionApi } from '@/lib/api/prescriptions';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface DocumentsTabProps {
   prescription: any;

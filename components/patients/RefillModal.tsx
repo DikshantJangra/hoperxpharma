@@ -3,7 +3,7 @@ import { FiX, FiPackage, FiCheck, FiInfo, FiAlertCircle, FiChevronRight, FiRefre
 import { patientsApi } from "@/lib/api/patients";
 import { inventoryApi } from "@/lib/api/inventory";
 import { useAuthStore } from "@/lib/store/auth-store";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 interface RefillModalProps {
   patient?: any;

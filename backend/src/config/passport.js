@@ -3,6 +3,7 @@ const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const db = require('./database');
 const prisma = db.getClient();
 const logger = require('./logger');
+const userRepository = require('../repositories/userRepository');
 
 passport.use(
     new GoogleStrategy(
@@ -58,6 +59,7 @@ passport.use(
                 // SIGNUP LOGIC (Only runs if intent === 'signup' AND user doesn't exist)
                 logger.info(`Creating new user from Google: ${email}`);
 
+                const employeeId = await userRepository.generateNextEmployeeId();
                 const uniqueId = Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
                 const placeholderPhone = `000-${uniqueId}`;
 
@@ -68,7 +70,7 @@ passport.use(
                         lastName,
                         phoneNumber: placeholderPhone,
                         passwordHash: 'oauth_user',
-                        role: 'ADMIN',
+                        employeeId,
                         onboarding: {
                             create: {
                                 currentStep: 1,
@@ -88,6 +90,20 @@ passport.use(
                         onboarding: true
                     }
                 });
+
+                // Create initial RBAC role assignment
+                const roleRecord = await prisma.role.findFirst({
+                    where: { name: 'ADMIN', builtIn: true }
+                });
+                if (roleRecord) {
+                    await prisma.userRoleAssignment.create({
+                        data: {
+                            userId: user.id,
+                            roleId: roleRecord.id,
+                            storeId: null
+                        }
+                    });
+                }
 
                 return done(null, user);
             } catch (error) {

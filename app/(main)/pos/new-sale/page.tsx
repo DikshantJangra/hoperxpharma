@@ -48,7 +48,7 @@ function NewSalePageContent() {
     const [showSuccess, setShowSuccess] = useState(false);
     const [pendingProduct, setPendingProduct] = useState<any>(null);
     const [editingBasketItemIndex, setEditingBasketItemIndex] = useState<number | null>(null);
-    const [saleId, setSaleId] = useState(`S-${new Date().getFullYear()}-${Math.floor(Math.random() * 10000).toString().padStart(5, '0')}`);
+    const [saleId, setSaleId] = useState('');
     const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
     const [isSavingDraft, setIsSavingDraft] = useState(false);
     const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
@@ -68,6 +68,13 @@ function NewSalePageContent() {
     const autoSaveTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const [showScanner, setShowScanner] = useState(false);
+
+    // Generate saleId on client side only to avoid hydration mismatch
+    useEffect(() => {
+        if (!saleId) {
+            setSaleId(`S-${new Date().getFullYear()}-${Math.floor(Math.random() * 10000).toString().padStart(5, '0')}`);
+        }
+    }, []);
     const [showSubstituteFinder, setShowSubstituteFinder] = useState(false);
     const [substituteForItem, setSubstituteForItem] = useState<any>(null);
     const [substituteItemIndex, setSubstituteItemIndex] = useState<number | null>(null);

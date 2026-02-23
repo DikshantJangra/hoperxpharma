@@ -14,6 +14,13 @@ class SubscriptionService {
     }
 
     /**
+     * Get plan by name
+     */
+    async getPlanByName(name) {
+        return await subscriptionRepository.getPlanByName(name);
+    }
+
+    /**
      * Get store subscription
      */
     async getStoreSubscription(storeId) {
@@ -90,14 +97,14 @@ class SubscriptionService {
         return {
             usage,
             limits: {
-                patients: plan.maxPatients,
-                prescriptions: plan.maxPrescriptions,
-                storageGB: plan.maxStorageGB,
+                patients: plan.patientLimit,
+                prescriptions: plan.prescriptionLimit,
+                storageGB: plan.storageLimit,
             },
             percentages: {
-                patients: (usage.patients / plan.maxPatients) * 100,
-                prescriptions: (usage.prescriptions / plan.maxPrescriptions) * 100,
-                storage: (usage.storageGB / plan.maxStorageGB) * 100,
+                patients: (usage.patients / plan.patientLimit) * 100,
+                prescriptions: (usage.prescriptions / plan.prescriptionLimit) * 100,
+                storage: (usage.storageGB / plan.storageLimit) * 100,
             },
         };
     }
@@ -116,7 +123,7 @@ class SubscriptionService {
         const featureMap = {
             whatsapp: plan.whatsappIntegration,
             analytics: plan.advancedAnalytics,
-            multiStore: plan.multiStoreSupport,
+            multiStore: plan.multiStore,
             api: plan.apiAccess,
         };
 

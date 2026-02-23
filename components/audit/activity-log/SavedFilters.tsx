@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { FiFilter, FiStar, FiBell, FiPlus, FiClock, FiTrash2 } from "react-icons/fi";
 import { MdSecurity, MdInventory, MdReceipt, MdPeople } from "react-icons/md";
 import { auditApi } from "@/lib/api/audit";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import CreateSavedFilterModal from "./CreateSavedFilterModal";
 
 interface SavedFiltersProps {

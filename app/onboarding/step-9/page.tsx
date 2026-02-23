@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { FiArrowRight, FiArrowLeft, FiUpload, FiDatabase, FiFileText, FiCheckCircle, FiAlertTriangle, FiX, FiLoader, FiMaximize2 } from "react-icons/fi";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 import { onboardingApi } from "@/lib/api/onboarding";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 
 interface ImportResult {
     total: number;

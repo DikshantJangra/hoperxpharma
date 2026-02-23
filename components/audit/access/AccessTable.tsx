@@ -4,7 +4,7 @@ import { FiMonitor, FiSmartphone, FiAlertTriangle, FiShield, FiExternalLink, FiM
 import { MdBlock, MdLock, MdCheckCircle, MdWarning } from "react-icons/md";
 import { FcGoogle } from "react-icons/fc";
 import { auditApi } from "@/lib/api/audit";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 
 interface AccessTableProps {
     searchQuery: string;

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { HiOutlineCheck, HiOutlineXMark } from 'react-icons/hi2';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { normalizeGSTRate } from '@/utils/gst-utils';
 import { apiClient } from '@/lib/api/client';
 

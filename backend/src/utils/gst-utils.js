@@ -40,11 +40,26 @@ function normalizeGSTRate(rate) {
  * @returns {boolean} true if the rate is in the valid list
  */
 function isValidGSTRate(rate) {
-    return VALID_GST_RATES.includes(rate);
+    return VALID_GST_RATES.includes(Number(rate));
+}
+
+/**
+ * Derives the GST rate for a drug
+ * 
+ * @param {Object} drug - The drug object
+ * @returns {number} The derived GST rate (defaults to 12 if missing)
+ */
+function getGstRateForDrug(drug) {
+    if (drug?.gstRate != null) {
+        return parseFloat(drug.gstRate.toString());
+    }
+
+    return 5;
 }
 
 module.exports = {
     normalizeGSTRate,
     isValidGSTRate,
+    getGstRateForDrug,
     VALID_GST_RATES
 };

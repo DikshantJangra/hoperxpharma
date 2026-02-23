@@ -37,6 +37,31 @@ class EmailService {
         }
     }
 
+    async sendPasswordResetEmail(email, resetLink, firstName = '') {
+        const subject = 'Reset Your HopeRxPharma Password';
+        const html = this.getPasswordResetTemplate(resetLink, firstName);
+
+        try {
+            const oauthStatus = await platformGmailOAuthService.getStatus();
+
+            if (!oauthStatus.configured || !oauthStatus.isActive) {
+                logger.error('Platform Email not configured. Please setup at /setup/hrp-ml-config');
+                throw new Error('Platform email service is not configured.');
+            }
+
+            logger.info('Sending password reset email via Gmail OAuth API...');
+            const result = await platformGmailOAuthService.sendEmail({ to: email, subject, html });
+            logger.info(`Password reset email sent via Gmail API to ${email}: ${result.messageId}`);
+            return { success: true, messageId: result.messageId, method: 'oauth' };
+        } catch (error) {
+            logger.error(`Failed to send password reset email to ${email}:`, {
+                message: error.message,
+                stack: error.stack
+            });
+            throw new Error(`Failed to send email: ${error.message}`);
+        }
+    }
+
     /**
      * Send a generic email using the Platform's Gmail OAuth configuration
      * Use this for system notifications, welcome emails, etc. when store email is not available.
@@ -256,6 +281,107 @@ class EmailService {
                         <td style="background-color: #F9FAFB; padding: 24px 48px; text-align: center; border-top: 1px solid #E5E7EB;">
                             <p style="margin: 0; font-size: 12px; color: #9CA3AF;">
                                 © ${new Date().getFullYear()} HopeRxPharma • Secure & Compliant
+                            </p>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>
+        `;
+    }
+
+    getPasswordResetTemplate(resetLink, firstName = '') {
+        return `
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Reset Your HopeRxPharma Password</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    </style>
+</head>
+<body style="margin: 0; padding: 0; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background-color: #F9FAFB; color: #111827;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #F9FAFB; padding: 40px 20px;">
+        <tr>
+            <td align="center">
+                <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #ffffff; border: 1px solid #E5E7EB; border-radius: 8px; overflow: hidden;">
+                    
+                    <!-- Header -->
+                    <tr>
+                        <td style="padding: 40px 48px; text-align: center; border-bottom: 1px solid #F3F4F6;">
+                            <div style="display: inline-block; vertical-align: middle;">
+                                <div style="display: inline-block; vertical-align: middle; background-color: #10B981; color: white; border-radius: 50%; width: 44px; height: 44px; line-height: 44px; font-weight: 700; font-size: 18px; text-align: center; font-family: sans-serif; margin-right: 12px;">Rx</div>
+                                <span style="display: inline-block; vertical-align: middle; font-size: 22px; font-weight: 700; color: #111827;">HopeRxPharma</span>
+                            </div>
+                        </td>
+                    </tr>
+
+                    <!-- Content -->
+                    <tr>
+                        <td style="padding: 48px 48px 20px;">
+                            <p style="margin: 0 0 24px; font-size: 16px; line-height: 1.6; color: #374151;">
+                                ${firstName ? `Hello ${firstName},` : 'Hello,'}
+                            </p>
+                            <p style="margin: 0 0 24px; font-size: 16px; line-height: 1.6; color: #374151;">
+                                We received a request to reset the password for your <strong>HopeRxPharma</strong> account.
+                            </p>
+                            <p style="margin: 0 0 32px; font-size: 16px; line-height: 1.6; color: #374151;">
+                                Click the button below to choose a new password. You can also use this link to sign in directly without entering a password.
+                            </p>
+
+                            <!-- CTA Button -->
+                            <table width="100%" cellpadding="0" cellspacing="0">
+                                <tr>
+                                    <td align="center" style="padding: 10px 0 40px;">
+                                        <a href="${resetLink}" style="display: inline-block; padding: 14px 32px; background-color: #10B981; color: #ffffff; text-decoration: none; border-radius: 6px; font-size: 16px; font-weight: 600; text-align: center;">
+                                            Reset Password
+                                        </a>
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <div style="border-top: 1px solid #E5E7EB; border-bottom: 1px solid #E5E7EB; padding: 24px 0; margin-bottom: 32px;">
+                                <p style="margin: 0 0 16px; font-size: 14px; font-weight: 600; color: #111827; text-transform: uppercase; letter-spacing: 0.5px;">
+                                    Important security note
+                                </p>
+                                <ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: #4B5563;">
+                                    <li style="margin-bottom: 8px;">This link will expire in <strong>15 minutes</strong></li>
+                                    <li style="margin-bottom: 8px;">It can only be used once</li>
+                                    <li style="margin-bottom: 8px;">You can use it to reset your password OR sign in directly</li>
+                                    <li style="margin-bottom: 0;">If you didn't request this, you can safely ignore this email</li>
+                                </ul>
+                                <p style="margin: 16px 0 0; font-size: 14px; color: #4B5563;">
+                                    Your account remains protected.
+                                </p>
+                            </div>
+
+                            <p style="margin: 0 0 16px; font-size: 15px; font-weight: 600; color: #111827;">
+                                Button not responding?
+                            </p>
+                            <p style="margin: 0 0 16px; font-size: 14px; line-height: 1.6; color: #4B5563;">
+                                If the button above does not work, copy and paste the following address into your browser:
+                            </p>
+                            <div style="background-color: #F3F4F6; padding: 12px; border-radius: 6px; word-break: break-all; font-size: 12px; color: #10B981; font-family: monospace; margin-bottom: 32px;">
+                                ${resetLink}
+                            </div>
+                            
+                            <p style="margin: 0; font-size: 14px; line-height: 1.6; color: #4B5563;">
+                                Warm regards,<br>
+                                <strong>The HopeRxPharma Team</strong>
+                            </p>
+                        </td>
+                    </tr>
+
+                    <!-- Footer -->
+                    <tr>
+                        <td style="background-color: #F9FAFB; padding: 32px 48px; text-align: center; border-top: 1px solid #E5E7EB;">
+                            <p style="margin: 0 0 8px; font-size: 12px; color: #6B7280;">
+                                © ${new Date().getFullYear()} HopeRxPharma
                             </p>
                         </td>
                     </tr>

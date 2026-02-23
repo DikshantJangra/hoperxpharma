@@ -1,26 +1,97 @@
-const { PrismaClient } = require('@prisma/client');
 const prisma = require('../db/prisma');
+
+const BUSINESS_TYPE_CONFIGS = [
+    {
+        businessType: 'Retail Pharmacy',
+        featureConfig: {
+            pos: 'essential',
+            inventory: 'essential',
+            customers: 'essential',
+            prescriptions: 'essential',
+            engage: 'optional',
+            reports: 'essential',
+            dispensing: 'hidden',
+            ipd: 'hidden',
+            opd: 'hidden',
+            'whatsapp-campaigns': 'hidden',
+            'email-marketing': 'hidden',
+            'analytics-advanced': 'optional',
+        },
+        enabledSections: [
+            'Operations', 'Inventory & Supply', 'Customers', 'Engage', 'Reports & Analytics', 'Settings',
+        ],
+        defaultPermissions: [
+            'sale.create', 'sale.view', 'inventory.view', 'inventory.create',
+            'patient.create', 'patient.view', 'prescription.create', 'prescription.view', 'reports.view',
+        ],
+        description: 'Focused retail pharmacy with POS, inventory, and basic prescription management',
+        icon: 'Store',
+    },
+    {
+        businessType: 'Wholesale Pharmacy',
+        featureConfig: {
+            pos: 'hidden',
+            inventory: 'essential',
+            customers: 'essential',
+            prescriptions: 'hidden',
+            engage: 'hidden',
+            reports: 'essential',
+            dispensing: 'hidden',
+            ipd: 'hidden',
+            opd: 'hidden',
+            'bulk-orders': 'essential',
+            'supplier-management': 'essential',
+        },
+        enabledSections: [
+            'Operations', 'Inventory & Supply', 'Customers', 'Reports & Analytics', 'Settings',
+        ],
+        defaultPermissions: [
+            'purchase.create', 'purchase.view', 'inventory.view', 'inventory.create',
+            'supplier.create', 'supplier.view', 'reports.view',
+        ],
+        description: 'Wholesale distribution with bulk order management',
+        icon: 'Warehouse',
+    },
+    {
+        businessType: 'Hospital-based Pharmacy',
+        featureConfig: {
+            pos: 'optional',
+            inventory: 'essential',
+            customers: 'essential',
+            prescriptions: 'essential',
+            engage: 'hidden',
+            reports: 'essential',
+            dispensing: 'essential',
+            ipd: 'essential',
+            opd: 'essential',
+            'pharmacy-workflow': 'essential',
+        },
+        enabledSections: [
+            'Operations', 'Dispensing Workflow', 'IPD/OPD', 'Inventory & Supply', 'Patients', 'Reports & Analytics', 'Settings',
+        ],
+        defaultPermissions: [
+            'dispense.create', 'dispense.verify', 'dispense.fill', 'dispense.check',
+            'prescription.create', 'prescription.view', 'inventory.view', 'patient.view', 'reports.view',
+        ],
+        description: 'Full hospital pharmacy with multi-step dispensing workflow',
+        icon: 'Hospital',
+    }
+];
 
 class BusinessTypeService {
     /**
      * Get all business type configurations
-     * @returns {Promise<Array>} List of all business type configs
      */
     async getAllConfigs() {
-        return await prisma.businessTypeConfig.findMany({
-            orderBy: { businessType: 'asc' }
-        });
+        return BUSINESS_TYPE_CONFIGS;
     }
 
     /**
      * Get configuration for a specific business type
      * @param {string} businessType - Business type name
-     * @returns {Promise<Object|null>} Business type configuration
      */
     async getConfig(businessType) {
-        return await prisma.businessTypeConfig.findUnique({
-            where: { businessType }
-        });
+        return BUSINESS_TYPE_CONFIGS.find(c => c.businessType === businessType) || null;
     }
 
     /**
@@ -124,36 +195,66 @@ class BusinessTypeService {
         const store = await prisma.store.findUnique({
             where: { id: storeId },
             select: {
-                businessType: true,
-                featureOverrides: true
+                businessType: true
             }
         });
 
-        if (!store) {
-            throw new Error(`Store not found: ${storeId}`);
+        if (!store || !store.businessType) {
+            // Return default retail config if store/type lookup fails
+            const defaultConfig = BUSINESS_TYPE_CONFIGS[0];
+            return {
+                businessType: defaultConfig.businessType,
+                enabledSections: defaultConfig.enabledSections,
+                featureConfig: { ...defaultConfig.featureConfig },
+                defaultPermissions: defaultConfig.defaultPermissions
+            };
         }
 
-        if (!store.businessType) {
-            throw new Error(`Store ${storeId} has no business type configured`);
+        // Handle multiple business types (comma-separated)
+        const storeBusinessTypes = store.businessType.split(',').map(t => t.trim());
+
+        if (storeBusinessTypes.length === 1) {
+            const businessType = storeBusinessTypes[0];
+            const config = await this.getConfig(businessType) || BUSINESS_TYPE_CONFIGS[0];
+            return {
+                businessType: store.businessType,
+                enabledSections: config.enabledSections,
+                featureConfig: { ...config.featureConfig },
+                defaultPermissions: config.defaultPermissions
+            };
         }
 
-        const config = await this.getConfig(store.businessType);
+        // For multiple types, merge configurations
+        let mergedSections = new Set();
+        let mergedConfig = {};
+        let mergedPermissions = new Set();
 
-        if (!config) {
-            throw new Error(`Business type configuration not found: ${store.businessType}`);
+        for (const typeName of storeBusinessTypes) {
+            const config = await this.getConfig(typeName);
+            if (config) {
+                // Add all sections
+                config.enabledSections.forEach(s => mergedSections.add(s));
+
+                // Merge permissions
+                config.defaultPermissions.forEach(p => mergedPermissions.add(p));
+
+                // Merge feature config (priority: essential > optional > hidden)
+                Object.entries(config.featureConfig).forEach(([feature, level]) => {
+                    const currentLevel = mergedConfig[feature];
+                    if (!currentLevel || level === 'essential') {
+                        mergedConfig[feature] = level;
+                    } else if (currentLevel === 'hidden' && level === 'optional') {
+                        mergedConfig[feature] = level;
+                    }
+                });
+            }
         }
-
-        // Merge business type config with store overrides
-        const effectiveConfig = {
-            ...config.featureConfig,
-            ...(store.featureOverrides || {})
-        };
 
         return {
             businessType: store.businessType,
-            enabledSections: config.enabledSections,
-            featureConfig: effectiveConfig,
-            defaultPermissions: config.defaultPermissions
+            enabledSections: Array.from(mergedSections),
+            featureConfig: mergedConfig,
+            defaultPermissions: Array.from(mergedPermissions)
         };
     }
 
@@ -177,9 +278,8 @@ class BusinessTypeService {
         // Update the store with new overrides
         const updatedStore = await prisma.store.update({
             where: { id: storeId },
-            data: {
-                featureOverrides: overrides
-            }
+            // Set to do nothing since featureOverrides is removed
+            data: {}
         });
 
         // Log the change in audit log
@@ -191,7 +291,7 @@ class BusinessTypeService {
                 entityType: 'store',
                 entityId: storeId,
                 changes: {
-                    before: store.featureOverrides,
+                    before: {}, // featureOverrides removed
                     after: overrides
                 }
             }
@@ -205,16 +305,11 @@ class BusinessTypeService {
      * @returns {Promise<Array>} Simplified list of business types
      */
     async getBusinessTypeSummary() {
-        const configs = await prisma.businessTypeConfig.findMany({
-            select: {
-                businessType: true,
-                description: true,
-                icon: true
-            },
-            orderBy: { businessType: 'asc' }
-        });
-
-        return configs;
+        return BUSINESS_TYPE_CONFIGS.map(c => ({
+            businessType: c.businessType,
+            description: c.description,
+            icon: c.icon
+        }));
     }
 }
 

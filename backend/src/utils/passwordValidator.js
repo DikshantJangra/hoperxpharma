@@ -12,11 +12,11 @@
  * Password complexity requirements
  */
 const PASSWORD_REQUIREMENTS = {
-    minLength: 12,
+    minLength: 8,
     requireUppercase: true,
     requireLowercase: true,
     requireNumbers: true,
-    requireSpecialChars: true,
+    requireSpecialChars: false,
     maxRepeatingChars: 3,
     preventCommonPasswords: true,
 };

@@ -13,69 +13,109 @@ async function main() {
 
     const freeTrial = await prisma.subscriptionPlan.upsert({
         where: { name: 'free_trial' },
-        update: {},
+        update: {
+            displayName: 'Free Trial',
+            description: '14-day free trial with full access',
+            price: 0,
+            yearlyPrice: 0,
+            sortOrder: 0,
+            isActive: true,
+        },
         create: {
             name: 'free_trial',
             displayName: 'Free Trial',
-            description: '14-day free trial with limited features',
+            description: '14-day free trial with full access',
             price: 0,
-            currency: 'INR',
-            billingCycle: 'monthly',
-            patientLimit: 50,
-            prescriptionLimit: 100,
-            storageLimit: 100, // MB
-            multiStore: false
-        }
-    })
-
-    const basicPlan = await prisma.subscriptionPlan.upsert({
-        where: { name: 'basic' },
-        update: {},
-        create: {
-            name: 'basic',
-            displayName: 'Basic Plan',
-            description: 'Perfect for small pharmacies',
-            price: 999,
+            yearlyPrice: 0,
             currency: 'INR',
             billingCycle: 'monthly',
             patientLimit: 500,
-            prescriptionLimit: null, // unlimited
-            storageLimit: 1000, // 1GB
-            multiStore: false
+            prescriptionLimit: 1000,
+            storageLimit: 500,
+            multiStore: false,
+            sortOrder: 0,
+            isActive: true,
         }
     })
 
-    const proPlan = await prisma.subscriptionPlan.upsert({
-        where: { name: 'pro' },
-        update: {},
+    const starterPlan = await prisma.subscriptionPlan.upsert({
+        where: { name: 'starter' },
+        update: {
+            displayName: 'Starter',
+            description: 'Everything to run a single pharmacy efficiently',
+            price: 999,
+            yearlyPrice: 899,
+            sortOrder: 1,
+            isActive: true,
+        },
         create: {
-            name: 'pro',
-            displayName: 'Pro Plan',
-            description: 'For growing pharmacy chains',
-            price: 2999,
+            name: 'starter',
+            displayName: 'Starter',
+            description: 'Everything to run a single pharmacy efficiently',
+            price: 999,
+            yearlyPrice: 899,
             currency: 'INR',
             billingCycle: 'monthly',
-            patientLimit: null, // unlimited
+            patientLimit: 500,
             prescriptionLimit: null,
-            storageLimit: 5000, // 5GB
-            multiStore: true
+            storageLimit: 1000,
+            multiStore: false,
+            sortOrder: 1,
+            isActive: true,
         }
     })
 
-    const enterprisePlan = await prisma.subscriptionPlan.upsert({
-        where: { name: 'enterprise' },
-        update: {},
+    const growthPlan = await prisma.subscriptionPlan.upsert({
+        where: { name: 'growth' },
+        update: {
+            displayName: 'Growth',
+            description: 'Advanced features for expanding pharmacies',
+            price: 2499,
+            yearlyPrice: 1999,
+            sortOrder: 2,
+            isActive: true,
+        },
         create: {
-            name: 'enterprise',
-            displayName: 'Enterprise',
-            description: 'Custom solution for large chains',
-            price: 0, // Custom pricing
+            name: 'growth',
+            displayName: 'Growth',
+            description: 'Advanced features for expanding pharmacies',
+            price: 2499,
+            yearlyPrice: 1999,
             currency: 'INR',
-            billingCycle: 'yearly',
+            billingCycle: 'monthly',
             patientLimit: null,
             prescriptionLimit: null,
-            storageLimit: null, // unlimited
-            multiStore: true
+            storageLimit: 5000,
+            multiStore: true,
+            sortOrder: 2,
+            isActive: true,
+        }
+    })
+
+    const scalePlan = await prisma.subscriptionPlan.upsert({
+        where: { name: 'scale' },
+        update: {
+            displayName: 'Scale',
+            description: 'Complete solution for pharmacy chains',
+            price: 4999,
+            yearlyPrice: 3999,
+            sortOrder: 3,
+            isActive: true,
+        },
+        create: {
+            name: 'scale',
+            displayName: 'Scale',
+            description: 'Complete solution for pharmacy chains',
+            price: 4999,
+            yearlyPrice: 3999,
+            currency: 'INR',
+            billingCycle: 'monthly',
+            patientLimit: null,
+            prescriptionLimit: null,
+            storageLimit: null,
+            multiStore: true,
+            sortOrder: 3,
+            isActive: true,
         }
     })
 
@@ -117,32 +157,27 @@ async function main() {
         })
     }
 
-    const adminRole = await prisma.role.upsert({
-        where: { name: 'Admin' },
-        update: {},
-        create: {
-            name: 'Admin',
-            description: 'Full system access'
-        }
-    })
+    const rbacRoles = [
+        { name: 'ADMIN', description: 'Full system access', builtIn: true },
+        { name: 'PHARMACIST', description: 'Can dispense medications and manage inventory', builtIn: true },
+        { name: 'TECHNICIAN', description: 'Can assist with dispensing', builtIn: true },
+        { name: 'CASHIER', description: 'Can process sales and returns', builtIn: true }
+    ]
 
-    const pharmacistRole = await prisma.role.upsert({
-        where: { name: 'Pharmacist' },
-        update: {},
-        create: {
-            name: 'Pharmacist',
-            description: 'Can dispense medications and manage inventory'
-        }
-    })
+    const createdRoles: Record<string, any> = {}
 
-    const technicianRole = await prisma.role.upsert({
-        where: { name: 'Technician' },
-        update: {},
-        create: {
-            name: 'Technician',
-            description: 'Can assist with dispensing'
-        }
-    })
+    for (const role of rbacRoles) {
+        createdRoles[role.name] = await prisma.role.upsert({
+            where: { name: role.name },
+            update: {
+                builtIn: true,
+                description: role.description
+            },
+            create: role
+        })
+    }
+
+    const adminRole = createdRoles['ADMIN']
 
     // Assign all permissions to Admin
     const allPermissions = await prisma.permission.findMany()
@@ -164,197 +199,7 @@ async function main() {
 
     console.log('✅ Created roles and permissions')
 
-    // ============================================================================
-    // 3. SAMPLE STORE
-    // ============================================================================
-    console.log('🏪 Creating demo store...')
-
-    const demoStore = await prisma.store.upsert({
-        where: { email: 'demo@hoperxpharma.com' },
-        update: {},
-        create: {
-            name: 'HopeRx Demo Pharmacy',
-            displayName: 'HopeRx Demo',
-            email: 'demo@hoperxpharma.com',
-            phoneNumber: '+919876543210',
-            businessType: 'Retail Pharmacy',
-            addressLine1: '123 Main Street',
-            city: 'Mumbai',
-            state: 'Maharashtra',
-            pinCode: '400001',
-            is24x7: false,
-            homeDelivery: true
-        }
-    })
-
-    await prisma.storeCreditPolicy.upsert({
-        where: { storeId: demoStore.id },
-        update: {},
-        create: {
-            storeId: demoStore.id
-        }
-    })
-
-    // Add subscription to demo store
-    const trialEndsAt = new Date()
-    trialEndsAt.setDate(trialEndsAt.getDate() + 14)
-
-    await prisma.subscription.upsert({
-        where: { storeId: demoStore.id },
-        update: {},
-        create: {
-            storeId: demoStore.id,
-            planId: proPlan.id,
-            status: 'TRIAL',
-            trialEndsAt,
-            currentPeriodStart: new Date(),
-            currentPeriodEnd: trialEndsAt,
-            autoRenew: true
-        }
-    })
-
-    // Add usage quota
-    const subscription = await prisma.subscription.findUnique({
-        where: { storeId: demoStore.id }
-    })
-
-    await prisma.usageQuota.upsert({
-        where: { subscriptionId: subscription!.id },
-        update: {},
-        create: {
-            subscriptionId: subscription!.id,
-            patientCountUsed: 0,
-            prescriptionCountUsed: 0,
-            storageMbUsed: 0,
-            resetsAt: trialEndsAt
-        }
-    })
-
-    console.log('✅ Created demo store with trial subscription')
-
-    // ============================================================================
-    // 4. SAMPLE USERS
-    // ============================================================================
-    console.log('👤 Creating demo users...')
-
-    const hashedPassword = await bcrypt.hash('demo123', 10)
-
-    const adminUser = await prisma.user.upsert({
-        where: { email: 'admin@demo.com' },
-        update: {},
-        create: {
-            email: 'admin@demo.com',
-            phoneNumber: '+919876543211',
-            passwordHash: hashedPassword,
-            firstName: 'Admin',
-            lastName: 'User',
-            role: 'ADMIN',
-            isActive: true
-        }
-    })
-
-    const pharmacistUser = await prisma.user.upsert({
-        where: { email: 'pharmacist@demo.com' },
-        update: {},
-        create: {
-            email: 'pharmacist@demo.com',
-            phoneNumber: '+919876543212',
-            passwordHash: hashedPassword,
-            firstName: 'Pharmacist',
-            lastName: 'User',
-            role: 'PHARMACIST',
-            isActive: true
-        }
-    })
-
-    // Assign users to demo store
-    await prisma.storeUser.upsert({
-        where: {
-            userId_storeId: {
-                userId: adminUser.id,
-                storeId: demoStore.id
-            }
-        },
-        update: {},
-        create: {
-            userId: adminUser.id,
-            storeId: demoStore.id,
-            isPrimary: true
-        }
-    })
-
-    await prisma.storeUser.upsert({
-        where: {
-            userId_storeId: {
-                userId: pharmacistUser.id,
-                storeId: demoStore.id
-            }
-        },
-        update: {},
-        create: {
-            userId: pharmacistUser.id,
-            storeId: demoStore.id,
-            isPrimary: false
-        }
-    })
-
-    console.log('✅ Created 2 demo users')
-
-    // ============================================================================
-    // 5. TAX RATES (Common HSN codes for pharmaceuticals)
-    // ============================================================================
-    console.log('💰 Creating tax rates...')
-
-    const taxRates = [
-        { hsnCode: '3003', gstRate: 12, description: 'Medicaments (allopathic)' },
-        { hsnCode: '3004', gstRate: 12, description: 'Medicaments (packaged)' },
-        { hsnCode: '3006', gstRate: 12, description: 'Pharmaceutical goods' },
-        { hsnCode: '9021', gstRate: 12, description: 'Orthopaedic appliances' },
-        { hsnCode: '3005', gstRate: 12, description: 'Wadding, gauze, bandages' }
-    ]
-
-    for (const rate of taxRates) {
-        await prisma.taxRate.upsert({
-            where: { hsnCode: rate.hsnCode },
-            update: {},
-            create: rate
-        })
-    }
-
-    console.log('✅ Created tax rates')
-
-    // ============================================================================
-    // 6. EXPENSE CATEGORIES
-    // ============================================================================
-    console.log('📊 Creating expense categories...')
-
-    const categories = [
-        { name: 'Rent', description: 'Store rent', glAccount: '5001' },
-        { name: 'Salaries', description: 'Employee salaries', glAccount: '5002' },
-        { name: 'Utilities', description: 'Electricity, water, etc.', glAccount: '5003' },
-        { name: 'Marketing', description: 'Advertising and promotions', glAccount: '5004' },
-        { name: 'Supplies', description: 'Office supplies', glAccount: '5005' },
-        { name: 'Maintenance', description: 'Equipment maintenance', glAccount: '5006' }
-    ]
-
-    for (const category of categories) {
-        await prisma.expenseCategory.upsert({
-            where: { name: category.name },
-            update: {},
-            create: category
-        })
-    }
-
-    console.log('✅ Created expense categories')
-
-    // NOTE: Sample drugs and inventory are NOT created in seed
-    // Each store should add their own inventory through the proper workflow
-    // (Purchase Orders -> GRN -> Inventory)
-
     console.log('\n🎉 Database seeding completed successfully!')
-    console.log('\n📝 Demo Credentials:')
-    console.log('   Admin: admin@demo.com / demo123')
-    console.log('   Pharmacist: pharmacist@demo.com / demo123')
 }
 
 main()

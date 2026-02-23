@@ -43,6 +43,168 @@ router.post(
     authController.refresh
 );
 
+// Minimal forgot password endpoint to prevent 404s
+router.post(
+    '/forgot-password',
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const { email } = req.body;
+        if (!email) {
+            return res.status(400).json({ success: false, message: "Email is required" });
+        }
+
+        const passwordResetService = require('../../services/auth/passwordResetService');
+        
+        try {
+            const result = await passwordResetService.sendPasswordResetEmail(email);
+            res.status(200).json(result);
+        } catch (error) {
+            // Handle rate limiting
+            if (error.statusCode === 429) {
+                return res.status(429).json({
+                    success: false,
+                    message: error.message
+                });
+            }
+
+            // For other errors, return generic message for security
+            logger.error('Password reset error:', error);
+            res.status(200).json({
+                success: true,
+                message: "If an account exists for this email, a reset link has been sent."
+            });
+        }
+    })
+);
+
+// Verify reset token
+router.get(
+    '/verify-reset-token',
+    asyncHandler(async (req, res) => {
+        const { token } = req.query;
+        
+        if (!token) {
+            return res.status(400).json({
+                success: false,
+                message: 'Token is required'
+            });
+        }
+
+        const passwordResetService = require('../../services/auth/passwordResetService');
+        
+        try {
+            const userInfo = await passwordResetService.verifyResetToken(token);
+            res.status(200).json({
+                success: true,
+                email: userInfo.email,
+                firstName: userInfo.firstName
+            });
+        } catch (error) {
+            res.status(error.statusCode || 400).json({
+                success: false,
+                message: error.message
+            });
+        }
+    })
+);
+
+// Reset password with token
+router.post(
+    '/reset-password',
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const { token, newPassword } = req.body;
+        
+        if (!token || !newPassword) {
+            return res.status(400).json({
+                success: false,
+                message: 'Token and new password are required'
+            });
+        }
+
+        // Validate password complexity
+        const { validatePassword } = require('../../utils/passwordValidator');
+        const passwordValidation = validatePassword(newPassword);
+
+        if (!passwordValidation.valid) {
+            return res.status(400).json({
+                success: false,
+                message: passwordValidation.errors.join('. '),
+                errors: passwordValidation.errors
+            });
+        }
+
+        const passwordResetService = require('../../services/auth/passwordResetService');
+        
+        try {
+            const result = await passwordResetService.resetPassword(token, newPassword);
+            res.status(200).json(result);
+        } catch (error) {
+            res.status(error.statusCode || 400).json({
+                success: false,
+                message: error.message
+            });
+        }
+    })
+);
+
+// Login with reset token (magic link functionality)
+router.post(
+    '/login-with-reset-token',
+    authLimiter,
+    asyncHandler(async (req, res) => {
+        const { token } = req.body;
+        
+        if (!token) {
+            return res.status(400).json({
+                success: false,
+                message: 'Token is required'
+            });
+        }
+
+        const passwordResetService = require('../../services/auth/passwordResetService');
+        
+        try {
+            const { user, tokens } = await passwordResetService.loginWithResetToken(token);
+            
+            const isProduction = process.env.NODE_ENV === 'production';
+
+            // Set refresh token in httpOnly cookie
+            res.cookie('refreshToken', tokens.refreshToken, {
+                httpOnly: true,
+                secure: isProduction,
+                sameSite: isProduction ? 'none' : 'lax',
+                partitioned: isProduction,
+                maxAge: 7 * 24 * 60 * 60 * 1000,
+                path: '/'
+            });
+
+            // Set access token in httpOnly cookie
+            res.cookie('accessToken', tokens.accessToken, {
+                httpOnly: true,
+                secure: isProduction,
+                sameSite: isProduction ? 'none' : 'lax',
+                partitioned: isProduction,
+                maxAge: 15 * 60 * 1000,
+                path: '/'
+            });
+
+            res.status(200).json({
+                success: true,
+                message: 'Login successful',
+                user,
+                accessToken: tokens.accessToken,
+                refreshToken: tokens.refreshToken
+            });
+        } catch (error) {
+            res.status(error.statusCode || 400).json({
+                success: false,
+                message: error.message
+            });
+        }
+    })
+);
+
 // Session setup endpoint (for OAuth callback)
 // Session setup endpoint (for OAuth callback)
 router.post('/set-session', asyncHandler(async (req, res) => {
@@ -115,6 +277,9 @@ router.get(
 
 // Magic Link Routes
 router.use('/', require('../magicLinkRoutes'));
+
+// Email Verification Routes
+router.use('/', require('../emailVerificationRoutes'));
 
 // Google OAuth Routes
 router.get('/google', (req, res, next) => {

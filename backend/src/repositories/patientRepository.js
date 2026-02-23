@@ -49,22 +49,9 @@ class PatientRepository {
                     lifecycleStage: true,
                     manualTrustLevel: true,
                     creditEnabled: true,
-                    creditLimit: true,
                     currentBalance: true,
                     profileStrength: true,
-                    lastVisitAt: true,
-                    creditNotes: {
-                        where: {
-                            status: 'ACTIVE',
-                            OR: [
-                                { expiresAt: null },
-                                { expiresAt: { gt: new Date() } }
-                            ]
-                        },
-                        select: {
-                            balance: true
-                        }
-                    }
+                    lastVisitAt: true
                 },
             }),
             prisma.patient.count({ where }),
@@ -103,15 +90,11 @@ class PatientRepository {
 
         const enriched = patients.map(patient => {
             const agg = aggregateMap.get(patient.id) || {};
-            const walletBalance = patient.creditNotes
-                ? patient.creditNotes.reduce((sum, cn) => sum + Number(cn.balance || 0), 0)
-                : 0;
 
             return {
                 ...patient,
-                creditLimit: Number(patient.creditLimit || 0),
                 currentBalance: Number(patient.currentBalance || 0),
-                walletBalance: Number(walletBalance.toFixed(2)),
+                walletBalance: 0,
                 lastVisitAt: patient.lastVisitAt || agg.lastVisitAt || null,
                 firstVisitAt: agg.firstVisitAt || null,
                 visitCount: agg.visitCount || 0,
@@ -159,7 +142,6 @@ class PatientRepository {
                     phoneNumber: true,
                     email: true,
                     currentBalance: true,
-                    creditLimit: true,
                     updatedAt: true,
                     sales: {
                         take: 1,
@@ -188,8 +170,7 @@ class PatientRepository {
         // Convert Decimal fields to numbers for JSON serialization
         const debtors = rawDebtors.map(debtor => ({
             ...debtor,
-            currentBalance: Number(debtor.currentBalance),
-            creditLimit: Number(debtor.creditLimit)
+            currentBalance: Number(debtor.currentBalance)
         }));
 
         return {
@@ -220,32 +201,16 @@ class PatientRepository {
                     include: { items: { include: { batch: { include: { drug: true } } } }, paymentSplits: true },
                     orderBy: { createdAt: 'desc' },
                 },
-                creditNotes: {
-                    where: {
-                        status: 'ACTIVE',
-                        OR: [
-                            { expiresAt: null },
-                            { expiresAt: { gt: new Date() } }
-                        ]
-                    },
-                },
             },
         });
 
         if (!patient) return null;
 
         // Convert Decimal fields to numbers for JSON serialization
-        const walletBalance = patient.creditNotes
-            ? patient.creditNotes.reduce((sum, cn) => sum + Number(cn.balance), 0)
-            : 0;
-
-        logger.info(`[PatientRepo] Calculated wallet balance for patient ${id}: ₹${walletBalance}`);
-
         return {
             ...patient,
             currentBalance: Number(patient.currentBalance),
-            creditLimit: Number(patient.creditLimit),
-            walletBalance: Number(walletBalance.toFixed(2))
+            walletBalance: 0
         };
     }
 
@@ -293,8 +258,7 @@ class PatientRepository {
         // Convert Decimal to number for response
         return {
             ...updatedPatient,
-            currentBalance: Number(updatedPatient.currentBalance),
-            creditLimit: Number(updatedPatient.creditLimit)
+            currentBalance: Number(updatedPatient.currentBalance)
         };
     }
 
@@ -314,29 +278,14 @@ class PatientRepository {
                 ],
             },
             take: 10, // Limit to 10 results for autocomplete
-            orderBy: { createdAt: 'desc' },
-            include: {
-                creditNotes: {
-                    where: {
-                        status: 'ACTIVE',
-                        OR: [
-                            { expiresAt: null },
-                            { expiresAt: { gt: new Date() } }
-                        ]
-                    }
-                }
-            }
+            orderBy: { createdAt: 'desc' }
         });
 
         // Add walletBalance to each patient
         return patients.map(p => {
-            const walletBalance = p.creditNotes
-                ? p.creditNotes.reduce((sum, cn) => sum + Number(cn.balance || 0), 0)
-                : 0;
             return {
                 ...p,
-                walletBalance: Number(walletBalance.toFixed(2)),
-                creditLimit: Number(p.creditLimit || 0),
+                walletBalance: 0,
                 currentBalance: Number(p.currentBalance || 0)
             };
         });
@@ -851,7 +800,9 @@ class PatientRepository {
                     }
 
                     const lineSubtotal = parseFloat(batch.mrp) * item.quantity;
-                    const lineTax = (lineSubtotal * parseFloat(batch.drug.gstRate)) / 100;
+                    const drugGstRate = batch.drug.gstRate != null
+                        ? parseFloat(batch.drug.gstRate.toString()) : 12;
+                    const lineTax = (lineSubtotal * drugGstRate) / 100;
                     const lineTotal = lineSubtotal + lineTax;
 
                     subtotal += lineSubtotal;
@@ -863,7 +814,7 @@ class PatientRepository {
                         quantity: item.quantity,
                         mrp: batch.mrp,
                         discount: 0,
-                        gstRate: batch.drug.gstRate,
+                        gstRate: drugGstRate,
                         lineTotal,
                     });
 
@@ -1157,21 +1108,32 @@ class PatientRepository {
      */
     async getStoreCreditPolicy(storeId) {
         try {
-            // Use upsert to handle race conditions gracefully
-            const policy = await prisma.storeCreditPolicy.upsert({
-                where: { storeId },
-                update: {}, // No updates, just fetch if exists
-                create: { storeId }
+            // Try to find existing policy first
+            let policy = await prisma.storeCreditPolicy.findUnique({
+                where: { storeId }
             });
+
+            // If not found, create it
+            if (!policy) {
+                try {
+                    policy = await prisma.storeCreditPolicy.create({
+                        data: { storeId }
+                    });
+                } catch (createError) {
+                    // Handle race condition - another request may have created it
+                    if (createError.code === 'P2002') {
+                        policy = await prisma.storeCreditPolicy.findUnique({
+                            where: { storeId }
+                        });
+                    } else {
+                        throw createError;
+                    }
+                }
+            }
 
             return policy;
         } catch (error) {
-            // Handle P2002 Unique constraint failed (race condition in upsert)
-            if (error.code === 'P2002') {
-                return await prisma.storeCreditPolicy.findUnique({
-                    where: { storeId }
-                });
-            }
+            logger.error('Error in getStoreCreditPolicy:', error);
             throw error;
         }
     }
@@ -1180,11 +1142,21 @@ class PatientRepository {
      * Update store credit policy
      */
     async updateStoreCreditPolicy(storeId, data) {
-        return await prisma.storeCreditPolicy.upsert({
-            where: { storeId },
-            update: data,
-            create: { storeId, ...data }
-        });
+        // Try update first
+        try {
+            return await prisma.storeCreditPolicy.update({
+                where: { storeId },
+                data
+            });
+        } catch (error) {
+            // If not found, create it
+            if (error.code === 'P2025') {
+                return await prisma.storeCreditPolicy.create({
+                    data: { storeId, ...data }
+                });
+            }
+            throw error;
+        }
     }
 
     /**
@@ -1241,10 +1213,6 @@ class PatientRepository {
               AND (
                 s."expectedPaymentDate" IS NOT NULL
                 OR s."paymentStatus" IN ('UNPAID','PARTIAL','OVERDUE')
-                OR EXISTS (
-                    SELECT 1 FROM "PaymentSplit" ps
-                    WHERE ps."saleId" = s."id" AND ps."paymentMethod" = 'CREDIT'
-                )
               )
         `;
 
@@ -1259,10 +1227,6 @@ class PatientRepository {
               AND (
                 s."expectedPaymentDate" IS NOT NULL
                 OR s."paymentStatus" IN ('UNPAID','PARTIAL','OVERDUE')
-                OR EXISTS (
-                    SELECT 1 FROM "PaymentSplit" ps
-                    WHERE ps."saleId" = s."id" AND ps."paymentMethod" = 'CREDIT'
-                )
               )
         `;
 
@@ -1322,8 +1286,8 @@ class PatientRepository {
                 ]
             },
             include: {
-                patient: { select: { id: true, firstName: true, lastName: true, currentBalance: true, creditLimit: true } },
-                relatedPatient: { select: { id: true, firstName: true, lastName: true, currentBalance: true, creditLimit: true } }
+                patient: { select: { id: true, firstName: true, lastName: true, currentBalance: true } },
+                relatedPatient: { select: { id: true, firstName: true, lastName: true, currentBalance: true } }
             }
         });
 
@@ -1379,8 +1343,7 @@ class PatientRepository {
 
         // 3. Current credit position of family
         const familyBalance = familyDetails.reduce((sum, m) => sum + Number(m.currentBalance || 0), 0);
-        const familyLimit = familyDetails.reduce((sum, m) => sum + Number(m.creditLimit || 0), 0);
-
+        const familyLimit = 5000; // Will use store default via service
         return {
             familySize: distinctFamilyIds.length + 1, // +1 for self
             familyTotalSpent: Number(aggregate?.totalSpent || 0),

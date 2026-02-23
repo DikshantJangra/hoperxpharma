@@ -205,7 +205,7 @@ class DispenseService {
     async completeDispense(dispenseId, userId, quantityDispensed) {
         const dispense = await prisma.dispense.findUnique({
             where: { id: dispenseId },
-            include: { 
+            include: {
                 refill: {
                     include: {
                         prescription: true

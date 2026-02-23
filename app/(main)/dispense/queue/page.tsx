@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { FiSearch, FiClock, FiAlertCircle, FiUser, FiArrowRight } from "react-icons/fi";
 import { MdLocalPharmacy } from "react-icons/md";
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import { dispenseApi } from "@/lib/api/prescriptions";
 import { useRouter } from "next/navigation";
 

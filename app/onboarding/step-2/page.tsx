@@ -7,7 +7,7 @@ import { FiUpload, FiInfo, FiArrowRight, FiArrowLeft, FiShield, FiCalendar, FiFi
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 import { useKeyboardNavigation } from "@/hooks/useKeyboardNavigation";
 import { onboardingApi } from "@/lib/api/onboarding";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 
 type UploadStatus = 'idle' | 'uploading' | 'processing' | 'success' | 'error';
 
@@ -327,7 +327,18 @@ export default function Step2Page() {
         >
             <div
                 className="space-y-6"
-                onKeyDown={handleKeyDown}
+                onKeyDown={(e) => {
+                    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'submit') {
+                        e.preventDefault();
+                        const form = e.currentTarget;
+                        const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+                        const currentIndex = inputs.indexOf(e.target as HTMLElement);
+                        const nextInput = inputs[currentIndex + 1] as HTMLElement;
+                        if (nextInput) nextInput.focus();
+                    } else {
+                        handleKeyDown(e);
+                    }
+                }}
             >
                 {/* Drug License Number */}
                 <div className="space-y-2">

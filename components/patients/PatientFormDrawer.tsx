@@ -8,14 +8,14 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { patientsApi } from '@/lib/api/patients';
 import { useAuthStore } from '@/lib/store/auth-store';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 // --- Zod Schema for Validation ---
 const patientSchema = z.object({
     fullName: z.string().min(2, "Name must be at least 2 characters"),
     phone: z.string().regex(/^\d{10}$/, "Phone number must be exactly 10 digits"),
-    dateOfBirth: z.string().min(1, "Date of birth is required"),
-    gender: z.enum(['MALE', 'FEMALE', 'OTHER']),
+    dateOfBirth: z.string().optional(),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
     email: z.string().email("Invalid email address").optional().or(z.literal('')),
     address: z.string().optional(),
     city: z.string().optional(),
@@ -155,7 +155,7 @@ export default function PatientFormDrawer({
             chronicConditions: data.chronicConditions ? data.chronicConditions.split(',').map(c => c.trim()).filter(Boolean) : [],
             emergencyContactName: data.emergencyContactName || undefined,
             emergencyContactPhone: data.emergencyContactPhone || undefined,
-            creditEnabled: data.creditEnabled || false,
+            creditEnabled: data.creditEnabled ?? false,
             creditLimit: data.creditLimit ? Number(data.creditLimit) : undefined,
             manualTrustLevel: data.manualTrustLevel || undefined,
         };
@@ -377,7 +377,7 @@ export default function PatientFormDrawer({
                                                         </div>
                                                         <div>
                                                             <label className="block text-sm font-medium text-gray-700">
-                                                                Date of Birth <span className="text-red-500">*</span>
+                                                                Date of Birth
                                                             </label>
                                                             <input
                                                                 {...register('dateOfBirth')}
@@ -393,7 +393,7 @@ export default function PatientFormDrawer({
                                                     {/* Gender Pills */}
                                                     <div>
                                                         <label className="block text-sm font-medium text-gray-700 mb-2">
-                                                            Gender <span className="text-red-500">*</span>
+                                                            Gender
                                                         </label>
                                                         <div className="flex gap-3">
                                                             {['MALE', 'FEMALE', 'OTHER'].map((g) => (
@@ -443,17 +443,16 @@ export default function PatientFormDrawer({
                                                         </div>
                                                         <div className="grid grid-cols-2 gap-4">
                                                             <div>
-                                                                <label className="block text-xs font-medium text-emerald-800">Credit limit</label>
+                                                                <label className="block text-xs font-medium text-emerald-800">Credit limit (optional)</label>
                                                                 <input
                                                                     {...register('creditLimit')}
                                                                     type="number"
-                                                                    min={0}
                                                                     className="mt-1 block w-full rounded-md border-emerald-200 bg-white shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
                                                                     placeholder="0"
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <label className="block text-xs font-medium text-emerald-800">Manual trust</label>
+                                                                <label className="block text-xs font-medium text-emerald-800">Manual trust (optional)</label>
                                                                 <select
                                                                     {...register('manualTrustLevel')}
                                                                     className="mt-1 block w-full rounded-md border-emerald-200 bg-white shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"

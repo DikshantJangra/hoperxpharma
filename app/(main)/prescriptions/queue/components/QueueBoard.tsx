@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { DragDropContext, Droppable } from 'react-beautiful-dnd';
 import QueueCard from './QueueCard';
 import { prescriptionApi } from '@/lib/api/prescriptions';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { FiInbox, FiCheckCircle, FiAlertCircle, FiPackage, FiTruck, FiPauseCircle } from 'react-icons/fi';
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
 

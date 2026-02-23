@@ -20,14 +20,9 @@ class FeatureToggleService {
                 return cached;
             }
 
-            const config = await prisma.businessTypeConfig.findUnique({
-                where: { businessType },
-                select: {
-                    featureConfig: true,
-                    enabledSections: true,
-                    defaultPermissions: true,
-                },
-            });
+            // Return from statically defined configs below (since DB table was removed)
+            const configs = this.getAllStaticConfigs();
+            const config = configs.find(c => c.businessType === businessType);
 
             const result = config || this.getDefaultFeatures();
 
@@ -57,8 +52,7 @@ class FeatureToggleService {
             const store = await prisma.store.findUnique({
                 where: { id: storeId },
                 select: {
-                    businessType: true,
-                    featureOverrides: true,
+                    businessType: true
                 },
             });
 
@@ -70,21 +64,8 @@ class FeatureToggleService {
             const businessType = store.businessType || 'Retail Pharmacy';
             const baseFeatures = await this.getFeaturesForBusinessType(businessType);
 
-            // Apply store-specific overrides
-            let result;
-            if (store.featureOverrides && typeof store.featureOverrides === 'object') {
-                const mergedFeatures = {
-                    ...baseFeatures.featureConfig,
-                    ...store.featureOverrides,
-                };
-
-                result = {
-                    ...baseFeatures,
-                    featureConfig: mergedFeatures,
-                };
-            } else {
-                result = baseFeatures;
-            }
+            // Apply store-specific overrides (Removed from schema)
+            let result = baseFeatures;
 
             // Cache for 5 minutes
             await cacheService.set(cacheKey, result, 300);
@@ -136,13 +117,10 @@ class FeatureToggleService {
         try {
             const updatedStore = await prisma.store.update({
                 where: { id: storeId },
-                data: {
-                    featureOverrides,
-                },
+                data: {},
                 select: {
                     id: true,
-                    businessType: true,
-                    featureOverrides: true,
+                    businessType: true
                 },
             });
 
@@ -194,130 +172,128 @@ class FeatureToggleService {
         };
     }
 
+    getAllStaticConfigs() {
+        return [
+            {
+                businessType: 'Retail Pharmacy',
+                featureConfig: {
+                    pos: 'essential',
+                    inventory: 'essential',
+                    customers: 'essential',
+                    prescriptions: 'essential',
+                    engage: 'optional',
+                    reports: 'essential',
+                    dispensing: 'hidden',
+                    ipd: 'hidden',
+                    opd: 'hidden',
+                    'whatsapp-campaigns': 'hidden',
+                    'email-marketing': 'hidden',
+                    'analytics-advanced': 'optional',
+                },
+                enabledSections: [
+                    'Operations',
+                    'Inventory & Supply',
+                    'Customers',
+                    'Engage',
+                    'Reports & Analytics',
+                    'Settings',
+                ],
+                defaultPermissions: [
+                    'sale.create',
+                    'sale.view',
+                    'inventory.view',
+                    'inventory.create',
+                    'patient.create',
+                    'patient.view',
+                    'prescription.create',
+                    'prescription.view',
+                    'reports.view',
+                ],
+                description: 'Focused retail pharmacy with POS, inventory, and basic prescription management',
+                icon: 'Store',
+            },
+            {
+                businessType: 'Wholesale Pharmacy',
+                featureConfig: {
+                    pos: 'hidden',
+                    inventory: 'essential',
+                    customers: 'essential',
+                    prescriptions: 'hidden',
+                    engage: 'hidden',
+                    reports: 'essential',
+                    dispensing: 'hidden',
+                    ipd: 'hidden',
+                    opd: 'hidden',
+                    'bulk-orders': 'essential',
+                    'supplier-management': 'essential',
+                },
+                enabledSections: [
+                    'Operations',
+                    'Inventory & Supply',
+                    'Customers',
+                    'Reports & Analytics',
+                    'Settings',
+                ],
+                defaultPermissions: [
+                    'purchase.create',
+                    'purchase.view',
+                    'inventory.view',
+                    'inventory.create',
+                    'supplier.create',
+                    'supplier.view',
+                    'reports.view',
+                ],
+                description: 'Wholesale distribution with bulk order management',
+                icon: 'Warehouse',
+            },
+            {
+                businessType: 'Hospital-based Pharmacy',
+                featureConfig: {
+                    pos: 'optional',
+                    inventory: 'essential',
+                    customers: 'essential',
+                    prescriptions: 'essential',
+                    engage: 'hidden',
+                    reports: 'essential',
+                    dispensing: 'essential',
+                    ipd: 'essential',
+                    opd: 'essential',
+                    'pharmacy-workflow': 'essential',
+                },
+                enabledSections: [
+                    'Operations',
+                    'Dispensing Workflow',
+                    'IPD/OPD',
+                    'Inventory & Supply',
+                    'Patients',
+                    'Reports & Analytics',
+                    'Settings',
+                ],
+                defaultPermissions: [
+                    'dispense.create',
+                    'dispense.verify',
+                    'dispense.fill',
+                    'dispense.check',
+                    'prescription.create',
+                    'prescription.view',
+                    'inventory.view',
+                    'patient.view',
+                    'reports.view',
+                ],
+                description: 'Full hospital pharmacy with multi-step dispensing workflow',
+                icon: 'Hospital',
+            },
+        ];
+    }
+
     /**
      * Seed default business type configurations
      */
     async seedBusinessTypeConfigs() {
         try {
-            const configs = [
-                {
-                    businessType: 'Retail Pharmacy',
-                    featureConfig: {
-                        pos: 'essential',
-                        inventory: 'essential',
-                        customers: 'essential',
-                        prescriptions: 'essential',
-                        engage: 'optional',
-                        reports: 'essential',
-                        dispensing: 'hidden',
-                        ipd: 'hidden',
-                        opd: 'hidden',
-                        'whatsapp-campaigns': 'hidden',
-                        'email-marketing': 'hidden',
-                        'analytics-advanced': 'optional',
-                    },
-                    enabledSections: [
-                        'Operations',
-                        'Inventory & Supply',
-                        'Customers',
-                        'Engage',
-                        'Reports & Analytics',
-                        'Settings',
-                    ],
-                    defaultPermissions: [
-                        'sale.create',
-                        'sale.view',
-                        'inventory.view',
-                        'inventory.create',
-                        'patient.create',
-                        'patient.view',
-                        'prescription.create',
-                        'prescription.view',
-                        'reports.view',
-                    ],
-                    description: 'Focused retail pharmacy with POS, inventory, and basic prescription management',
-                    icon: 'Store',
-                },
-                {
-                    businessType: 'Wholesale Pharmacy',
-                    featureConfig: {
-                        pos: 'hidden',
-                        inventory: 'essential',
-                        customers: 'essential',
-                        prescriptions: 'hidden',
-                        engage: 'hidden',
-                        reports: 'essential',
-                        dispensing: 'hidden',
-                        ipd: 'hidden',
-                        opd: 'hidden',
-                        'bulk-orders': 'essential',
-                        'supplier-management': 'essential',
-                    },
-                    enabledSections: [
-                        'Operations',
-                        'Inventory & Supply',
-                        'Customers',
-                        'Reports & Analytics',
-                        'Settings',
-                    ],
-                    defaultPermissions: [
-                        'purchase.create',
-                        'purchase.view',
-                        'inventory.view',
-                        'inventory.create',
-                        'supplier.create',
-                        'supplier.view',
-                        'reports.view',
-                    ],
-                    description: 'Wholesale distribution with bulk order management',
-                    icon: 'Warehouse',
-                },
-                {
-                    businessType: 'Hospital-based Pharmacy',
-                    featureConfig: {
-                        pos: 'optional',
-                        inventory: 'essential',
-                        customers: 'essential',
-                        prescriptions: 'essential',
-                        engage: 'hidden',
-                        reports: 'essential',
-                        dispensing: 'essential',
-                        ipd: 'essential',
-                        opd: 'essential',
-                        'pharmacy-workflow': 'essential',
-                    },
-                    enabledSections: [
-                        'Operations',
-                        'Dispensing Workflow',
-                        'IPD/OPD',
-                        'Inventory & Supply',
-                        'Patients',
-                        'Reports & Analytics',
-                        'Settings',
-                    ],
-                    defaultPermissions: [
-                        'dispense.create',
-                        'dispense.verify',
-                        'dispense.fill',
-                        'dispense.check',
-                        'prescription.create',
-                        'prescription.view',
-                        'inventory.view',
-                        'patient.view',
-                        'reports.view',
-                    ],
-                    description: 'Full hospital pharmacy with multi-step dispensing workflow',
-                    icon: 'Hospital',
-                },
-            ];
+            const configs = this.getAllStaticConfigs();
 
-            for (const config of configs) {
-                await prisma.businessTypeConfig.upsert({
-                    where: { businessType: config.businessType },
-                    update: config,
-                    create: config,
-                });
-            }
+            // Removed DB upsert since businessTypeConfig table was removed from schema
 
             logger.info('Business type configurations seeded successfully');
             return { success: true, count: configs.length };

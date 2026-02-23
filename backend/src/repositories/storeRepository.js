@@ -105,7 +105,7 @@ class StoreRepository {
             }
         }
 
-        // Update store fields (including bankDetails JSON field)
+        // Update store fields (including bankDetails JSON field — deprecated, use StoreBankDetails model)
         await prisma.store.update({
             where: { id },
             data: rest

@@ -238,7 +238,16 @@ export default function Step7Page() {
                 {/* Add User Form */}
                 {showForm ? (
                     <div className="bg-gray-50 rounded-xl p-5 border border-gray-100 animate-fade-in-up">
-                        <div className="space-y-4">
+                        <div className="space-y-4" onKeyDown={(e) => {
+                            if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'submit') {
+                                e.preventDefault();
+                                const form = e.currentTarget;
+                                const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+                                const currentIndex = inputs.indexOf(e.target as HTMLElement);
+                                const nextInput = inputs[currentIndex + 1] as HTMLElement;
+                                if (nextInput) nextInput.focus();
+                            }
+                        }}>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="group">
                                     <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">

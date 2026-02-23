@@ -7,7 +7,7 @@ import { Supplier as ApiSupplier, supplierApi } from '@/lib/api/supplier';
 import { HiOutlineChevronDown, HiOutlineMagnifyingGlass } from 'react-icons/hi2';
 import SupplierForm from '@/components/suppliers/SupplierForm';
 import { FiPlus, FiAlertCircle } from 'react-icons/fi';
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface SupplierSelectProps {
   value?: Supplier;

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiCheckCircle, FiMessageSquare, FiDollarSign } from "react-icons/fi";
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import StepIndicator from "@/components/dispense/StepIndicator";
 import ChecklistPanel, { ChecklistItem } from "@/components/dispense/ChecklistPanel";
 

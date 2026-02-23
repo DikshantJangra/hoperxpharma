@@ -11,6 +11,7 @@ import type { VerificationResult } from '@/lib/types/payment-verification.types'
 interface PaymentButtonProps {
     planId: string; // Required: Subscription plan ID
     storeId: string; // Required: Store ID
+    billingCycle?: 'monthly' | 'yearly';
     amount: number; // Display only - server calculates actual amount
     currency?: string;
     description?: string;
@@ -30,6 +31,7 @@ interface PaymentButtonProps {
 export function PaymentButton({
     planId,
     storeId,
+    billingCycle = 'monthly',
     amount,
     currency = 'INR',
     description = "Subscription",
@@ -62,7 +64,8 @@ export function PaymentButton({
             // 1. Create Order (Server calculates amount from planId)
             const orderPayload = {
                 planId: planId,
-                storeId: storeId
+                storeId: storeId,
+                billingCycle: billingCycle
             };
 
             console.log('[Payment] Creating order with payload:', orderPayload);

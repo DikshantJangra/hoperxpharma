@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { portalApi } from '@/lib/api/portal';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { FiRefreshCw, FiClock, FiCheckCircle, FiLogOut, FiPackage } from 'react-icons/fi';
 
 interface Prescription {

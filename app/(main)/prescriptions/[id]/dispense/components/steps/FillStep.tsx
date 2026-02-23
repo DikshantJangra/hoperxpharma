@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { FiCheckCircle, FiCircle, FiPackage, FiPrinter } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 // @ts-ignore
 import BarcodeReader from 'react-barcode-reader';
 

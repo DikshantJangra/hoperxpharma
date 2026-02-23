@@ -10,8 +10,12 @@ class SubscriptionRepository {
      */
     async getPlans() {
         return await prisma.subscriptionPlan.findMany({
+            where: {
+                name: { in: ['starter', 'growth', 'scale'] },
+                isActive: true,
+            },
             orderBy: {
-                price: 'asc',
+                sortOrder: 'asc',
             },
         });
     }
@@ -121,15 +125,15 @@ class SubscriptionRepository {
         let limit, current;
         switch (quotaType) {
             case 'patients':
-                limit = plan.maxPatients;
+                limit = plan.patientLimit;
                 current = usage.patients;
                 break;
             case 'prescriptions':
-                limit = plan.maxPrescriptions;
+                limit = plan.prescriptionLimit;
                 current = usage.prescriptions;
                 break;
             case 'storage':
-                limit = plan.maxStorageGB;
+                limit = plan.storageLimit;
                 current = usage.storageGB;
                 break;
             default:

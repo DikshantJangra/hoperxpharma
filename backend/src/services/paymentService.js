@@ -27,32 +27,112 @@ const getRazorpayInstance = () => {
     return razorpayInstance;
 };
 
-/**
- * Create payment order (SERVER DECIDES AMOUNT - NEVER TRUST CLIENT)
- * @param {string} userId - Authenticated user ID
- * @param {string} storeId - Store ID (validated against user)
- * @param {string} planId - Subscription plan ID
- * @returns {Promise<Object>} Payment order details
- */
-const createPaymentOrder = async (userId, storeId, planId) => {
-    // 1. Validate user owns store
-    const storeUser = await prisma.storeUser.findUnique({
-        where: {
-            userId_storeId: { userId, storeId }
+// Internal minimal store creation for quick subscription
+const createQuickStore = async (userId, storeData) => {
+    const prisma = require('../db/prisma');
+    const { contactName, storeLogo, ...rest } = storeData;
+
+    // Check if store already exists
+    const existingStore = await prisma.store.findUnique({
+        where: { email: rest.email }
+    });
+
+    if (existingStore) {
+        // Check if user is already linked
+        const storeUser = await prisma.storeUser.findUnique({
+            where: {
+                userId_storeId: { userId, storeId: existingStore.id }
+            }
+        });
+
+        if (storeUser) {
+            return existingStore;
+        }
+
+        // Link user to existing store
+        await prisma.storeUser.create({
+            data: {
+                storeId: existingStore.id,
+                userId,
+                isPrimary: true
+            }
+        });
+
+        return existingStore;
+    }
+
+    // Create new store
+    const store = await prisma.store.create({
+        data: {
+            name: rest.name || rest.pharmacyName || 'My Pharmacy',
+            displayName: rest.displayName || rest.name || 'My Pharmacy',
+            email: rest.email,
+            phoneNumber: rest.phoneNumber || '',
+            addressLine1: rest.address || rest.addressLine1 || '',
+            city: rest.city || '',
+            state: rest.state || '',
+            pinCode: rest.pinCode || '',
+            businessType: Array.isArray(rest.businessType) ? rest.businessType.join(',') : (rest.businessType || 'Retail Pharmacy'),
+            logoUrl: storeLogo || null,
         }
     });
 
-    if (!storeUser) {
-        throw new ApiError(
-            httpStatus.FORBIDDEN,
-            PAYMENT_ERROR_CODE.UNAUTHORIZED_STORE,
-            'You do not have access to this store'
-        );
+    // Link user
+    await prisma.storeUser.create({
+        data: {
+            storeId: store.id,
+            userId,
+            isPrimary: true
+        }
+    });
+
+    // Assign Admin Role
+    const adminRole = await prisma.role.findFirst({ where: { name: 'ADMIN', builtIn: true } });
+    if (adminRole) {
+        await prisma.userRoleAssignment.create({
+            data: { userId, roleId: adminRole.id, storeId: store.id }
+        });
+    }
+
+    return store;
+};
+
+/**
+ * Create payment order (SERVER DECIDES AMOUNT - NEVER TRUST CLIENT)
+ * @param {string} userId - Authenticated user ID
+ * @param {string|null} storeId - Store ID (validated against user), or null for onboarding
+ * @param {string} planId - Subscription plan ID or name
+ * @param {string} billingCycleOverride - Optional billing cycle ('monthly' or 'yearly')
+ * @param {Object} extraMetadata - Optional extra metadata to store
+ * @returns {Promise<Object>} Payment order details
+ */
+const createPaymentOrder = async (userId, storeId, planId, billingCycleOverride, extraMetadata = {}) => {
+    // 1. Validate user owns store (if storeId is provided)
+    if (storeId) {
+        const storeUser = await prisma.storeUser.findUnique({
+            where: {
+                userId_storeId: { userId, storeId }
+            }
+        });
+
+        if (!storeUser) {
+            throw new ApiError(
+                httpStatus.FORBIDDEN,
+                PAYMENT_ERROR_CODE.UNAUTHORIZED_STORE,
+                'You do not have access to this store'
+            );
+        }
     }
 
     // 2. Fetch plan from database (SERVER IS SOURCE OF TRUTH FOR PRICING)
-    const plan = await prisma.subscriptionPlan.findUnique({
-        where: { id: planId }
+    const plan = await prisma.subscriptionPlan.findFirst({
+        where: {
+            OR: [
+                { id: planId },
+                { name: planId }
+            ],
+            isActive: true
+        }
     });
 
     if (!plan) {
@@ -63,11 +143,18 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         );
     }
 
-    // GST charged ON TOP of plan price (18% = 9% CGST + 9% SGST)
-    const basePrice = parseFloat(plan.price);
+    const billingCycle = billingCycleOverride || plan.billingCycle || 'monthly';
+    const isYearly = billingCycle === 'yearly';
+
+    // GST charged ON TOP of plan price (18% for SaaS in India)
+    const basePrice = isYearly
+        ? (plan.yearlyPrice ? parseFloat(plan.yearlyPrice) * 12 : parseFloat(plan.price) * 12)
+        : parseFloat(plan.price);
+
     const gstRate = 0.18;
-    const totalWithGst = Math.round((basePrice * (1 + gstRate)) * 100) / 100;
-    const amountPaise = rupeesToPaise(totalWithGst);
+    const gstAmount = Math.round((basePrice * gstRate) * 100) / 100;
+    const totalAmount = Math.round((basePrice + gstAmount) * 100) / 100;
+    const amountPaise = rupeesToPaise(totalAmount);
 
     // 3. Generate idempotency key
     const idempotencyKey = `payment_${userId}_${planId}_${Date.now()}_${Math.random().toString(36).substring(7)}`;
@@ -78,11 +165,11 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         razorpayOrder = await getRazorpayInstance().orders.create({
             amount: amountPaise,
             currency: plan.currency,
-            receipt: `${storeId}_${Date.now()}`,
+            receipt: `${storeId || 'new'}_${Date.now()}`,
             notes: {
-                store_id: storeId,
+                store_id: storeId || 'NEW_STORE',
                 user_id: userId,
-                plan_id: planId,
+                plan_id: plan.id,
                 plan_name: plan.name
             }
         });
@@ -99,26 +186,27 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         data: {
             storeId,
             userId,
-            amount: totalWithGst,
-            amountPaise,
+            amount: totalAmount,
             currency: plan.currency,
             status: PAYMENT_STATUS.INITIATED,
             razorpayOrderId: razorpayOrder.id,
-            idempotencyKey,
             metadata: {
                 planId: plan.id,
                 planName: plan.name,
                 planDisplayName: plan.displayName,
-                billingCycle: plan.billingCycle,
+                billingCycle: isYearly ? 'yearly' : 'monthly',
                 vertical: plan.name.split('_')[0],
                 basePrice: basePrice,
                 gstRate: gstRate,
-                gstAmount: Math.round((totalWithGst - basePrice) * 100) / 100
+                gstAmount: gstAmount,
+                amountPaise: amountPaise,
+                idempotencyKey: idempotencyKey,
+                ...extraMetadata
             }
         }
     });
 
-    // 6. Log payment creation event (after payment exists)
+    // 6. Log payment creation event
     try {
         await logPaymentEvent({
             paymentId: payment.id,
@@ -131,7 +219,6 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         });
     } catch (logError) {
         console.error('[Payment] Failed to log event:', logError.message);
-        // Don't fail the payment creation if logging fails
     }
 
     // 7. Return data for frontend
@@ -142,8 +229,33 @@ const createPaymentOrder = async (userId, storeId, planId) => {
         amountRupees: paiseToRupees(amountPaise),
         currency: plan.currency,
         planName: plan.displayName,
+        storeId: payment.storeId,
         keyId: require('../config/razorpay.config').getPublicKey()
     };
+};
+
+/**
+ * Combined Onboarding and Payment Initiation
+ * 1. Creates minimal store record (Sync - Fast)
+ * 2. Starts full onboarding (Async - Background)
+ * 3. Creates Razorpay order
+ */
+const createOnboardingOrder = async (userId, onboardingData, planId, billingCycle) => {
+    const { store: storeRaw } = onboardingData;
+
+    if (!storeRaw || !storeRaw.email) {
+        throw new ApiError(httpStatus.BAD_REQUEST, 'Minimal store details (email, name) are required');
+    }
+
+    // NEW SECURE FLOW:
+    // We do NOT create the store yet. We create the payment order first.
+    // The store is created ONLY when the payment is confirmed (verify/webhook).
+
+    // Store onboarding data in metadata for later use
+    return await createPaymentOrder(userId, null, planId, billingCycle, {
+        onboardingData,
+        isOnboardingOrder: true
+    });
 };
 
 /**
@@ -234,7 +346,8 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
     const razorpayPayment = await getRazorpayInstance().payments.fetch(razorpayPaymentId);
 
     // 6. CRITICAL: Verify amount matches
-    if (razorpayPayment.amount !== payment.amountPaise) {
+    const paymentAmountPaise = payment.metadata?.amountPaise || rupeesToPaise(payment.amount);
+    if (razorpayPayment.amount !== paymentAmountPaise) {
         await logPaymentEvent({
             paymentId: payment.id,
             eventType: PAYMENT_EVENT_TYPE.MANUAL_UPDATE,
@@ -243,7 +356,7 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
             newStatus: payment.status,
             rawPayload: {
                 securityEvent: 'AMOUNT_MISMATCH',
-                expectedAmount: payment.amountPaise,
+                expectedAmount: paymentAmountPaise,
                 receivedAmount: razorpayPayment.amount
             },
             createdBy: 'system'
@@ -325,11 +438,43 @@ const transitionPaymentState = async (params) => {
 
         if (razorpayOrderId) updateData.razorpayOrderId = razorpayOrderId;
         if (razorpayPaymentId) updateData.razorpayPaymentId = razorpayPaymentId;
-        if (razorpaySignature) updateData.razorpaySignature = razorpaySignature;
         if (method) updateData.method = method;
+
+        // Store signature in metadata (not a direct field)
+        if (razorpaySignature) {
+            updateData.metadata = {
+                ...payment.metadata,
+                razorpaySignature
+            };
+        }
 
         if (newStatus === PAYMENT_STATUS.SUCCESS || newStatus === PAYMENT_STATUS.FAILED) {
             updateData.completedAt = new Date();
+        }
+
+        // DELAYED STORE CREATION FOR ONBOARDING
+        if (newStatus === PAYMENT_STATUS.SUCCESS && payment.metadata?.isOnboardingOrder && !payment.storeId) {
+            console.log(`[Payment] Creating store for successful onboarding payment ${paymentId}`);
+            try {
+                const onboardingData = payment.metadata.onboardingData;
+                const store = await createQuickStore(payment.userId, onboardingData.store);
+
+                updateData.storeId = store.id;
+
+                // Start full onboarding in background
+                const onboardingService = require('./onboarding/onboardingService');
+                setImmediate(async () => {
+                    try {
+                        await onboardingService.completeOnboarding(onboardingData, payment.userId);
+                    } catch (err) {
+                        console.error('[Payment] Background onboarding failed:', err.message);
+                    }
+                });
+            } catch (storeError) {
+                console.error('[Payment] Failed to create store on success:', storeError);
+                // Critical: We shouldn't fail the transaction, but we must log this!
+                // Ideally, a background job should retry store creation for SUCCESS payments with no storeId.
+            }
         }
 
         const updatedPayment = await tx.payment.update({
@@ -371,12 +516,7 @@ const logPaymentEvent = async (eventData) => {
  */
 const getPaymentStatus = async (paymentId, userId) => {
     const payment = await prisma.payment.findUnique({
-        where: { id: paymentId },
-        include: {
-            store: {
-                select: { name: true }
-            }
-        }
+        where: { id: paymentId }
     });
 
     if (!payment) {
@@ -388,14 +528,24 @@ const getPaymentStatus = async (paymentId, userId) => {
         throw new ApiError(httpStatus.FORBIDDEN, 'Access denied');
     }
 
+    // Fetch store name if storeId exists
+    let storeName = null;
+    if (payment.storeId) {
+        const store = await prisma.store.findUnique({
+            where: { id: payment.storeId },
+            select: { name: true }
+        });
+        storeName = store?.name;
+    }
+
     return {
         paymentId: payment.id,
         status: payment.status,
-        amountPaise: payment.amountPaise,
-        amountRupees: paiseToRupees(payment.amountPaise),
+        amountPaise: payment.metadata?.amountPaise || rupeesToPaise(payment.amount),
+        amountRupees: paiseToRupees(payment.metadata?.amountPaise || rupeesToPaise(payment.amount)),
         currency: payment.currency,
         method: payment.method,
-        storeName: payment.store.name,
+        storeName,
         createdAt: payment.createdAt,
         completedAt: payment.completedAt,
         metadata: payment.metadata
@@ -421,22 +571,11 @@ const reconcilePayment = async (paymentId) => {
         // Fetch latest status from Razorpay
         const razorpayPayment = await getRazorpayInstance().payments.fetch(payment.razorpayPaymentId);
 
-        // Log reconciliation attempt
-        await prisma.paymentReconciliation.create({
-            data: {
-                paymentId,
-                attemptNumber: 1, // TODO: Increment based on existing attempts
-                status: 'checking',
-                razorpayStatus: razorpayPayment.status,
-                apiResponse: razorpayPayment
-            }
-        });
-
         // Update payment based on Razorpay status
         if (razorpayPayment.status === 'captured') {
             // Use transaction to update payment AND activate subscription atomically
             const result = await prisma.$transaction(async (tx) => {
-                await transitionPaymentState({
+                const updatedPayment = await transitionPaymentState({
                     paymentId,
                     newStatus: PAYMENT_STATUS.SUCCESS,
                     eventType: PAYMENT_EVENT_TYPE.RECONCILIATION_ATTEMPTED,
@@ -448,9 +587,9 @@ const reconcilePayment = async (paymentId) => {
                 // Activate subscription immediately
                 const subscriptionActivationService = require('./subscriptionActivationService');
                 const subscriptionResult = await subscriptionActivationService.activateSubscription(
-                    payment.storeId,
+                    updatedPayment.storeId,
                     payment.metadata,
-                    payment.amountPaise,
+                    payment.metadata?.amountPaise || rupeesToPaise(payment.amount),
                     tx
                 );
 
@@ -478,16 +617,7 @@ const reconcilePayment = async (paymentId) => {
 
         return { resolved: false, razorpayStatus: razorpayPayment.status };
     } catch (error) {
-        // Log failed reconciliation
-        await prisma.paymentReconciliation.create({
-            data: {
-                paymentId,
-                attemptNumber: 1,
-                status: 'failed',
-                notes: error.message
-            }
-        });
-
+        console.error(`[Reconciliation] Failed for payment ${paymentId}:`, error.message);
         throw error;
     }
 };
@@ -522,6 +652,7 @@ const verifyWebhookSignature = (body, signature) => {
 
 module.exports = {
     createPaymentOrder,
+    createOnboardingOrder,
     verifyPaymentSignature,
     transitionPaymentState,
     getPaymentStatus,

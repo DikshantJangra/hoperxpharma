@@ -141,10 +141,12 @@ const validateStoreOverlay = (req, res, next) => {
     errors.push('customGstRate must be a number between 0 and 28 if provided');
   }
 
+  /** @deprecated stockQuantity on StoreOverlay is deprecated — use InventoryBatch aggregation */
   if (body.stockQuantity !== undefined && (typeof body.stockQuantity !== 'number' || body.stockQuantity < 0)) {
     errors.push('stockQuantity must be a non-negative number if provided');
   }
 
+  /** @deprecated reorderLevel on StoreOverlay is deprecated — use InventoryBatch aggregation */
   if (body.reorderLevel !== undefined && (typeof body.reorderLevel !== 'number' || body.reorderLevel < 0)) {
     errors.push('reorderLevel must be a non-negative number if provided');
   }

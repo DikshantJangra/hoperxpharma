@@ -4,7 +4,7 @@ import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { createWorker } from 'tesseract.js';
 import { FiUploadCloud, FiRefreshCw, FiCheck, FiX, FiFile, FiMaximize2 } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface OCRUploaderProps {
     onComplete: (data: any) => void;

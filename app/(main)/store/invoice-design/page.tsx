@@ -40,7 +40,7 @@ export default function InvoiceDesignPage() {
                         footerText: store.settings?.footerText || '',
                         logoUrl: store.logoUrl || '',
                         signatureUrl: store.signatureUrl || '',
-                        upiId: store.settings?.upiId || store.bankDetails?.upiId || ''
+                        upiId: store.settings?.upiId || store.storeBankDetails?.upiId || store.bankDetails?.upiId || ''
                     };
                     console.log('Setting formData to:', newFormData);
                     setFormData(newFormData);

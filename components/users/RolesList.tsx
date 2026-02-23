@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { FiShield, FiUsers, FiCopy, FiEdit2, FiTrash2, FiPlus, FiAlertTriangle } from "react-icons/fi";
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import { rbacApi, Role } from "@/lib/api/rbac";
 import CreateRoleDrawer from "./roles/CreateRoleDrawer";
 

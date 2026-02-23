@@ -28,6 +28,7 @@ const storeCreateSchema = z.object({
     approvalPin: z.string().regex(/^\d{4}$/, 'PIN must be 4 digits').optional().nullable(),
     is24x7: z.boolean().optional(),
     homeDelivery: z.boolean().optional(),
+    /** @deprecated Use StoreBankDetails model. Kept for backward compat during migration. */
     bankDetails: z.object({
         upiId: z.string().optional(),
         bankName: z.string().optional(),

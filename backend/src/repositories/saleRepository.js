@@ -67,20 +67,8 @@ class SaleRepository {
                             email: true, // Added for Email Invoice feature
                         },
                     },
-                    dispenseForPatient: {
-                        select: {
-                            id: true,
-                            firstName: true,
-                            lastName: true,
-                            phoneNumber: true,
-                        },
-                    },
-                    prescription: {
-                        select: {
-                            id: true,
-                            notes: true, // Identify "Quick Sale" auto-generated prescriptions (was instructions)
-                        },
-                    },
+                    // Note: dispenseForPatient removed - not in Sale schema
+                    // prescription: removed - not in Sale schema (prescriptions are linked via items)
                     items: {
                         include: {
                             drug: true,
@@ -91,7 +79,7 @@ class SaleRepository {
                     refunds: {
                         include: {
                             items: true,
-                            creditNote: true,
+                            // Note: creditNote removed - not in SaleRefund schema
                         },
                     },
                 },
@@ -111,7 +99,7 @@ class SaleRepository {
             where: { id, deletedAt: null },
             include: {
                 patient: true,
-                dispenseForPatient: true,
+                // Note: dispenseForPatient removed - not in Sale schema
                 store: {
                     include: {
                         settings: true // Include settings which contains invoiceFormat and footerText
@@ -127,7 +115,7 @@ class SaleRepository {
                 refunds: {
                     include: {
                         items: true,
-                        creditNote: true,
+                        // Note: creditNote removed - not in SaleRefund schema
                     },
                 },
             },
@@ -202,7 +190,7 @@ class SaleRepository {
 
             // Create sale (for both prescription and walk-in sales)
             // FIX: Extract non-DB fields to prevent Prisma error
-            const { shouldCreateRefill, itemPrices, batches, ...saleDataForDB } = saleData;
+            const { shouldCreateRefill, itemPrices, batches, notes, ...saleDataForDB } = saleData;
 
             const sale = await tx.sale.create({
                 data: {
@@ -373,7 +361,6 @@ class SaleRepository {
                     const currentBatch = await tx.inventoryBatch.findUnique({
                         where: { id: item.batchId },
                         select: {
-                            baseUnitQuantity: true,
                             baseUnitQuantity: true,
                             batchNumber: true,
                             drugId: true,

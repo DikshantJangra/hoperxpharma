@@ -7,7 +7,7 @@ import { FiArrowRight, FiLink, FiCheckCircle, FiShield, FiLock } from "react-ico
 import { FcGoogle } from "react-icons/fc";
 import { MdEmail, MdWhatsapp } from "react-icons/md";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 import { useSearchParams } from "next/navigation";
 import { emailApi } from "@/lib/api/email";
@@ -87,7 +87,16 @@ export default function Step8Page() {
             description="Securely link your pharmacy's professional communication channels"
             icon={<FiLink size={24} className="text-emerald-500" />}
         >
-            <div className="space-y-6">
+            <div className="space-y-6" onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'submit') {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+                    const currentIndex = inputs.indexOf(e.target as HTMLElement);
+                    const nextInput = inputs[currentIndex + 1] as HTMLElement;
+                    if (nextInput) nextInput.focus();
+                }
+            }}>
                 {/* Gmail Section */}
                 <div className={`relative overflow-hidden p-6 border-2 rounded-2xl transition-all duration-500 ${isConnected
                     ? "border-emerald-500 bg-emerald-50/10 shadow-lg shadow-emerald-500/5"

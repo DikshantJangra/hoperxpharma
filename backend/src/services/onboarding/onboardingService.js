@@ -28,7 +28,28 @@ class OnboardingService {
      * Get onboarding progress
      */
     async getProgress(userId) {
-        return await onboardingRepository.getProgress(userId);
+        const progress = await onboardingRepository.getProgress(userId);
+
+        // Auto-resume check: If import is stuck in IN_PROGRESS, kick it off again
+        if (progress && progress.data && progress.data.importStatus) {
+            const status = progress.data.importStatus;
+            if (status.global && status.global.status === 'IN_PROGRESS' && status.isImporting === true) {
+                const updatedAt = new Date(status.global.updatedAt || 0);
+                const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+
+                if (updatedAt < fiveMinutesAgo) {
+                    logger.info(`Detected stalled import for user ${userId}. Auto-resuming...`);
+                    const storeUser = await prisma.storeUser.findFirst({ where: { userId } });
+                    if (storeUser && progress.data.imports) {
+                        this.processImportsAsync(storeUser.storeId, progress.data.imports, userId).catch(err => {
+                            logger.error('Failed to auto-resume import:', err);
+                        });
+                    }
+                }
+            }
+        }
+
+        return progress;
     }
 
     /**
@@ -88,7 +109,7 @@ class OnboardingService {
         }
 
         // Default to user email if store email is missing
-        const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, preferences: true } });
+        const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
         const storeEmail = store.email || user.email;
 
         // CRITICAL: Check if store with this email already exists
@@ -179,9 +200,7 @@ class OnboardingService {
 
 
         // Auto-create trial subscription
-        const trialPlan = await subscriptionService.getPlans().then((plans) =>
-            plans.find((p) => p.name === 'free_trial')
-        );
+        const trialPlan = await subscriptionService.getPlanByName('free_trial');
 
         if (trialPlan) {
             await subscriptionService.updateSubscription(createdStore.id, trialPlan.id);
@@ -192,27 +211,41 @@ class OnboardingService {
             try {
                 const logoUrl = store.storeLogo;
                 const urlObj = new URL(logoUrl);
-                const tempKey = urlObj.pathname.substring(1);
+
+                let tempKey = urlObj.pathname.substring(1);
+                const onboardingIndex = urlObj.pathname.indexOf('tmp/onboarding/');
+                if (onboardingIndex !== -1) {
+                    tempKey = urlObj.pathname.substring(onboardingIndex);
+                }
 
                 if (tempKey && tempKey.includes('tmp/onboarding/')) {
                     const fileName = tempKey.split('/').pop();
                     const finalKey = `objects/store-assets/${createdStore.id}/logo/${fileName}`;
 
-                    await copyObject(tempKey, finalKey);
-                    const newPublicUrl = getPublicUrl(finalKey);
+                    logger.info(`[DEBUG] Attempting logo copyObject. tempKey: ${tempKey}, finalKey: ${finalKey}, original URL: ${store.storeLogo}`);
+                    try {
+                        await copyObject(tempKey, finalKey);
+                        const newPublicUrl = getPublicUrl(finalKey);
 
-                    await prisma.store.update({
-                        where: { id: createdStore.id },
-                        data: { logoUrl: newPublicUrl }
-                    });
+                        await prisma.store.update({
+                            where: { id: createdStore.id },
+                            data: { logoUrl: newPublicUrl }
+                        });
 
-                    createdStore.logoUrl = newPublicUrl;
+                        createdStore.logoUrl = newPublicUrl;
 
-                    deleteObject(tempKey).catch(err =>
-                        logger.error('Failed to delete temp logo after migration', err)
-                    );
+                        deleteObject(tempKey).catch(err =>
+                            logger.error('Failed to delete temp logo after migration', err)
+                        );
 
-                    logger.info(`Migrated logo from ${tempKey} to ${finalKey}`);
+                        logger.info(`Migrated logo from ${tempKey} to ${finalKey}`);
+                    } catch (err) {
+                        if (err.name === 'NotFound' || err.name === 'NoSuchKey' || err.Code === 'NoSuchKey') {
+                            logger.warn(`Failed to migrate onboarding logo: Temporary file expired or not found (${tempKey}). Proceeding without logo.`);
+                        } else {
+                            throw err; // Re-throw unexpected errors
+                        }
+                    }
                 }
             } catch (err) {
                 logger.error('Failed to migrate onboarding logo to store assets', err);
@@ -230,24 +263,6 @@ class OnboardingService {
         // Update User Profile (Always do this if data is provided)
         if (store.profilePic || store.profileBio || store.contactName || store.ownerFirstName || store.ownerLastName) {
             try {
-                const avatarService = require('../avatarService');
-
-                // Process profile picture through avatar system (creates UserAvatar + AvatarObject records)
-                if (store.profilePic && store.profilePic.includes('/tmp/onboarding/')) {
-                    const urlObj = new URL(store.profilePic);
-                    const tempKey = urlObj.pathname.substring(1);
-
-                    if (tempKey && tempKey.includes('tmp/onboarding/')) {
-                        logger.info(`Processing onboarding profile pic via AvatarService: ${tempKey}`);
-                        const result = await avatarService.processUpload(userId, tempKey);
-                        if (result.success) {
-                            logger.info(`Successfully integrated onboarding avatar for user ${userId}: ${result.avatarUrl}`);
-                        } else {
-                            logger.error(`Failed to process onboarding avatar: ${result.error}`);
-                        }
-                    }
-                }
-
                 const firstName = store.ownerFirstName || (store.contactName ? store.contactName.split(' ')[0] : undefined);
                 const lastName = store.ownerLastName || (store.contactName ? store.contactName.split(' ').slice(1).join(' ') : undefined);
 
@@ -256,11 +271,47 @@ class OnboardingService {
                     lastName: lastName || undefined,
                 };
 
-                if (store.profileBio) {
-                    updateData.preferences = {
-                        ...(user.preferences || {}),
-                        bio: store.profileBio
-                    };
+                // CRITICAL FIX: Migrate profile picture from temp onboarding location to permanent location
+                if (store.profilePic && store.profilePic.includes('/tmp/onboarding/')) {
+                    try {
+                        const urlObj = new URL(store.profilePic);
+                        let tempKey = urlObj.pathname.substring(1);
+                        const onboardingIndex = urlObj.pathname.indexOf('tmp/onboarding/');
+                        if (onboardingIndex !== -1) {
+                            tempKey = urlObj.pathname.substring(onboardingIndex);
+                        }
+
+                        if (tempKey && tempKey.includes('tmp/onboarding/')) {
+                            const fileName = tempKey.split('/').pop();
+                            const finalKey = `identity/users/${userId}/avatar/${fileName}`;
+
+                            logger.info(`[DEBUG] Attempting profilePic copyObject. tempKey: ${tempKey}, finalKey: ${finalKey}, original URL: ${store.profilePic}`);
+                            try {
+                                await copyObject(tempKey, finalKey);
+                                const avatarUrl = getPublicUrl(finalKey);
+
+                                // Store in faceDataUrl field (will be mapped to avatarUrl in API response)
+                                updateData.faceDataUrl = avatarUrl;
+
+                                deleteObject(tempKey).catch(err =>
+                                    logger.error('Failed to delete temp profile pic after migration', err)
+                                );
+
+                                logger.info(`Migrated profile pic from ${tempKey} to ${finalKey}`);
+                            } catch (err) {
+                                if (err.name === 'NotFound' || err.name === 'NoSuchKey' || err.Code === 'NoSuchKey') {
+                                    logger.warn(`Failed to migrate profile picture: Temporary file expired or not found (${tempKey}). Proceeding without profile picture.`);
+                                } else {
+                                    throw err;
+                                }
+                            }
+                        }
+                    } catch (err) {
+                        logger.error('Failed to migrate onboarding profile pic', err);
+                    }
+                } else if (store.profilePic && !store.profilePic.includes('/tmp/')) {
+                    // Already a permanent URL, just store it
+                    updateData.faceDataUrl = store.profilePic;
                 }
 
                 await prisma.user.update({
@@ -268,7 +319,7 @@ class OnboardingService {
                     data: updateData
                 });
 
-                logger.info(`User profile updated for ${userId}. Bio: ${store.profileBio ? 'Yes' : 'No'}`);
+                logger.info(`User profile updated for ${userId}`);
             } catch (err) {
                 logger.error('Failed to update onboarding profile data', err);
             }
@@ -414,9 +465,14 @@ class OnboardingService {
             `,
                 };
 
-                // sendEmail automatically handles OAuth vs SMTP based on store's primary account
-                await emailService.sendEmail(storeId, emailData, adminUserId, { type: 'TEAM_INVITATION', id: user.email });
-                logger.info(`Welcome email sent to team member: ${user.email} `);
+                // Use Platform Email Service for team accounts during onboarding
+                const result = await platformEmailService.sendPlatformEmail(user.email, emailData.subject, emailData.bodyHtml);
+
+                if (result.success) {
+                    logger.info(`Welcome email sent to team member: ${user.email} via Platform`);
+                } else {
+                    logger.warn(`Failed to send welcome email to ${user.email} via Platform: ${result.error || result.message}`);
+                }
             } catch (err) {
                 logger.error(`Failed to send welcome email to ${user.email}: `, err);
             }
@@ -463,6 +519,10 @@ class OnboardingService {
                             importStatus: {
                                 ...(currentData.importStatus || {}),
                                 [stage]: { status, ...details, updatedAt: new Date() },
+                                global: {
+                                    ...(currentData.importStatus?.global || {}),
+                                    updatedAt: new Date()
+                                },
                                 isImporting: (stage === 'global') ? (status === 'IN_PROGRESS') : (currentData.importStatus?.isImporting !== false),
                                 summary: currentSummary || currentData.importStatus?.summary || summary
                             }
@@ -496,7 +556,9 @@ class OnboardingService {
             }
 
             // 1. Suppliers (Independent)
-            if (imports.suppliers && imports.suppliers.uploaded && Array.isArray(imports.suppliers.data)) {
+            const currentStatus = (await onboardingRepository.getProgress(userId))?.data?.importStatus || {};
+
+            if (imports.suppliers && imports.suppliers.uploaded && Array.isArray(imports.suppliers.data) && currentStatus.suppliers?.status !== 'COMPLETED') {
                 const count = imports.suppliers.data.length;
                 logger.info(`Starting supplier import for store ${storeId} with ${count} records`);
                 await updateProgress('suppliers', 'IN_PROGRESS', { count });
@@ -506,12 +568,15 @@ class OnboardingService {
 
                 await updateProgress('suppliers', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished supplier import for store ${storeId}`);
+            } else if (currentStatus.suppliers?.status === 'COMPLETED') {
+                summary.suppliers = currentStatus.summary?.suppliers || { successCount: 0, total: 0 };
+                logger.info(`Skipping completed supplier import for store ${storeId}`);
             } else {
                 logger.info(`No supplier data provided for import(store: ${storeId})`);
             }
 
             // 2. Inventory (Depends on Suppliers)
-            if (imports.inventory && imports.inventory.uploaded && Array.isArray(imports.inventory.data)) {
+            if (imports.inventory && imports.inventory.uploaded && Array.isArray(imports.inventory.data) && currentStatus.inventory?.status !== 'COMPLETED') {
                 const count = imports.inventory.data.length;
                 logger.info(`Starting inventory import for store ${storeId} with ${count} records`);
                 await updateProgress('inventory', 'IN_PROGRESS', { count });
@@ -521,12 +586,15 @@ class OnboardingService {
 
                 await updateProgress('inventory', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished inventory import for store ${storeId}`);
+            } else if (currentStatus.inventory?.status === 'COMPLETED') {
+                summary.inventory = currentStatus.summary?.inventory || { successCount: 0, total: 0 };
+                logger.info(`Skipping completed inventory import for store ${storeId}`);
             } else {
                 logger.info(`No inventory data provided for import(store: ${storeId})`);
             }
 
             // 3. Patients (Independent)
-            if (imports.patients && imports.patients.uploaded && Array.isArray(imports.patients.data)) {
+            if (imports.patients && imports.patients.uploaded && Array.isArray(imports.patients.data) && currentStatus.patients?.status !== 'COMPLETED') {
                 const count = imports.patients.data.length;
                 logger.info(`Starting patient import for store ${storeId} with ${count} records`);
                 await updateProgress('patients', 'IN_PROGRESS', { count });
@@ -536,12 +604,15 @@ class OnboardingService {
 
                 await updateProgress('patients', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished patient import for store ${storeId}`);
+            } else if (currentStatus.patients?.status === 'COMPLETED') {
+                summary.patients = currentStatus.summary?.patients || { successCount: 0, total: 0 };
+                logger.info(`Skipping completed patient import for store ${storeId}`);
             } else {
                 logger.info(`No patient data provided for import(store: ${storeId})`);
             }
 
             // 4. Sales (Depends on Inventory and Patients)
-            if (imports.sales && imports.sales.uploaded && Array.isArray(imports.sales.data)) {
+            if (imports.sales && imports.sales.uploaded && Array.isArray(imports.sales.data) && currentStatus.sales?.status !== 'COMPLETED') {
                 const count = imports.sales.data.length;
                 logger.info(`Starting sales import for store ${storeId} with ${count} records`);
                 await updateProgress('sales', 'IN_PROGRESS', { count });
@@ -551,6 +622,9 @@ class OnboardingService {
 
                 await updateProgress('sales', 'COMPLETED', { count, ...result }, summary);
                 logger.info(`Finished sales import for store ${storeId}`);
+            } else if (currentStatus.sales?.status === 'COMPLETED') {
+                summary.sales = currentStatus.summary?.sales || { successCount: 0, total: 0 };
+                logger.info(`Skipping completed sales import for store ${storeId}`);
             } else {
                 logger.info(`No sales data provided for import(store: ${storeId})`);
             }
@@ -813,14 +887,14 @@ class OnboardingService {
                     const newDrug = await inventoryService.createDrug({
                         storeId,
                         name: drugName,
-                        manufacturer: item['Manufacturer'] || '',
+                        manufacturer: item['Manufacturer'] || 'Unknown',
                         form: item['Form'] || 'Tablet',
                         hsnCode: item['HSN Code'] || item['HSN'],
-                        gstRate: item['GST Rate'] || 12,
                         baseUnit: item['Base Unit'] || 'Tablet',
                         displayUnit: item['Display Unit'] || 'Strip',
                         tabletsPerStrip: parseInt(item['Tablets Per Strip'] || 1),
-                        genericName: item['Generic Name']
+                        genericName: item['Generic Name'],
+                        gstRate: parseFloat(item['GST'] || item['GST Rate'] || item['Tax'] || 12)
                     }, userId);
                     drugId = newDrug.id;
                 }
@@ -1036,7 +1110,8 @@ class OnboardingService {
                         method: 'CASH',
                         amount: totalAmount
                     }],
-                    notes: `Imported Invoice: ${invoiceNo}`,
+                    // Note: 'notes' field removed - not in Sale schema
+                    // Invoice number is tracked via invoiceNumber field
                     createdAt: saleDate
                 };
 

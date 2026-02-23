@@ -14,7 +14,7 @@ export default function Step6Page() {
     const [formData, setFormData] = useState({
         invoiceFormat: state.data.pos?.invoiceFormat || "INV-{YY}{MM}-{SEQ:4}",
         paymentMethods: state.data.pos?.paymentMethods?.length ? state.data.pos.paymentMethods : ["Cash", "UPI", "Card", "Wallet"],
-        billingType: state.data.pos?.billingType || "MRP-based",
+        billingType: state.data.pos?.billingType || "Hybrid",
         printFormat: state.data.pos?.printFormat || "Thermal",
         footerText: state.data.pos?.footerText || "Thank you for your business!",
         autoRounding: state.data.pos?.autoRounding !== undefined ? state.data.pos.autoRounding : true,
@@ -93,7 +93,16 @@ export default function Step6Page() {
             description="Set up your point-of-sale and billing preferences"
             icon={<MdReceipt size={28} />}
         >
-            <div className="space-y-8">
+            <div className="space-y-8" onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'submit') {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+                    const currentIndex = inputs.indexOf(e.target as HTMLElement);
+                    const nextInput = inputs[currentIndex + 1] as HTMLElement;
+                    if (nextInput) nextInput.focus();
+                }
+            }}>
                 {/* Invoice Settings */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="group">
@@ -180,7 +189,7 @@ export default function Step6Page() {
 
                     <div className="group">
                         <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                            Billing Type <span className="text-gray-400 font-normal ml-1">(Default: Standard)</span>
+                            Billing Type <span className="text-gray-400 font-normal ml-1">(Default: Hybrid)</span>
                         </label>
                         <div className="relative">
                             <select
@@ -188,6 +197,7 @@ export default function Step6Page() {
                                 onChange={(e) => setFormData({ ...formData, billingType: e.target.value })}
                                 className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 appearance-none"
                             >
+                                <option value="Hybrid">Hybrid (Both)</option>
                                 <option value="MRP-based">Standard (MRP)</option>
                                 <option value="Discount-based">Discount on MRP</option>
                             </select>
@@ -211,6 +221,13 @@ export default function Step6Page() {
                                         <span className="block font-semibold text-emerald-600 mb-0.5">Discount Billing</span>
                                         Automatically applies a store-wide discount percentage on the MRP for all items.
                                         <span className="block mt-1 font-medium text-gray-400">Example: MRP ₹100 (10% Off) → Bill ₹90</span>
+                                    </>
+                                )}
+                                {formData.billingType === "Hybrid" && (
+                                    <>
+                                        <span className="block font-semibold text-emerald-600 mb-0.5">Hybrid Billing</span>
+                                        Dynamic billing that allows standard MRP sales or applying discounts instantly at checkout.
+                                        <span className="block mt-1 font-medium text-gray-400">Example: Flexibility to sell at MRP or discounted rates per transaction.</span>
                                     </>
                                 )}
                             </p>

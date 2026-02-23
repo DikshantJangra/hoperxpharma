@@ -5,7 +5,7 @@ import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
 import { FiArrowLeft, FiCheck, FiEdit, FiMapPin, FiShield, FiClock, FiUsers, FiTruck, FiArrowRight, FiAward, FiSettings, FiShoppingCart, FiDatabase, FiLink, FiPhone, FiMail } from "react-icons/fi";
 import { onboardingApi } from "@/lib/api/onboarding";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 import { useAuthStore } from "@/lib/store/auth-store";
 import confetti from "canvas-confetti";
@@ -24,10 +24,11 @@ export default function Step10Page() {
     const handleFinish = async () => {
         setIsSubmitting(true);
         try {
-            if (!state.data.storeIdentity.pharmacyName || !state.data.storeIdentity.address ||
-                !state.data.storeIdentity.city || !state.data.storeIdentity.state ||
-                !state.data.storeIdentity.pinCode || !state.data.storeIdentity.phoneNumber ||
-                !state.data.storeIdentity.ownerFirstName || !state.data.storeIdentity.ownerLastName) {
+            const storeName = (si as any).storeName || si.pharmacyName;
+            if (!storeName || !si.address ||
+                !si.city || !si.state ||
+                !si.pinCode || !si.phoneNumber ||
+                !si.ownerFirstName || !si.ownerLastName) {
                 toast.error("Please complete Step 1 - Store Identity with all required fields including Owner Name");
                 setIsSubmitting(false);
                 return;
@@ -161,6 +162,9 @@ export default function Step10Page() {
                 gstin: sup.gstin || null,
                 deliveryArea: sup.deliveryArea || null,
                 creditTerms: sup.creditTerms || null,
+                city: sup.city || null,
+                state: sup.state || null,
+                pinCode: sup.pinCode || null,
             }));
 
             const users = (state.data.users || []).map(user => ({
@@ -175,11 +179,11 @@ export default function Step10Page() {
 
             await onboardingApi.completeOnboarding({
                 store: {
-                    name: state.data.storeIdentity.pharmacyName,
-                    displayName: state.data.storeIdentity.displayName || state.data.storeIdentity.pharmacyName,
-                    businessType: Array.isArray(state.data.storeIdentity.businessType)
-                        ? state.data.storeIdentity.businessType.join(',')
-                        : (state.data.storeIdentity.businessType || "Retail Pharmacy"),
+                    name: (si as any).storeName || si.pharmacyName,
+                    displayName: (si as any).storeName || si.pharmacyName || si.displayName,
+                    businessType: Array.isArray(si.businessType)
+                        ? si.businessType.join(',')
+                        : (si.businessType || "Retail Pharmacy"),
                     addressLine1: state.data.storeIdentity.address,
                     city: state.data.storeIdentity.city,
                     state: state.data.storeIdentity.state,
@@ -319,8 +323,7 @@ export default function Step10Page() {
                             </div>
                         )}
                         <div className="flex-1 grid grid-cols-2 gap-x-4 gap-y-2.5">
-                            <Field label="Pharmacy Name" value={si.pharmacyName} />
-                            <Field label="Display Name" value={si.displayName} />
+                            <Field label="Store Name" value={si.pharmacyName || (si as any).storeName} />
                         </div>
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
@@ -603,21 +606,11 @@ export default function Step10Page() {
                         Your pharmacy is fully configured. Click below to enter your dashboard.
                     </p>
                     <button
-                        onClick={handleFinish}
-                        disabled={isSubmitting}
-                        className="w-full py-3.5 bg-white text-emerald-600 rounded-xl font-bold text-sm hover:bg-emerald-50 transition-all shadow-lg transform hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-80 disabled:cursor-not-allowed disabled:transform-none flex items-center justify-center gap-2"
+                        onClick={() => router.push("/onboarding/subscription")}
+                        className="w-full py-3.5 bg-white text-emerald-600 rounded-xl font-bold text-sm hover:bg-emerald-50 transition-all shadow-lg transform hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2"
                     >
-                        {isSubmitting ? (
-                            <>
-                                <div className="animate-spin rounded-full h-4 w-4 border-2 border-emerald-600 border-t-transparent"></div>
-                                Creating your store...
-                            </>
-                        ) : (
-                            <>
-                                Enter Dashboard
-                                <FiArrowRight className="w-4 h-4" />
-                            </>
-                        )}
+                        Ready to Launch!
+                        <FiArrowRight className="w-4 h-4" />
                     </button>
                 </div>
 

@@ -1,11 +1,10 @@
 /**
  * Platform Gmail OAuth Service
- * Handles platform-wide Gmail OAuth flow for magic link emails
+ * Handles platform-wide Gmail OAuth flow for magic link emails / smtp replacements
  */
 
 const { google } = require('googleapis');
 const prisma = require('../db/prisma');
-const { encryptSMTPPassword, decryptSMTPPassword } = require('../utils/encryption');
 const logger = require('../config/logger');
 
 const SCOPES = [
@@ -83,20 +82,15 @@ class PlatformGmailOAuthService {
                 throw new Error('Could not retrieve email from Google account');
             }
 
-            // Encrypt tokens
-            const encryptedRefreshToken = tokens.refresh_token
-                ? encryptSMTPPassword(tokens.refresh_token)
-                : null;
-            const encryptedAccessToken = encryptSMTPPassword(tokens.access_token);
-
+            // Store tokens directly (no encryption needed for OAuth tokens in this schema)
             // Upsert PlatformEmailConfig (id is always 'platform_email')
             await prisma.platformEmailConfig.upsert({
                 where: { id: 'platform_email' },
                 update: {
                     authMethod: 'OAUTH',
                     gmailEmail: email,
-                    gmailRefreshToken: encryptedRefreshToken || undefined, // Keep existing if null
-                    gmailAccessToken: encryptedAccessToken,
+                    gmailRefreshToken: tokens.refresh_token || undefined,
+                    gmailAccessToken: tokens.access_token,
                     gmailTokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
                     connectedAt: new Date(),
                     isActive: true,
@@ -107,8 +101,8 @@ class PlatformGmailOAuthService {
                     id: 'platform_email',
                     authMethod: 'OAUTH',
                     gmailEmail: email,
-                    gmailRefreshToken: encryptedRefreshToken,
-                    gmailAccessToken: encryptedAccessToken,
+                    gmailRefreshToken: tokens.refresh_token,
+                    gmailAccessToken: tokens.access_token,
                     gmailTokenExpiry: tokens.expiry_date ? new Date(tokens.expiry_date) : null,
                     connectedAt: new Date(),
                     isActive: true,
@@ -143,10 +137,8 @@ class PlatformGmailOAuthService {
         }
 
         try {
-            const refreshToken = decryptSMTPPassword(config.gmailRefreshToken);
-            let accessToken = config.gmailAccessToken
-                ? decryptSMTPPassword(config.gmailAccessToken)
-                : null;
+            const refreshToken = config.gmailRefreshToken;
+            let accessToken = config.gmailAccessToken;
 
             // Check if access token is expired
             const isExpired = !config.gmailTokenExpiry ||
@@ -167,7 +159,7 @@ class PlatformGmailOAuthService {
                 await prisma.platformEmailConfig.update({
                     where: { id: 'platform_email' },
                     data: {
-                        gmailAccessToken: encryptSMTPPassword(accessToken),
+                        gmailAccessToken: accessToken,
                         gmailTokenExpiry: credentials.expiry_date
                             ? new Date(credentials.expiry_date)
                             : new Date(Date.now() + 3600000)
@@ -263,6 +255,16 @@ class PlatformGmailOAuthService {
      * Get current status
      */
     async getStatus() {
+        // Check if prisma is available
+        if (!prisma || !prisma.platformEmailConfig) {
+            return {
+                configured: false,
+                isActive: false,
+                email: null,
+                lastTestResult: null
+            };
+        }
+
         const config = await prisma.platformEmailConfig.findUnique({
             where: { id: 'platform_email' }
         });

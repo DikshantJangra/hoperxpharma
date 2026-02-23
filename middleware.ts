@@ -15,13 +15,19 @@ export function middleware(request: NextRequest) {
 
   // Public routes that don't require authentication
   // Public routes that don't require authentication
-  const publicRoutes = ['/login', '/signup', '/forgot-password', '/', '/auth/callback', '/verify-magic-link', '/auth/verify-magic-link', '/magic-link'];
+  const publicRoutes = ['/login', '/signup', '/forgot-password', '/reset-password', '/', '/auth/callback', '/verify-magic-link', '/auth/verify-magic-link', '/magic-link'];
   const isPublicRoute = publicRoutes.some(route => pathname === route || pathname.startsWith('/_next') || pathname.startsWith('/api') || pathname.includes('.') || pathname.startsWith('/setup'));
 
   // If user is on a public route
   if (isPublicRoute) {
-    // If user has logged_in cookie and tries to access login/signup, redirect to dashboard
-    if (loggedInCookie && (pathname === '/login' || pathname === '/signup' || pathname === '/')) {
+    // If user has logged_in cookie and tries to access login/signup/home, redirect to dashboard
+    // BUT allow access to reset-password, verify-magic-link, and auth callback even if logged in
+    const allowedWhenLoggedIn = ['/reset-password', '/verify-magic-link', '/auth/callback', '/magic-link'];
+    const shouldRedirectToDashboard = loggedInCookie && 
+      (pathname === '/login' || pathname === '/signup' || pathname === '/') &&
+      !allowedWhenLoggedIn.some(route => pathname.startsWith(route));
+    
+    if (shouldRedirectToDashboard) {
       return NextResponse.redirect(new URL('/dashboard', request.url))
     }
     return NextResponse.next()

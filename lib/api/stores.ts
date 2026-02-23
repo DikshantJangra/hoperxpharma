@@ -10,11 +10,19 @@ export interface Store {
     businessType?: string;
     logoUrl?: string;
     signatureUrl?: string;
+    /** @deprecated Use storeBankDetails instead */
     bankDetails?: {
         upiId?: string;
         bankName?: string;
         accountNumber?: string;
         ifsc?: string;
+    };
+    storeBankDetails?: {
+        upiId?: string;
+        bankName?: string;
+        accountNumber?: string;
+        ifscCode?: string;
+        branchName?: string;
     };
 
     // Address

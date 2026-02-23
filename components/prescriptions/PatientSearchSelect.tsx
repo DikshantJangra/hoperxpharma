@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { FiSearch, FiPlus, FiUser, FiX, FiPhone, FiMail, FiCalendar } from 'react-icons/fi';
 import { patientApi } from '@/lib/api/drugs';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface Patient {
     id: string;

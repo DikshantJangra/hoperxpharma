@@ -6,7 +6,7 @@ import IntakeStep from './steps/IntakeStep';
 import VerifyStep from './steps/VerifyStep';
 import FillStep from './steps/FillStep';
 import { useRouter } from 'next/navigation';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { FiCheckCircle } from 'react-icons/fi';
 
 interface DispenseWorkflowProps {

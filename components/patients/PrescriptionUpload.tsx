@@ -2,7 +2,7 @@
 
 import React, { useState, useRef } from "react";
 import { FiUpload, FiCamera, FiX, FiCheck, FiFileText, FiRefreshCw } from "react-icons/fi";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 interface PrescriptionUploadProps {
     patientId: string;

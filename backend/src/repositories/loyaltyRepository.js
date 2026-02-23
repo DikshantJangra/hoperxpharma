@@ -6,6 +6,7 @@ class LoyaltyRepository {
     // ============================================================================
 
     async createProfile(data) {
+        if (!prisma.loyaltyProfile) return null;
         return prisma.loyaltyProfile.create({
             data,
             include: {
@@ -22,6 +23,7 @@ class LoyaltyRepository {
     }
 
     async getProfileByPatientId(patientId) {
+        if (!prisma.loyaltyProfile) return null;
         if (!patientId) return null;
         return prisma.loyaltyProfile.findUnique({
             where: { patientId },
@@ -46,6 +48,7 @@ class LoyaltyRepository {
     }
 
     async getProfileById(id) {
+        if (!prisma.loyaltyProfile) return null;
         if (!id) return null;
         return prisma.loyaltyProfile.findUnique({
             where: { id },
@@ -70,6 +73,7 @@ class LoyaltyRepository {
     }
 
     async updateProfile(patientId, data) {
+        if (!prisma.loyaltyProfile) return null;
         // Ensure milestoneProgress is included if not provided or valid
         if (data.milestoneProgress === undefined || data.milestoneProgress === null || isNaN(data.milestoneProgress)) {
             data.milestoneProgress = 0;
@@ -81,6 +85,7 @@ class LoyaltyRepository {
     }
 
     async getProfilesByStore(storeId, filters = {}) {
+        if (!prisma.loyaltyProfile) return [];
         const { status, limit = 50, offset = 0 } = filters;
 
         const where = { storeId };
@@ -109,6 +114,7 @@ class LoyaltyRepository {
     }
 
     async getProfileStats(storeId) {
+        if (!prisma.loyaltyProfile) return { total: 0, statusDistribution: [], atRisk: 0 };
         const totalProfiles = await prisma.loyaltyProfile.count({
             where: { storeId },
         });
@@ -140,12 +146,14 @@ class LoyaltyRepository {
     // ============================================================================
 
     async createEvent(data) {
+        if (!prisma.loyaltyEvent) return null;
         return prisma.loyaltyEvent.create({
             data,
         });
     }
 
     async getEventsByProfile(profileId, limit = 50) {
+        if (!prisma.loyaltyEvent) return [];
         return prisma.loyaltyEvent.findMany({
             where: { profileId },
             orderBy: {
@@ -156,6 +164,7 @@ class LoyaltyRepository {
     }
 
     async getEventsByStore(storeId, filters = {}) {
+        if (!prisma.loyaltyEvent) return [];
         const { eventType, startDate, endDate, limit = 100 } = filters;
 
         const where = { storeId };
@@ -196,12 +205,14 @@ class LoyaltyRepository {
     // ============================================================================
 
     async createReward(data) {
+        if (!prisma.loyaltyReward) return null;
         return prisma.loyaltyReward.create({
             data,
         });
     }
 
     async getRewardsByProfile(profileId, statusFilter = null) {
+        if (!prisma.loyaltyReward) return [];
         const where = { profileId };
 
         if (statusFilter) {
@@ -217,6 +228,7 @@ class LoyaltyRepository {
     }
 
     async updateReward(rewardId, data) {
+        if (!prisma.loyaltyReward) return null;
         return prisma.loyaltyReward.update({
             where: { id: rewardId },
             data,
@@ -224,6 +236,7 @@ class LoyaltyRepository {
     }
 
     async getUnlockedRewards(profileId) {
+        if (!prisma.loyaltyReward) return [];
         return prisma.loyaltyReward.findMany({
             where: {
                 profileId,
@@ -236,6 +249,7 @@ class LoyaltyRepository {
     }
 
     async getExpiredRewards(storeId) {
+        if (!prisma.loyaltyReward) return [];
         return prisma.loyaltyReward.findMany({
             where: {
                 storeId,
@@ -248,6 +262,7 @@ class LoyaltyRepository {
     }
 
     async markRewardAsRedeemed(rewardId) {
+        if (!prisma.loyaltyReward) return null;
         return prisma.loyaltyReward.update({
             where: { id: rewardId },
             data: {
@@ -262,6 +277,7 @@ class LoyaltyRepository {
     // ============================================================================
 
     async getEngagementMetrics(storeId, days = 30) {
+        if (!prisma.loyaltyProfile || !prisma.loyaltyEvent) return { period: days, newProfiles: 0, recentActivity: 0, statusUpgrades: 0 };
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - days);
 
@@ -302,6 +318,7 @@ class LoyaltyRepository {
     }
 
     async getCustomersNearMilestone(storeId, threshold = 80) {
+        if (!prisma.loyaltyProfile) return [];
         return prisma.loyaltyProfile.findMany({
             where: {
                 storeId,

@@ -35,6 +35,14 @@ const getSubscriptionStatus = asyncHandler(async (req, res) => {
                     id: subscription.plan.id,
                     name: subscription.plan.name,
                     displayName: subscription.plan.displayName,
+                    description: subscription.plan.description,
+                    price: subscription.plan.price,
+                    yearlyPrice: subscription.plan.yearlyPrice,
+                    currency: subscription.plan.currency,
+                    patientLimit: subscription.plan.patientLimit,
+                    prescriptionLimit: subscription.plan.prescriptionLimit,
+                    storageLimit: subscription.plan.storageLimit,
+                    multiStore: subscription.plan.multiStore,
                 } : null,
             }, 'Subscription status retrieved successfully')
         );
@@ -125,7 +133,6 @@ const getSubscriptionPayments = asyncHandler(async (req, res) => {
             select: {
                 id: true,
                 amount: true,
-                amountPaise: true,
                 currency: true,
                 status: true,
                 method: true,
@@ -146,7 +153,6 @@ const getSubscriptionPayments = asyncHandler(async (req, res) => {
             payments: payments.map(p => ({
                 id: p.id,
                 amount: parseFloat(p.amount),
-                amountPaise: p.amountPaise,
                 currency: p.currency,
                 status: p.status,
                 method: p.method,
@@ -179,35 +185,36 @@ const downloadInvoice = asyncHandler(async (req, res) => {
     const prisma = require('../../db/prisma');
     const PDFDocument = require('pdfkit');
 
-    // Fetch payment with subscription and store
+    // Fetch payment
     const payment = await prisma.payment.findUnique({
-        where: { id: paymentId },
+        where: { id: paymentId }
+    });
+
+    if (!payment) throw ApiError.notFound('Payment not found');
+
+    // Fetch subscription and store separately since relation is not defined in schema
+    const subscription = await prisma.subscription.findUnique({
+        where: { storeId: payment.storeId || undefined },
         include: {
-            subscription: {
-                include: {
-                    store: {
-                        select: {
-                            id: true,
-                            name: true,
-                            addressLine1: true,
-                            addressLine2: true,
-                            city: true,
-                            state: true,
-                            pinCode: true,
-                            gstin: true,
-                            email: true,
-                            phoneNumber: true
-                        }
-                    }
+            store: {
+                select: {
+                    id: true,
+                    name: true,
+                    addressLine1: true,
+                    addressLine2: true,
+                    city: true,
+                    state: true,
+                    pinCode: true,
+                    gstin: true,
+                    email: true,
+                    phoneNumber: true
                 }
             }
         }
     });
 
-    if (!payment) throw ApiError.notFound('Payment not found');
-
-    let storeId = payment.subscription?.storeId;
-    let storeDetails = payment.subscription?.store;
+    let storeId = subscription?.storeId;
+    let storeDetails = subscription?.store;
 
     if (!storeId && payment.storeId) {
         storeId = payment.storeId;
@@ -241,7 +248,7 @@ const downloadInvoice = asyncHandler(async (req, res) => {
     if (payment.status !== 'SUCCESS') throw ApiError.badRequest('Invoice only for successful payments');
 
     // --- Tax Calculation (GST ON TOP of base/plan price) ---
-    const totalAmount = parseFloat(payment.amount) || (payment.amountPaise / 100);
+    const totalAmount = parseFloat(payment.amount);
     // For NEW payments: metadata.basePrice = plan price, totalAmount = plan + 18% GST
     // For OLD payments: totalAmount IS the plan price (GST wasn't charged), so base = totalAmount
     const baseValue = payment.metadata?.basePrice

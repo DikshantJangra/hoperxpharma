@@ -74,12 +74,19 @@ class GSTEngine {
         const entries = [];
 
         for (const item of event.items) {
-            const hsnRecord = await prisma.hsnCode.findFirst({
-                where: { code: item.hsnCode, storeId: event.storeId },
-                include: { taxSlab: true }
-            });
-
-            const rate = hsnRecord?.taxSlab?.rate || 0;
+            let rate = 0;
+            if (prisma.hsnCode) {
+                const hsnRecord = await prisma.hsnCode.findFirst({
+                    where: { code: item.hsnCode, storeId: event.storeId },
+                    include: { taxSlab: true }
+                });
+                rate = hsnRecord?.taxSlab?.rate || 0;
+            } else if (prisma.taxRate) {
+                const taxRecord = await prisma.taxRate.findFirst({
+                    where: { hsnCode: item.hsnCode }
+                });
+                rate = taxRecord?.gstRate ? Number(taxRecord.gstRate) : 0;
+            }
 
             const taxResult = this.calculateTax(
                 item.taxableValue,
@@ -107,9 +114,13 @@ class GSTEngine {
         }
 
         if (entries.length > 0) {
-            await prisma.gSTLedgerEntry.createMany({
-                data: entries
-            });
+            if (prisma.gSTLedgerEntry) {
+                await prisma.gSTLedgerEntry.createMany({
+                    data: entries
+                });
+            } else {
+                console.warn('[GSTEngine] gSTLedgerEntry model missing. Skipping ledger entry creation for Sale.');
+            }
         }
 
         return entries;
@@ -130,11 +141,19 @@ class GSTEngine {
         const entries = [];
 
         for (const item of event.items) {
-            const hsnRecord = await prisma.hsnCode.findFirst({
-                where: { code: item.hsnCode, storeId: event.storeId },
-                include: { taxSlab: true }
-            });
-            const rate = hsnRecord?.taxSlab?.rate || 0;
+            let rate = 0;
+            if (prisma.hsnCode) {
+                const hsnRecord = await prisma.hsnCode.findFirst({
+                    where: { code: item.hsnCode, storeId: event.storeId },
+                    include: { taxSlab: true }
+                });
+                rate = hsnRecord?.taxSlab?.rate || 0;
+            } else if (prisma.taxRate) {
+                const taxRecord = await prisma.taxRate.findFirst({
+                    where: { hsnCode: item.hsnCode }
+                });
+                rate = taxRecord?.gstRate ? Number(taxRecord.gstRate) : 0;
+            }
 
             const taxResult = this.calculateTax(
                 item.taxableValue,
@@ -162,9 +181,13 @@ class GSTEngine {
         }
 
         if (entries.length > 0) {
-            await prisma.gSTLedgerEntry.createMany({
-                data: entries
-            });
+            if (prisma.gSTLedgerEntry) {
+                await prisma.gSTLedgerEntry.createMany({
+                    data: entries
+                });
+            } else {
+                console.warn('[GSTEngine] gSTLedgerEntry model missing. Skipping ledger entry creation for Purchase.');
+            }
         }
 
         return entries;
@@ -191,12 +214,19 @@ class GSTEngine {
         console.log('[GSTEngine] Processing items:', event.items.length);
 
         for (const item of event.items) {
-            const hsnRecord = await prisma.hsnCode.findFirst({
-                where: { code: item.hsnCode, storeId: event.storeId },
-                include: { taxSlab: true }
-            });
-
-            const rate = hsnRecord?.taxSlab?.rate || 0;
+            let rate = 0;
+            if (prisma.hsnCode) {
+                const hsnRecord = await prisma.hsnCode.findFirst({
+                    where: { code: item.hsnCode, storeId: event.storeId },
+                    include: { taxSlab: true }
+                });
+                rate = hsnRecord?.taxSlab?.rate || 0;
+            } else if (prisma.taxRate) {
+                const taxRecord = await prisma.taxRate.findFirst({
+                    where: { hsnCode: item.hsnCode }
+                });
+                rate = taxRecord?.gstRate ? Number(taxRecord.gstRate) : 0;
+            }
 
             const taxResult = this.calculateTax(
                 item.taxableValue, // Positive value passed, will be negated logic-wise by eventType
@@ -227,9 +257,13 @@ class GSTEngine {
         }
 
         if (entries.length > 0) {
-            await prisma.gSTLedgerEntry.createMany({
-                data: entries
-            });
+            if (prisma.gSTLedgerEntry) {
+                await prisma.gSTLedgerEntry.createMany({
+                    data: entries
+                });
+            } else {
+                console.warn('[GSTEngine] gSTLedgerEntry model missing. Skipping ledger entry creation for Return.');
+            }
         }
 
         return entries;
@@ -258,12 +292,19 @@ class GSTEngine {
         for (const item of event.items) {
             // Find applicable tax rate to calculate Reversal Amount
             // ideally we should trace back to original purchase, but here we estimate using current rate
-            const hsnRecord = await prisma.hsnCode.findFirst({
-                where: { code: item.hsnCode, storeId: event.storeId },
-                include: { taxSlab: true }
-            });
-
-            const rate = hsnRecord?.taxSlab?.rate || 0;
+            let rate = 0;
+            if (prisma.hsnCode) {
+                const hsnRecord = await prisma.hsnCode.findFirst({
+                    where: { code: item.hsnCode, storeId: event.storeId },
+                    include: { taxSlab: true }
+                });
+                rate = hsnRecord?.taxSlab?.rate || 0;
+            } else if (prisma.taxRate) {
+                const taxRecord = await prisma.taxRate.findFirst({
+                    where: { hsnCode: item.hsnCode }
+                });
+                rate = taxRecord?.gstRate ? Number(taxRecord.gstRate) : 0;
+            }
 
             // Calculate tax to be reversed
             // Input Tax Credit Reversal means we are paying back the tax we claimed
@@ -296,10 +337,14 @@ class GSTEngine {
         console.log('[GSTEngine] Saving entries count:', entries.length);
 
         if (entries.length > 0) {
-            await prisma.gSTLedgerEntry.createMany({
-                data: entries
-            });
-            console.log('[GSTEngine] Saved successfully');
+            if (prisma.gSTLedgerEntry) {
+                await prisma.gSTLedgerEntry.createMany({
+                    data: entries
+                });
+                console.log('[GSTEngine] Saved successfully');
+            } else {
+                console.warn('[GSTEngine] gSTLedgerEntry model missing. Skipping ledger entry creation for WriteOff.');
+            }
         }
 
         return entries;

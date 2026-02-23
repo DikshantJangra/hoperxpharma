@@ -5,7 +5,7 @@ import { FiSearch, FiFilter, FiRefreshCw, FiPlus } from 'react-icons/fi';
 import QueueBoard from './components/QueueBoard';
 import { prescriptionApi } from '@/lib/api/prescriptions';
 import Link from 'next/link';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
 
 export default function PrescriptionQueuePage() {

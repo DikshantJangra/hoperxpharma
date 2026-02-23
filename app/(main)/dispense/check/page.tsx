@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { FiCheck, FiAlertTriangle, FiPackage, FiUser } from "react-icons/fi";
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import { dispenseApi, prescriptionApi } from "@/lib/api/prescriptions";
 import { useAuthStore } from "@/lib/store/auth-store";
 

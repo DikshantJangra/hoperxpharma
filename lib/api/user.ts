@@ -111,7 +111,7 @@ export interface UserProfile {
     } | null;
     preferences?: any;
     avatarUrl?: string;
-    faceDataUrl?: string;
+    /** @deprecated Use avatarUrl instead */
     approvalPin?: string;
     createdAt: string;
     updatedAt: string;

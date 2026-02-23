@@ -75,18 +75,20 @@ class SaleService {
             // Get defaults from config
             const defaultGSTRate = await configService.getDefaultGSTRate(saleData.storeId || prescription.storeId);
             const enableGSTBilling = await configService.getEnableGSTBilling(saleData.storeId || prescription.storeId);
-            const autoRounding = await configService.getAutoRounding(saleData.storeId || prescription.storeId);
 
             // 2. Build sale items from prescription version (clinical snapshot)
             const items = prescriptionVersion.items.map(item => {
                 const quantity = saleData.itemQuantities?.[item.drugId] || item.quantityPrescribed;
+                // Derive GST from the newly loaded tax slab chain
+                const explicitGstRate = getGstRateForDrug(item.drug);
+
                 return {
                     drugId: item.drugId,
                     batchId: item.batchId || saleData.batches?.[item.drugId], // Use prescribed batch or POS selected batch
                     quantity: Number(quantity), // Ensure it's a number
                     mrp: saleData.itemPrices?.[item.drugId]?.mrp || 0, // Financial: editable
                     discount: saleData.itemPrices?.[item.drugId]?.discount || 0, // Financial: editable
-                    gstRate: enableGSTBilling ? (item.drug?.gstRate || defaultGSTRate) : 0,
+                    gstRate: enableGSTBilling ? explicitGstRate : 0,
                     lineTotal: 0, // Will be calculated
                     originalQuantity: Number(item.quantityPrescribed) // Track distinct from sold quantity
                 };
@@ -407,11 +409,11 @@ class SaleService {
                     storeId: saleInfo.storeId,
                     date: result.sale.createdAt,
                     eventType: GSTEventType.SALE,
-                    customerState: saleData.customerState,
-                    items: items.map(item => ({
-                        itemId: item.drugId, // Or saleItemId if available
-                        hsnCode: item.hsnCode || '3004', // Fallback or fetch
-                        taxableValue: item.taxableAmount || (item.price * item.quantity), // fallback
+                    customerState: saleData.customerState || store.state,
+                    items: gstResult.items.map(item => ({
+                        itemId: item.drugId,
+                        hsnCode: item.hsnCode || '3004',
+                        taxableValue: item.taxableAmount || 0,
                         quantity: item.quantity,
                         discountAmount: (item.discount || 0),
                         isService: false

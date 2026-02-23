@@ -8,8 +8,9 @@ class AccessLogRepository {
      * Create access log entry
      */
     async createAccessLog(accessData) {
+        const { geolocation, loginMethod, ...validData } = accessData;
         return await prisma.accessLog.create({
-            data: accessData,
+            data: validData,
             include: {
                 user: {
                     select: {
@@ -17,7 +18,6 @@ class AccessLogRepository {
                         firstName: true,
                         lastName: true,
                         email: true,
-                        role: true,
                     },
                 },
             },
@@ -86,7 +86,7 @@ class AccessLogRepository {
                             firstName: true,
                             lastName: true,
                             email: true,
-                            role: true,
+                            
                         },
                     },
                 },
@@ -121,7 +121,7 @@ class AccessLogRepository {
                         firstName: true,
                         lastName: true,
                         email: true,
-                        role: true,
+                        
                     },
                 },
             },
@@ -284,7 +284,7 @@ class AccessLogRepository {
                         firstName: true,
                         lastName: true,
                         email: true,
-                        role: true,
+                        
                     },
                 },
             },

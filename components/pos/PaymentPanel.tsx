@@ -155,9 +155,12 @@ export default function PaymentPanel({
   const fetchRelations = async (customerId: string) => {
     setIsLoadingRelations(true);
     try {
-      const { apiClient } = await import('@/lib/api/client');
-      const response = await apiClient.get(`/patients/${customerId}/relations`);
-      if (response.success) setRelations(response.data);
+      const { patientsApi } = await import('@/lib/api/patients');
+      // If there is no specific relations endpoint in `patientsApi`, you can just safely fetch the patient
+      // and extract their relations if implemented, or return empty list safely for now.
+      const response = await patientsApi.getPatientRelations ? await patientsApi.getPatientRelations(customerId) : { success: false, data: [] };
+      if (response && response.success) setRelations(response.data || []);
+      else setRelations([]);
     } catch (err) {
       console.error("Failed to fetch relations", err);
     } finally {
@@ -258,11 +261,13 @@ export default function PaymentPanel({
     }
 
     try {
-      const { apiClient } = await import('@/lib/api/client');
-      await apiClient.post(`/patients/${customer.id}/relations`, {
-        relatedPatientId: patient.id,
-        relationType: newRelationData.relationType
-      });
+      const { patientsApi } = await import('@/lib/api/patients');
+      if (patientsApi.addPatientRelation) {
+        await patientsApi.addPatientRelation(customer.id, {
+          relatedPatientId: patient.id,
+          relationType: newRelationData.relationType
+        });
+      }
 
       toast.success(`${newRelationData.relationType.toLowerCase()} linked successfully!`);
       await fetchRelations(customer.id);
@@ -312,11 +317,12 @@ export default function PaymentPanel({
 
         if (createdRelation && createdRelation.id) {
           // Link as relation
-          const { apiClient } = await import('@/lib/api/client');
-          await apiClient.post(`/patients/${customer.id}/relations`, {
-            relatedPatientId: createdRelation.id,
-            relationType: newRelationData.relationType
-          });
+          if (patientsApi.addPatientRelation) {
+            await patientsApi.addPatientRelation(customer.id, {
+              relatedPatientId: createdRelation.id,
+              relationType: newRelationData.relationType
+            });
+          }
 
           toast.success(`${newRelationData.relationType.toLowerCase()} added successfully!`);
           await fetchRelations(customer.id);

@@ -5,7 +5,7 @@ import { SuggestedItem, POLine } from '@/types/po';
 import { HiOutlineChevronDown, HiOutlineChevronUp, HiOutlineSearch, HiOutlineDocumentDuplicate, HiOutlineCloudUpload, HiOutlineDownload, HiOutlineCheckCircle, HiOutlineClock, HiOutlineBookOpen, HiOutlineRefresh } from 'react-icons/hi';
 import { HiOutlinePlus, HiOutlineExclamationTriangle } from 'react-icons/hi2';
 import { apiClient } from '@/lib/api/client';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface SuggestionsPanelProps {
   suggestions: SuggestedItem[];

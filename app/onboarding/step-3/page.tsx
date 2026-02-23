@@ -104,7 +104,16 @@ export default function Step3Page() {
             description="Configure your store's operating hours"
             icon={<FiClock size={28} />}
         >
-            <div className="space-y-8">
+            <div className="space-y-8" onKeyDown={(e) => {
+                if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.target.type !== 'submit') {
+                    e.preventDefault();
+                    const form = e.currentTarget;
+                    const inputs = Array.from(form.querySelectorAll('input, select, textarea'));
+                    const currentIndex = inputs.indexOf(e.target as HTMLElement);
+                    const nextInput = inputs[currentIndex + 1] as HTMLElement;
+                    if (nextInput) nextInput.focus();
+                }
+            }}>
                 {/* 24x7 Toggle */}
                 <div className="bg-gray-50 rounded-xl p-4 flex items-center justify-between border border-gray-100">
                     <div>

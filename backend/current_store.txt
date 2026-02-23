@@ -1,0 +1,75 @@
+model Store {
+  id                  String                @id @default(cuid())
+  name                String
+  displayName         String
+  email               String                @unique
+  phoneNumber         String
+  businessType        String?
+  logoUrl             String?
+  addressLine1        String
+  addressLine2        String?
+  city                String
+  state               String
+  pinCode             String
+  landmark            String?
+  is24x7              Boolean               @default(false)
+  homeDelivery        Boolean               @default(false)
+  latitude            Float?
+  longitude           Float?
+  geofenceRadius      Int?                  @default(50)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  deletedAt           DateTime?
+  dlNumber            String?
+  gstin               String?
+  whatsapp            String?
+  pan                 String?
+  featureOverrides    Json?
+  bankDetails         Json?
+  jurisdiction        String?
+  signatureUrl        String?
+  termsAndConditions  String?
+  whatsappMode        String?
+  isDemo              Boolean               @default(false)
+  rxNumberCounter     Int                   @default(0)
+  rxNumberFormat      String?               @default("SXXX-PREFIX-NNNNNN")
+  rxNumberPrefix      String?               @default("RX")
+  users               StoreUser[]
+  licenses            StoreLicense[]
+  operatingHours      StoreOperatingHours[]
+  devices             HardwareDevice[]
+  subscription        Subscription?
+  userRoles           UserRoleAssignment[]
+  roles               Role[]
+  patients            Patient[]
+  prescribers         Prescriber[]
+  prescriptions       Prescription[]
+  inventory           InventoryBatch[]
+  suppliers           Supplier[]
+  drugs               Drug[]
+  sales               Sale[]
+  saleDrafts          SaleDraft[]
+  saleRefunds         SaleRefund[]
+  purchaseOrders      PurchaseOrder[]
+  expenses            Expense[]
+  campaigns           Campaign[]
+  auditLogs           AuditLog[]
+  alerts              Alert[]
+  alertPreferences    AlertPreference[]
+  returns             SupplierReturn[]
+  whatsappAccount     WhatsAppAccount?
+  attendanceLogs      AttendanceLog[]
+  shifts              Shift[]
+  performanceMetrics  PerformanceMetric[]
+  settings            StoreSettings?
+  ConsolidatedInvoice ConsolidatedInvoice[]
+  ledger              CustomerLedger[]
+  emailAccounts       EmailAccount[]
+  payments            Payment[]
+  marginLedger        MarginLedger[]
+  storeOverlays       StoreOverlay[]
+  creditPolicy        StoreCreditPolicy?
+
+  @@index([email])
+  @@index([deletedAt])
+}

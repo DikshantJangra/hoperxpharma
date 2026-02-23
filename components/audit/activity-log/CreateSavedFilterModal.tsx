@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { FiX, FiSave, FiFilter, FiBell } from "react-icons/fi";
 import { auditApi } from "@/lib/api/audit";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 interface CreateSavedFilterModalProps {
     currentFilters: any;

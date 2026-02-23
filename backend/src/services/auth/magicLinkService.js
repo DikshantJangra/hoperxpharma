@@ -3,6 +3,7 @@ const prisma = require('../../db/prisma');
 const emailService = require('../emailService');
 const logger = require('../../config/logger');
 const ApiError = require('../../utils/ApiError');
+const userRepository = require('../../repositories/userRepository');
 
 const MAGIC_LINK_EXPIRY = 15 * 60 * 1000; // 15 minutes in milliseconds
 const RATE_LIMIT_WINDOW = 60 * 1000; // 60 seconds
@@ -33,7 +34,7 @@ class MagicLinkService {
         // STRICT LOGIN ENFORCEMENT: Check if user exists before sending login link
         const existingUser = await prisma.user.findUnique({
             where: { email: normalizedEmail },
-            select: { id: true, firstName: true, isEmailVerified: true }
+            select: { id: true, firstName: true }
         });
 
         if (mode === 'login' && !existingUser) {
@@ -41,11 +42,7 @@ class MagicLinkService {
         }
 
         if (mode === 'signup' && existingUser) {
-            // If user already exists but isn't verified, we can still send a "verification" link
-            if (existingUser.isEmailVerified) {
-                throw ApiError.conflict('An account already exists with this email. Please sign in instead.');
-            }
-            // If not verified, fall through to send another link (effectively a retry)
+            throw ApiError.conflict('An account already exists with this email. Please sign in instead.');
         }
 
         // Rate limiting: Check if a recent magic link was sent
@@ -167,36 +164,56 @@ class MagicLinkService {
                 ? nameParts[nameParts.length - 1].charAt(0).toUpperCase() + nameParts[nameParts.length - 1].slice(1)
                 : firstName;
 
+            const employeeId = await userRepository.generateNextEmployeeId();
+
             user = await prisma.user.create({
                 data: {
                     email,
-                    phoneNumber: `ML-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`, // Unique placeholder, updated during onboarding
-                    passwordHash: '', // No password for magic link users
+                    phoneNumber: `ML-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`,
+                    passwordHash: '',
                     firstName,
                     lastName,
-                    role: 'PHARMACIST',
-                    isActive: true
+                    employeeId,
+                    isActive: true,
+                    isEmailVerified: false
                 },
                 include: {
                     storeUsers: {
                         include: {
                             store: true
                         }
-                    }
+                    },
+                    userRoles: {
+                        include: {
+                            role: true,
+                        },
+                    },
                 }
             });
+
+            // Create initial RBAC role assignment
+            const roleRecord = await prisma.role.findFirst({
+                where: { name: 'PHARMACIST', builtIn: true }
+            });
+            if (roleRecord) {
+                await prisma.userRoleAssignment.create({
+                    data: {
+                        userId: user.id,
+                        roleId: roleRecord.id,
+                        storeId: null
+                    }
+                });
+            }
 
             logger.info(`New user created via magic link: ${email}`);
         }
 
-        // AUTO-VERIFICATION: If someone successfully uses a magic link, their email is verified
-        if (!user.isEmailVerified) {
-            await prisma.user.update({
-                where: { id: user.id },
-                data: { isEmailVerified: true }
-            });
-            logger.info(`Email auto-verified for user: ${email} (via magic link)`);
-        }
+        // AUTO-VERIFICATION: Mark email as verified when magic link is used
+        await prisma.user.update({
+            where: { id: user.id },
+            data: { isEmailVerified: true }
+        });
+        logger.info(`Email verified for user: ${email} (via magic link)`);
 
         // Update last login
         await prisma.user.update({
@@ -204,9 +221,11 @@ class MagicLinkService {
             data: { lastLoginAt: new Date() }
         });
 
-        // Generate auth tokens
+        // Generate auth tokens (dual-read)
+        const { deriveEffectiveRole } = require('../../utils/rbac-utils');
+        const effectiveRole = deriveEffectiveRole(user);
         const { generateTokens } = require('./tokenService');
-        const tokens = generateTokens(user.id, user.role);
+        const tokens = generateTokens(user.id, effectiveRole);
 
         // Log successful magic link authentication
         const accessLogService = require('../audit/accessLogService');

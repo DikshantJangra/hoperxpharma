@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { prescriptionApi } from '@/lib/api/prescriptions';
 import { FiRefreshCw, FiDownload, FiUser, FiInfo, FiActivity } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { useRouter } from 'next/navigation';
 
 export default function ERxDashboard() {

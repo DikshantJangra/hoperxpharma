@@ -16,11 +16,12 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
  */
 async function requestUpload(userId) {
     // We need the storeId for the new path structure
+    // During onboarding, user might not have a store yet, so use 'onboarding' as fallback
     const user = await prisma.user.findUnique({
         where: { id: userId },
         include: { storeUsers: { where: { isPrimary: true } } }
     });
-    const storeId = user?.storeUsers?.[0]?.storeId || 'global';
+    const storeId = user?.storeUsers?.[0]?.storeId || 'onboarding';
 
     // Pass to storage service
     return await storageService.requestUploadUrl(FileCategory.IDENTITY, storeId, 'avatar.jpg');
@@ -38,7 +39,7 @@ async function processUpload(userId, tempKey) {
             where: { id: userId },
             include: { storeUsers: { where: { isPrimary: true } } }
         });
-        const storeId = user?.storeUsers?.[0]?.storeId || 'global';
+        const storeId = user?.storeUsers?.[0]?.storeId || 'onboarding';
 
         // 2. Fetch temp object from R2 to validate size and compute hash before final storage
         const response = await getObject(tempKey);
@@ -52,7 +53,10 @@ async function processUpload(userId, tempKey) {
         const sha = crypto.createHash('sha256').update(buffer).digest('hex');
 
         // 3. Check for existing object (Deduplication)
-        const existingObject = await prisma.avatarObject.findUnique({ where: { sha } });
+        let existingObject = null;
+        if (prisma.avatarObject) {
+            existingObject = await prisma.avatarObject.findUnique({ where: { sha } });
+        }
 
         if (existingObject) {
             await _linkUserToAvatar(userId, sha, existingObject.key, true);
@@ -78,19 +82,21 @@ async function processUpload(userId, tempKey) {
         });
 
         // 5. Update Database
-        await prisma.$transaction(async (tx) => {
-            // Create avatar object
-            await tx.avatarObject.create({
-                data: {
-                    sha,
-                    key: uploadResult.key,
-                    sizeBytes: BigInt(uploadResult.size),
-                    refCount: 1,
-                },
-            });
+        if (prisma.avatarObject && prisma.userAvatar) {
+            await prisma.$transaction(async (tx) => {
+                // Create avatar object
+                await tx.avatarObject.create({
+                    data: {
+                        sha,
+                        key: uploadResult.key,
+                        sizeBytes: BigInt(uploadResult.size),
+                        refCount: 1,
+                    },
+                });
 
-            await _linkUserToAvatar(userId, sha, uploadResult.key, false, tx);
-        });
+                await _linkUserToAvatar(userId, sha, uploadResult.key, false, tx);
+            });
+        }
 
         // 6. Cleanup
         await storageService.deleteFile(tempKey);
@@ -111,6 +117,7 @@ async function processUpload(userId, tempKey) {
  * Local helper to link user to avatar record
  */
 async function _linkUserToAvatar(userId, sha, key, isReused, tx = prisma) {
+    if (!tx.userAvatar) return;
     // Deactivate previous
     await tx.userAvatar.updateMany({
         where: { userId, isActive: true },
@@ -133,6 +140,13 @@ async function _linkUserToAvatar(userId, sha, key, isReused, tx = prisma) {
         },
     });
 
+    // CRITICAL: Update the User model's faceDataUrl (which maps to avatarUrl in frontend)
+    const avatarUrl = storageService.getPublicUrl(key);
+    await tx.user.update({
+        where: { id: userId },
+        data: { faceDataUrl: avatarUrl }
+    });
+
     if (isReused) {
         await tx.avatarObject.update({
             where: { sha },
@@ -145,6 +159,8 @@ async function _linkUserToAvatar(userId, sha, key, isReused, tx = prisma) {
  * Get avatar URL for a user
  */
 async function getAvatarUrl(userId) {
+    if (!prisma.userAvatar) return { success: false, error: 'Avatars are currently disabled.' };
+
     const userAvatar = await prisma.userAvatar.findFirst({
         where: { userId, isActive: true },
         orderBy: { uploadedAt: 'desc' },
@@ -162,6 +178,8 @@ async function getAvatarUrl(userId) {
  * Delete user's avatar
  */
 async function deleteAvatar(userId) {
+    if (!prisma.userAvatar) return { success: false, error: 'Avatars are currently disabled.' };
+
     try {
         await prisma.$transaction(async (tx) => {
             const userAvatar = await tx.userAvatar.findFirst({

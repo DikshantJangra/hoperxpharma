@@ -332,8 +332,8 @@ export function determineBillingState(subscription: {
     const now = new Date();
     const statusLower = subscription.status?.toLowerCase() || 'trial';
 
-    // Paid and active (check this FIRST before trial logic)
-    if ((statusLower === 'active' || statusLower === 'paid') && !subscription.isTrial) {
+    // 1. Paid and active (check this FIRST)
+    if (statusLower === 'active' || statusLower === 'paid' || statusLower === 'succeeded') {
         // Safety check: If expired by more than 24 hours, treat as overdue (frontend enforcement)
         // This handles cases where backend hasn't updated status yet
         if (subscription.expiresAt) {
@@ -345,19 +345,23 @@ export function determineBillingState(subscription: {
         return BillingState.PAID_ACTIVE;
     }
 
-    // Trial active
-    if (subscription.isTrial && subscription.expiresAt && subscription.expiresAt > now) {
-        return BillingState.TRIAL_ACTIVE;
+    // 2. Clear overdue/past_due statuses
+    if (statusLower === 'overdue' || statusLower === 'past_due' || statusLower === 'expired' || statusLower === 'suspended') {
+        return BillingState.PAYMENT_OVERDUE;
     }
 
-    // Trial expired
-    if (subscription.isTrial && subscription.expiresAt && subscription.expiresAt <= now) {
+    // 3. Trial logic
+    if (subscription.isTrial || statusLower === 'trial') {
+        if (subscription.expiresAt && subscription.expiresAt > now) {
+            return BillingState.TRIAL_ACTIVE;
+        }
         return BillingState.TRIAL_EXPIRED;
     }
 
-    // Payment overdue
-    if (statusLower === 'overdue' || statusLower === 'past_due' || statusLower === 'expired' || statusLower === 'suspended') {
-        return BillingState.PAYMENT_OVERDUE;
+    // 4. Fallback: If we have a future expiry date but unknown status, assume active/trial depending on context
+    // But for safety within this function, treat as trial expired if we can't be sure
+    if (subscription.expiresAt && subscription.expiresAt > now) {
+        return subscription.isTrial ? BillingState.TRIAL_ACTIVE : BillingState.PAID_ACTIVE;
     }
 
     // Default to trial expired for safety

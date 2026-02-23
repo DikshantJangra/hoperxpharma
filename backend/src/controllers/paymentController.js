@@ -33,14 +33,23 @@ const getRazorpayKey = asyncHandler(async (req, res) => {
  * @body { planId: string, storeId: string }
  */
 const createOrder = asyncHandler(async (req, res) => {
-    const { planId, storeId } = req.body;
+    const { planId, storeId, billingCycle, onboardingData } = req.body;
     const userId = req.user.id;
 
-    if (!planId || !storeId) {
-        throw new ApiError(400, 'planId and storeId are required');
+    if (!planId) {
+        throw new ApiError(400, 'planId is required');
     }
 
-    const orderData = await paymentService.createPaymentOrder(userId, storeId, planId);
+    let orderData;
+    if (!storeId && onboardingData) {
+        // FAST PATH: Create store + start background onboarding + create payment order
+        orderData = await paymentService.createOnboardingOrder(userId, onboardingData, planId, billingCycle);
+    } else if (storeId) {
+        // NORMAL PATH: Plan upgrade/renewal for existing store
+        orderData = await paymentService.createPaymentOrder(userId, storeId, planId, billingCycle);
+    } else {
+        throw new ApiError(400, 'storeId or onboardingData is required');
+    }
 
     res.status(201).json(
         new ApiResponse(
@@ -164,7 +173,6 @@ const getPaymentHistory = asyncHandler(async (req, res) => {
             select: {
                 id: true,
                 amount: true,
-                amountPaise: true,
                 currency: true,
                 status: true,
                 method: true,
@@ -181,7 +189,7 @@ const getPaymentHistory = asyncHandler(async (req, res) => {
     res.status(200).json(
         new ApiResponse(
             200,
-            { 
+            {
                 payments: payments.map(p => ({
                     ...p,
                     planName: p.metadata?.planName || 'Unknown Plan',

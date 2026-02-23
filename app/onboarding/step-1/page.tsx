@@ -7,7 +7,7 @@ import { FiInfo, FiArrowRight, FiHome, FiMapPin, FiType, FiPhone, FiMail, FiUser
 import OnboardingCard from "@/components/onboarding/OnboardingCard";
 import AssetUploader from "@/components/store/profile/AssetUploader";
 import { useKeyboardNavigation } from "@/hooks/useKeyboardNavigation";
-import { userApi, UserProfile } from "@/lib/api/user";
+import { useAuthStore } from "@/lib/store/auth-store";
 
 const INDIAN_STATES = [
     "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
@@ -23,17 +23,17 @@ const INDIAN_STATES = [
 
 export default function Step1Page() {
     const { state, updateStoreIdentity, setCurrentStep, markStepComplete } = useOnboarding();
+    const { user: currentUser } = useAuthStore();
     const router = useRouter();
 
     const [formData, setFormData] = useState({
-        pharmacyName: state.data.storeIdentity.pharmacyName || "",
+        storeName: (state.data.storeIdentity as any).storeName || (state.data.storeIdentity as any).pharmacyName || (state.data.storeIdentity as any).displayName || "",
         address: state.data.storeIdentity.address || "",
         city: state.data.storeIdentity.city || "",
         pinCode: state.data.storeIdentity.pinCode || "",
         state: state.data.storeIdentity.state || "",
         landmark: state.data.storeIdentity.landmark || "",
         storeLogo: state.data.storeIdentity.storeLogo || "",
-        displayName: state.data.storeIdentity.displayName || "",
         phoneNumber: state.data.storeIdentity.phoneNumber || "",
         email: state.data.storeIdentity.email || "",
         ownerFirstName: state.data.storeIdentity.ownerFirstName || "",
@@ -44,24 +44,33 @@ export default function Step1Page() {
     });
 
     const [errors, setErrors] = useState<Record<string, string>>({});
+    const [isEditingName, setIsEditingName] = useState(false);
 
     // Enable enhanced keyboard navigation
     const { handleKeyDown } = useKeyboardNavigation();
 
-    // Fetch current user for "Same as registration" functionality
-    const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
-
+    // Auto-fill from current user if empty
     useEffect(() => {
-        const fetchUser = async () => {
-            try {
-                const profile = await userApi.getUserProfile();
-                setCurrentUser(profile);
-            } catch (err) {
-                console.error("Failed to fetch user profile", err);
-            }
-        };
-        fetchUser();
-    }, []);
+        if (currentUser) {
+            setFormData(prev => {
+                let changed = false;
+                const next = { ...prev };
+                if (!next.email && currentUser.email) {
+                    next.email = currentUser.email;
+                    changed = true;
+                }
+                if (!next.ownerFirstName && currentUser.firstName) {
+                    next.ownerFirstName = currentUser.firstName;
+                    changed = true;
+                }
+                if (!next.ownerLastName && currentUser.lastName) {
+                    next.ownerLastName = currentUser.lastName;
+                    changed = true;
+                }
+                return changed ? next : prev;
+            });
+        }
+    }, [currentUser]);
 
     useEffect(() => {
         if (state.currentStep !== 1) {
@@ -73,16 +82,16 @@ export default function Step1Page() {
     useEffect(() => {
         if (state.data.storeIdentity) {
             setFormData(prev => {
+                const identity = state.data.storeIdentity as any;
                 const next = {
                     ...prev,
-                    pharmacyName: state.data.storeIdentity.pharmacyName || state.data.storeIdentity.displayName || prev.pharmacyName,
+                    storeName: identity.storeName || identity.pharmacyName || identity.displayName || prev.storeName,
                     address: state.data.storeIdentity.address || prev.address,
                     city: state.data.storeIdentity.city || prev.city,
                     pinCode: state.data.storeIdentity.pinCode || prev.pinCode,
                     state: state.data.storeIdentity.state || prev.state,
                     landmark: state.data.storeIdentity.landmark || prev.landmark,
                     storeLogo: state.data.storeIdentity.storeLogo || prev.storeLogo,
-                    displayName: state.data.storeIdentity.displayName || prev.displayName,
                     phoneNumber: state.data.storeIdentity.phoneNumber || prev.phoneNumber,
                     email: state.data.storeIdentity.email || prev.email,
                     ownerFirstName: state.data.storeIdentity.ownerFirstName || prev.ownerFirstName,
@@ -150,10 +159,9 @@ export default function Step1Page() {
         // Trim all string values in formData for validation and storage
         const trimmedData = {
             ...formData,
-            pharmacyName: formData.pharmacyName.trim(),
+            storeName: formData.storeName.trim(),
             address: formData.address.trim(),
             city: formData.city.trim(),
-            displayName: formData.displayName.trim(),
             landmark: formData.landmark.trim(),
             email: formData.email.trim(),
             ownerFirstName: (formData.ownerFirstName || "").trim(),
@@ -161,10 +169,10 @@ export default function Step1Page() {
             profileBio: (formData.profileBio || "").trim()
         };
 
-        if (!trimmedData.pharmacyName || trimmedData.pharmacyName.length < 3) {
-            newErrors.pharmacyName = "Pharmacy name must be at least 3 characters";
-        } else if (trimmedData.pharmacyName.length > 100) {
-            newErrors.pharmacyName = "Pharmacy name cannot exceed 100 characters";
+        if (!trimmedData.storeName || trimmedData.storeName.length < 3) {
+            newErrors.storeName = "Store name must be at least 3 characters";
+        } else if (trimmedData.storeName.length > 100) {
+            newErrors.storeName = "Store name cannot exceed 100 characters";
         }
 
         if (!trimmedData.address || trimmedData.address.length < 10) {
@@ -185,12 +193,6 @@ export default function Step1Page() {
 
         if (!trimmedData.state) {
             newErrors.state = "State is required";
-        }
-
-        if (!trimmedData.displayName || trimmedData.displayName.length < 3) {
-            newErrors.displayName = "Display name must be at least 3 characters";
-        } else if (trimmedData.displayName.length > 100) {
-            newErrors.displayName = "Display name cannot exceed 100 characters";
         }
 
         if (!trimmedData.phoneNumber) {
@@ -250,12 +252,12 @@ export default function Step1Page() {
                 className="space-y-6"
                 onKeyDown={handleKeyDown}
             >
-                {/* Pharmacy Name */}
+                {/* Store Name */}
                 <div className="group">
                     <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
-                        <span>Pharmacy Name <span className="text-red-500">*</span></span>
-                        <span className={`text-[10px] ${formData.pharmacyName.length > 90 ? 'text-amber-500' : 'text-gray-400'}`}>
-                            {formData.pharmacyName.length}/100
+                        <span>Store Name <span className="text-red-500">*</span></span>
+                        <span className={`text-[10px] ${formData.storeName.length > 90 ? 'text-amber-500' : 'text-gray-400'}`}>
+                            {formData.storeName.length}/100
                         </span>
                     </label>
                     <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
@@ -264,14 +266,15 @@ export default function Step1Page() {
                         </div>
                         <input
                             type="text"
-                            value={formData.pharmacyName}
-                            onChange={(e) => setFormData({ ...formData, pharmacyName: e.target.value })}
+                            value={formData.storeName}
+                            onChange={(e) => setFormData({ ...formData, storeName: e.target.value })}
                             maxLength={100}
-                            className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.pharmacyName ? "border-red-500" : "border-gray-200"}`}
+                            className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.storeName ? "border-red-500" : "border-gray-200"}`}
                             placeholder="e.g., Hope Medical Store"
                         />
                     </div>
-                    {errors.pharmacyName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.pharmacyName}</p>}
+                    {errors.storeName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.storeName}</p>}
+                    <p className="mt-1 ml-1 text-xs text-gray-500">This name will appear on invoices, receipts, and all official documents</p>
                 </div>
 
 
@@ -467,45 +470,85 @@ export default function Step1Page() {
                         <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Personal Profile Setup</h3>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                        <div className="group">
-                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                                First Name <span className="text-red-500">*</span>
-                            </label>
-                            <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                    <FiUser size={18} />
+                    {isEditingName ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6 relative">
+                            <div className="group">
+                                <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
+                                    First Name <span className="text-red-500">*</span>
+                                </label>
+                                <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
+                                        <FiUser size={18} />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={formData.ownerFirstName}
+                                        onChange={(e) => setFormData({ ...formData, ownerFirstName: e.target.value })}
+                                        className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.ownerFirstName ? "border-red-500" : "border-gray-200"}`}
+                                        placeholder="e.g. John"
+                                    />
                                 </div>
-                                <input
-                                    type="text"
-                                    value={formData.ownerFirstName}
-                                    onChange={(e) => setFormData({ ...formData, ownerFirstName: e.target.value })}
-                                    className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.ownerFirstName ? "border-red-500" : "border-gray-200"}`}
-                                    placeholder="e.g. John"
-                                />
+                                {errors.ownerFirstName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.ownerFirstName}</p>}
                             </div>
-                            {errors.ownerFirstName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.ownerFirstName}</p>}
-                        </div>
 
-                        <div className="group">
-                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                                Last Name <span className="text-red-500">*</span>
-                            </label>
-                            <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                    <FiUser size={18} />
+                            <div className="group">
+                                <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
+                                    <span>Last Name <span className="text-red-500">*</span></span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setIsEditingName(false)}
+                                        className="text-[10px] text-emerald-600 font-medium hover:text-emerald-700"
+                                    >
+                                        Done
+                                    </button>
+                                </label>
+                                <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
+                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
+                                        <FiUser size={18} />
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={formData.ownerLastName}
+                                        onChange={(e) => setFormData({ ...formData, ownerLastName: e.target.value })}
+                                        className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.ownerLastName ? "border-red-500" : "border-gray-200"}`}
+                                        placeholder="e.g. Doe"
+                                    />
                                 </div>
-                                <input
-                                    type="text"
-                                    value={formData.ownerLastName}
-                                    onChange={(e) => setFormData({ ...formData, ownerLastName: e.target.value })}
-                                    className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.ownerLastName ? "border-red-500" : "border-gray-200"}`}
-                                    placeholder="e.g. Doe"
-                                />
+                                {errors.ownerLastName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.ownerLastName}</p>}
                             </div>
-                            {errors.ownerLastName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.ownerLastName}</p>}
                         </div>
-                    </div>
+                    ) : (
+                        <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl border border-gray-100 mb-6">
+                            <div className="flex items-center gap-3">
+                                {formData.profilePic ? (
+                                    <img 
+                                        src={formData.profilePic} 
+                                        alt="Profile" 
+                                        className="w-10 h-10 rounded-full object-cover border-2 border-emerald-100"
+                                    />
+                                ) : (
+                                    <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center font-bold text-lg">
+                                        {formData.ownerFirstName?.charAt(0)?.toUpperCase() || currentUser?.firstName?.charAt(0)?.toUpperCase() || 'U'}
+                                    </div>
+                                )}
+                                <div>
+                                    <p className="text-sm font-bold text-gray-900">
+                                        {formData.ownerFirstName} {formData.ownerLastName}
+                                    </p>
+                                    <p className="text-xs text-gray-500">
+                                        {formData.storeName ? `${formData.storeName} • Store Owner` : 'Store Owner'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setIsEditingName(true)}
+                                className="px-3 py-1.5 text-xs font-medium text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-100"
+                            >
+                                Edit Details
+                            </button>
+                        </div>
+                    )}
 
                     <div className="group mb-6">
                         <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
@@ -586,7 +629,7 @@ export default function Step1Page() {
                     </div>
                 </div>
 
-                {/* Store Branding */}
+                {/* Store Logo */}
                 <div className="pt-6 border-t border-gray-100">
                     <div className="flex items-center gap-2 mb-6">
                         <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -595,49 +638,17 @@ export default function Step1Page() {
                         <h3 className="text-sm font-bold text-gray-900 uppercase tracking-wider">Store Branding</h3>
                     </div>
 
-                    <div className="space-y-6">
-                        {/* Display Name */}
-                        <div className="group">
-                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1 flex justify-between">
-                                <span>
-                                    Store Display Name <span className="text-red-500">*</span>
-                                    <span className="ml-2 text-[10px] font-normal text-gray-400 italic">
-                                        (Appears on invoices)
-                                    </span>
-                                </span>
-                                <span className={`text-[10px] ${formData.displayName.length > 90 ? 'text-amber-500' : 'text-gray-400'}`}>
-                                    {formData.displayName.length}/100
-                                </span>
-                            </label>
-                            <div className="relative transition-all duration-200 focus-within:ring-2 focus-within:ring-emerald-500/20 rounded-xl">
-                                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-emerald-500 transition-colors">
-                                    <FiType size={18} />
-                                </div>
-                                <input
-                                    type="text"
-                                    value={formData.displayName}
-                                    onChange={(e) => setFormData({ ...formData, displayName: e.target.value })}
-                                    placeholder="Hope Medical Store"
-                                    maxLength={100}
-                                    className={`w-full pl-11 pr-4 py-3 bg-gray-50 border rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 placeholder:text-gray-400 ${errors.displayName ? "border-red-500" : "border-gray-200"}`}
-                                />
-                            </div>
-                            {errors.displayName && <p className="mt-1 ml-1 text-xs text-red-500">{errors.displayName}</p>}
-                        </div>
-
-                        {/* Store Logo */}
-                        <div className="group">
-                            <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                                Store Logo <span className="text-gray-400 font-normal">(Optional)</span>
-                            </label>
-                            <div className="bg-white p-1 rounded-xl">
-                                <AssetUploader
-                                    type="logo"
-                                    currentUrl={formData.storeLogo}
-                                    onUploadComplete={(url) => setFormData({ ...formData, storeLogo: url })}
-                                    mode="onboarding"
-                                />
-                            </div>
+                    <div className="group">
+                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
+                            Store Logo <span className="text-gray-400 font-normal">(Optional)</span>
+                        </label>
+                        <div className="bg-white p-1 rounded-xl">
+                            <AssetUploader
+                                type="logo"
+                                currentUrl={formData.storeLogo}
+                                onUploadComplete={(url) => setFormData({ ...formData, storeLogo: url })}
+                                mode="onboarding"
+                            />
                         </div>
                     </div>
                 </div>

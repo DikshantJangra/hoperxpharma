@@ -35,11 +35,11 @@ export function useTrialStatus(): TrialStatus {
         }
 
         // Check for active subscription status
-        // We check both the direct property (legacy) and the nested subscription object (new schema)
         const subscription = primaryStore.subscription;
         const status = (subscription?.status || (primaryStore as any).subscriptionStatus || '').toUpperCase();
 
-        if (['ACTIVE', 'PAID', 'ENTERPRISE', 'PAID_ACTIVE'].includes(status)) {
+        // If paid or active, they are NOT on trial anymore
+        if (['ACTIVE', 'PAID', 'SUCCEEDED', 'ENTERPRISE', 'PAID_ACTIVE'].includes(status) || subscription?.currentPeriodEnd) {
             return {
                 isOnTrial: false,
                 daysLeft: 0,
@@ -49,11 +49,20 @@ export function useTrialStatus(): TrialStatus {
             };
         }
 
-        // Calculate days since store creation
-        const createdAt = primaryStore.createdAt ? new Date(primaryStore.createdAt) : new Date();
-        const now = new Date();
-        const daysPassed = Math.floor((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
-        const daysLeft = Math.max(0, TRIAL_LENGTH - daysPassed);
+        // Calculate days left
+        let daysLeft = 0;
+        if (subscription?.trialEndsAt) {
+            const trialEnd = new Date(subscription.trialEndsAt);
+            const now = new Date();
+            daysLeft = Math.max(0, Math.ceil((trialEnd.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)));
+        } else {
+            // Fallback: Calculate days since store creation
+            const createdAt = primaryStore.createdAt ? new Date(primaryStore.createdAt) : new Date();
+            const now = new Date();
+            const daysPassed = Math.floor((now.getTime() - createdAt.getTime()) / (1000 * 60 * 60 * 24));
+            daysLeft = Math.max(0, TRIAL_LENGTH - daysPassed);
+        }
+
         const progress = ((TRIAL_LENGTH - daysLeft) / TRIAL_LENGTH) * 100;
 
         // Determine urgency level based on days remaining

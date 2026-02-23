@@ -179,7 +179,7 @@ export default function StockTable({
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-[#64748b]">{drug.hsnCode || '-'}</td>
+                    <td className="px-4 py-3 text-sm text-[#64748b]">{drug.hsnCodeRef?.code || '-'}</td>
                     <td className="px-4 py-3 text-center">
                       <span className="px-2 py-1 bg-[#f1f5f9] text-[#64748b] text-xs rounded">{batchCount}</span>
                     </td>

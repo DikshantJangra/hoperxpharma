@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { FiX, FiAlertCircle } from 'react-icons/fi';
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 import { formatStockQuantity, formatUnitName } from '@/lib/utils/stock-display';
 

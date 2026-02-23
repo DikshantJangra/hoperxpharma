@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { FiEdit2, FiTrash2, FiAlertTriangle, FiUsers, FiUserMinus } from "react-icons/fi";
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import PermissionMatrix from "./PermissionMatrix";
 import UserAssignmentModal from "./UserAssignmentModal";
 import { rbacApi, Role } from "@/lib/api/rbac";

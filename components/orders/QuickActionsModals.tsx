@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { HiOutlineX, HiOutlineDocumentDuplicate, HiOutlineDownload, HiOutlineUpload, HiOutlineSearch } from 'react-icons/hi';
 import { apiClient } from '@/lib/api/client';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface QuickActionsModalsProps {
     storeId: string;

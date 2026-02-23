@@ -156,7 +156,9 @@ class StoreOverlayService {
             customMrp: overlay?.customMrp ? parseFloat(overlay.customMrp.toString()) : undefined,
             customDiscount: overlay?.customDiscount ? parseFloat(overlay.customDiscount.toString()) : undefined,
             customGstRate: overlay?.customGstRate ? parseFloat(overlay.customGstRate.toString()) : undefined,
+            /// @deprecated stockQuantity — use InventoryBatch aggregation
             stockQuantity: overlay?.stockQuantity || undefined,
+            /// @deprecated reorderLevel — use Drug.lowStockThreshold
             reorderLevel: overlay?.reorderLevel || undefined,
             internalQrCode: overlay?.internalQrCode || undefined,
             customNotes: overlay?.customNotes || undefined,
@@ -177,7 +179,7 @@ class StoreOverlayService {
         return this.getMergedMedicines(storeId, canonicalIds);
     }
     /**
-     * Update stock quantity
+     * @deprecated Use InventoryBatch aggregation instead. StoreOverlay stock is a stale cache.
      */
     async updateStock(storeId, canonicalId, quantity) {
         return this.setOverlay(storeId, canonicalId, {
@@ -185,7 +187,7 @@ class StoreOverlayService {
         });
     }
     /**
-     * Increment stock quantity
+     * @deprecated Use InventoryBatch aggregation instead. StoreOverlay stock is a stale cache.
      */
     async incrementStock(storeId, canonicalId, amount) {
         const overlay = await this.getOverlay(storeId, canonicalId);
@@ -195,7 +197,7 @@ class StoreOverlayService {
         });
     }
     /**
-     * Decrement stock quantity
+     * @deprecated Use InventoryBatch aggregation instead. StoreOverlay stock is a stale cache.
      */
     async decrementStock(storeId, canonicalId, amount) {
         const overlay = await this.getOverlay(storeId, canonicalId);
@@ -206,7 +208,7 @@ class StoreOverlayService {
         });
     }
     /**
-     * Get low stock medicines for a store
+     * @deprecated Use InventoryBatch-based low stock checks instead.
      */
     async getLowStockMedicines(storeId) {
         const overlays = await prisma.storeOverlay.findMany({

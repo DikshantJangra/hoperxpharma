@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { FiCopy, FiExternalLink, FiMessageSquare, FiAlertCircle, FiDownload, FiActivity } from "react-icons/fi";
 import { MdCheckBox, MdCheckBoxOutlineBlank } from "react-icons/md";
 import { auditApi, type AuditLog, type AuditFilters } from "@/lib/api/audit";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 interface ActivityTableProps {
   searchQuery: string;

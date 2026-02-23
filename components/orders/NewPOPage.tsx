@@ -12,7 +12,7 @@ import POSummary from './POSummary';
 import DeliveryCard from './DeliveryCard';
 import AttachmentUploader from './AttachmentUploader';
 import { FiLayout, FiSave, FiSend, FiAlertCircle, FiTrash2 } from 'react-icons/fi';
-import toast, { Toaster } from 'react-hot-toast';
+import { toast } from "sonner";
 import { useRouter } from 'next/navigation';
 
 interface NewPOPageProps {

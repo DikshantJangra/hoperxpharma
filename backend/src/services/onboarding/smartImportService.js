@@ -515,6 +515,43 @@ class SmartImportService {
             if (row['Phone Number']) {
                 transformed.phone = row['Phone Number'];
             }
+        } else if (type === 'INVENTORY') {
+            // Ensure all inventory fields are preserved with correct names
+            // Backend expects these exact column names
+            return {
+                'Product Name': row['Product Name'],
+                'Batch Number': row['Batch Number'],
+                'Expiry Date': row['Expiry Date'],
+                'MRP': row['MRP'],
+                'Purchase Rate': row['Purchase Rate'],
+                'Quantity': row['Quantity'],
+                'Supplier Name': row['Supplier Name'],
+                'HSN Code': row['HSN Code'],
+                'Generic Name': row['Generic Name'],
+                'Manufacturer': row['Manufacturer'],
+                'Rack/Shelf': row['Rack/Shelf'],
+                'Free Quantity': row['Free Quantity'],
+                'GST Rate': row['GST Rate'],
+                'Base Unit': row['Base Unit'],
+                'Display Unit': row['Display Unit'],
+                'Tablets Per Strip': row['Tablets Per Strip'],
+                'Form': row['Form']
+            };
+        } else if (type === 'SALES') {
+            // Ensure all sales fields are preserved with correct names
+            // Backend expects these exact column names
+            return {
+                'Invoice Number': row['Invoice Number'],
+                'Date': row['Date'],
+                'Patient Name': row['Patient Name'],
+                'Product Name': row['Product Name'],
+                'Quantity': row['Quantity'],
+                'Amount': row['Amount'],
+                'Refill Date': row['Refill Date'],
+                'Doctor Name': row['Doctor Name'],
+                'Batch Number': row['Batch Number'],
+                'Payment Mode': row['Payment Mode']
+            };
         }
 
         return transformed;

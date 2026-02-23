@@ -12,7 +12,7 @@ import { apiClient } from '@/lib/api/client';
  * Core principle: Backend truth drives the experience
  */
 export function useWelcomeExperience() {
-    const { user } = useAuthStore();
+    const { user, primaryStore } = useAuthStore();
     const [welcomeState, setWelcomeState] = useState<WelcomeState>({
         shouldShow: false,
         isActive: false,
@@ -28,6 +28,12 @@ export function useWelcomeExperience() {
      * - Payment is verified
      */
     const checkEligibility = useCallback(async () => {
+        // Skip if user doesn't exist or doesn't have a store yet
+        if (!user || !primaryStore) {
+            console.log('[Welcome] Skipping - no user or store yet');
+            return;
+        }
+
         try {
             // Fetch subscription state using apiClient (handles auth tokens automatically)
             const response = await apiClient.get('/subscriptions/status');
@@ -70,7 +76,9 @@ export function useWelcomeExperience() {
                     status: subscription.status,
                     activatedAt: subscription.currentPeriodStart || new Date().toISOString(),
                     billingCycle: subscription.billingCycle || 'monthly',
-                    amount: subscription.plan?.price || subscription.amount || subscription.monthlyAmount,
+                    amount: subscription.billingCycle === 'yearly'
+                        ? (subscription.plan?.yearlyPrice || subscription.plan?.price)
+                        : (subscription.plan?.price || subscription.monthlyAmount),
                     currency: subscription.currency || 'INR',
                 };
 
@@ -99,7 +107,7 @@ export function useWelcomeExperience() {
                 error: 'Failed to verify welcome eligibility',
             }));
         }
-    }, []);
+    }, [user, primaryStore]);
 
     /**
      * Mark welcome as shown
@@ -149,10 +157,10 @@ export function useWelcomeExperience() {
 
     // Check eligibility on mount and when user updates (e.g. after payment)
     useEffect(() => {
-        if (user) {
+        if (user && primaryStore) {
             checkEligibility();
         }
-    }, [checkEligibility, user]);
+    }, [checkEligibility, user, primaryStore]);
 
     return {
         shouldShow: welcomeState.shouldShow,

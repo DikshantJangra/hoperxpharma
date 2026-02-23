@@ -11,6 +11,7 @@ import { useBusinessType } from "@/contexts/BusinessTypeContext"
 import { TrialBadge } from "./TrialBadge"
 import { useFeatureAccess } from "@/lib/hooks/useFeatureAccess"
 import { usePremiumTheme } from "@/lib/hooks/usePremiumTheme"
+import { useBillingState } from "@/lib/hooks/useBillingState"
 
 interface SidebarProps {
     isOpen: boolean
@@ -71,6 +72,7 @@ function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremiu
     const { permissions } = usePermissions();
     const { user } = useAuthStore();
     const { businessType } = useBusinessType();
+    const { activeModules } = useBillingState();
 
     if (!section || !Array.isArray(section.items)) return null;
 
@@ -80,10 +82,28 @@ function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremiu
     // Filter items based on permissions AND business type
     const visibleItems = section.items.filter((item: any) => {
         // Business type filtering (if businessTypes array is defined)
-        if (item.businessTypes && Array.isArray(item.businessTypes) && businessType) {
-            // If item has businessTypes restriction and user's business type is not in the list, hide it
-            const isAllowed = item.businessTypes.includes(businessType);
-            if (!isAllowed) {
+        if (item.businessTypes && Array.isArray(item.businessTypes) && (businessType || activeModules.length > 0)) {
+            // Support comma-separated business types (split and trim)
+            const storeTypes = businessType ? businessType.split(',').map(t => t.trim()) : [];
+
+            // Item is allowed if AT LEAST ONE of the store's business types is in the item's allowed list
+            // OR if any of the active subscription modules (normalized) matches
+            const isAllowedByType = storeTypes.some(type => item.businessTypes.includes(type));
+
+            // Map common module codes to full business type names for matching
+            const moduleToTypeMap: Record<string, string> = {
+                'RETAIL': 'Retail Pharmacy',
+                'WHOLESALE': 'Wholesale Pharmacy',
+                'HOSPITAL': 'Hospital-based Pharmacy',
+                'MULTICHAIN': 'Multi-store Chain'
+            };
+
+            const isAllowedByModule = activeModules.some(mod => {
+                const typeName = moduleToTypeMap[mod.toUpperCase()];
+                return typeName && item.businessTypes.includes(typeName);
+            });
+
+            if (!isAllowedByType && !isAllowedByModule) {
                 return false;
             }
         }
@@ -136,7 +156,7 @@ function NavItem({ item, isOpen, expanded, onToggle }: any) {
     const featureAccess = item.gatedFeature
         ? accessData
         : { hasAccess: true, reason: '', upgradePrompt: '', requiredModules: [], isCore: false }
-        
+
     const isLocked = !featureAccess.hasAccess
 
     const hasSubItems = item.subItems && Array.isArray(item.subItems) && item.subItems.length > 0

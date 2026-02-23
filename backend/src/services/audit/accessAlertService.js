@@ -48,25 +48,14 @@ class AccessAlertService {
             const alert = await prisma.alert.create({
                 data: {
                     storeId,
-                    category: 'SECURITY',
                     type: 'access_security',
-                    severity: alertConfig.severity,
+                    severity: alertConfig.severity === 'HIGH' ? 'WARNING' : (alertConfig.severity === 'MEDIUM' || alertConfig.severity === 'LOW' ? 'INFO' : alertConfig.severity),
                     priority: alertConfig.priority,
                     title: alertConfig.title,
-                    description: alertConfig.description,
+                    description: `${alertConfig.description}${metadata.accessLogId ? ` (Log ID: ${metadata.accessLogId})` : ''}`,
                     source: 'access_log',
                     relatedType: 'access_log',
                     relatedId: metadata.accessLogId,
-                    actionUrl: `/audit/access?highlight=${metadata.accessLogId}`,
-                    actionLabel: 'View Access Log',
-                    metadata: {
-                        userId,
-                        eventType,
-                        ipAddress,
-                        loginMethod,
-                        ...metadata
-                    },
-                    channels: ['IN_APP'],
                     status: 'NEW'
                 }
             });

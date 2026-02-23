@@ -104,9 +104,10 @@ class DrugService {
             const drug = await prisma.drug.create({
                 data: {
                     storeId,
-                    name,
+                    name: name || otherData.drugName || 'Unknown Medicine',
                     ingestionStatus: processedSaltLinks.length > 0 ? 'ACTIVE' : 'SALT_PENDING',
                     ...otherData,
+                    gstRate: parseFloat(otherData.gstRate || 12),
                     saltLinks: processedSaltLinks.length > 0 ? {
                         create: processedSaltLinks
                     } : undefined

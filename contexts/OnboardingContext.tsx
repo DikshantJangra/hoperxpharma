@@ -4,7 +4,9 @@ import { createContext, useContext, useState, useEffect, useCallback, ReactNode 
 import { onboardingApi } from "@/lib/api/onboarding";
 
 export interface StoreIdentityData {
-    pharmacyName: string;
+    storeName: string;
+    pharmacyName?: string;
+    displayName?: string;
     businessType: string[]; // Changed to array to support multiple types
     address: string;
     city: string;
@@ -12,7 +14,6 @@ export interface StoreIdentityData {
     state: string;
     landmark: string;
     storeLogo: string;
-    displayName: string;
     phoneNumber: string;
     email: string;
     ownerFirstName?: string;

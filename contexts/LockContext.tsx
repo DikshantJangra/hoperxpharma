@@ -91,7 +91,7 @@ function LockScreen({ user, unlock, error, setError, onLogout }: any) {
     const [pin, setPin] = useState("");
     const [shake, setShake] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
-    const [avatarUrl, setAvatarUrl] = useState<string | null>(user.avatarUrl || user.profilePic || user.faceDataUrl || null);
+    const [avatarUrl, setAvatarUrl] = useState<string | null>(user.avatarUrl || user.profilePic || null);
 
     // Store Switching State
     const [showStoreSelector, setShowStoreSelector] = useState(false);
@@ -106,11 +106,11 @@ function LockScreen({ user, unlock, error, setError, onLogout }: any) {
 
     // Sync avatar from user prop if it changes
     useEffect(() => {
-        const freshAvatar = user.avatarUrl || user.profilePic || user.faceDataUrl;
+        const freshAvatar = user.avatarUrl || user.profilePic;
         if (freshAvatar) {
             setAvatarUrl(freshAvatar);
         }
-    }, [user.avatarUrl, user.profilePic, user.faceDataUrl]);
+    }, [user.avatarUrl, user.profilePic]);
 
     // Fetch fresh avatar if none exists
     useEffect(() => {

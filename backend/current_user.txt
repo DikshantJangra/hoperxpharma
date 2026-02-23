@@ -1,0 +1,55 @@
+model User {
+  id                            String                   @id @default(cuid())
+  email                         String                   @unique
+  phoneNumber                   String                   @unique
+  passwordHash                  String
+  firstName                     String
+  lastName                      String
+  role                          UserRole                 @default(PHARMACIST)
+  approvalPin                   String?
+  isActive                      Boolean                  @default(true)
+  pinHash                       String?
+  pinAttempts                   Int                      @default(0)
+  pinLockedUntil                DateTime?
+  lastLoginAt                   DateTime?
+  faceDataUrl                   String?
+  hourlyRate                    Decimal?                 @db.Decimal(10, 2)
+  monthlyRate                   Decimal?                 @db.Decimal(10, 2)
+  shiftId                       String?
+  joiningDate                   DateTime?
+  emergencyContactName          String?
+  emergencyContactPhone         String?
+  employeeId                    String?                  @unique
+  createdAt                     DateTime                 @default(now())
+  updatedAt                     DateTime                 @updatedAt
+  deletedAt                     DateTime?
+  signatureUrl                  String?
+  preferences                   Json?
+  storeUsers                    StoreUser[]
+  auditLogs                     AuditLog[]
+  accessLogs                    AccessLog[]
+  onboarding                    OnboardingProgress?
+  returnsRequested              SupplierReturn[]         @relation("ReturnRequester")
+  returnsApproved               SupplierReturn[]         @relation("ReturnApprover")
+  refundsApproved               SaleRefund[]             @relation("RefundApprover")
+  userRoles                     UserRoleAssignment[]
+  adminPin                      AdminPin?
+  grns                          GoodsReceivedNote[]
+  savedFilters                  SavedFilter[]
+  avatars                       UserAvatar[]
+  alertPreferences              AlertPreference[]
+  attendanceLogs                AttendanceLog[]
+  documents                     StaffDocument[]
+  performanceMetrics            PerformanceMetric[]
+  shift                         Shift?                   @relation(fields: [shiftId], references: [id])
+  consolidatedInvoicesCreated   ConsolidatedInvoice[]    @relation("ConsolidatedInvoiceCreator")
+  consolidatedInvoicesConfirmed ConsolidatedInvoice[]    @relation("ConsolidatedInvoiceConfirmer")
+  supplierInvoicePayments       SupplierInvoicePayment[]
+  saltsCreated                  Salt[]                   @relation("SaltCreator")
+  drugsConfirmed                Drug[]                   @relation("DrugConfirmer")
+  saltMappingAudits             SaltMappingAudit[]
+
+  @@index([email])
+  @@index([phoneNumber])
+  @@index([deletedAt])
+}

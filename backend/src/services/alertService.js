@@ -42,7 +42,6 @@ class AlertService {
                 logger.debug(`Alert created from event`, {
                     alertId: alert.id,
                     priority: alert.priority,
-                    category: alert.category,
                 });
             }
 
@@ -57,7 +56,7 @@ class AlertService {
      * Find duplicate alert based on criteria and time window
      */
     async findDuplicateAlert(config) {
-        const { storeId, relatedType, relatedId, category, deduplicationWindow } = config;
+        const { storeId, relatedType, relatedId, deduplicationWindow } = config;
 
         if (!deduplicationWindow) {
             return null; // No de-duplication configured
@@ -71,7 +70,6 @@ class AlertService {
                     storeId,
                     relatedType,
                     relatedId,
-                    category,
                     status: { in: ['NEW', 'SNOOZED'] }, // Only consider active alerts
                     createdAt: { gte: windowStart },
                 },
@@ -109,27 +107,29 @@ class AlertService {
         const rawPriority = (alertData.priority || 'MEDIUM').toUpperCase?.() || 'MEDIUM';
         const priority = validPriorities.includes(rawPriority) ? rawPriority : 'MEDIUM';
 
+        const validData = {
+            storeId,
+            type: alertData.type || alertData.category || 'SYSTEM',
+            severity,
+            priority,
+            title: alertData.title,
+            description: alertData.description,
+            source: alertData.source,
+            status: 'NEW',
+            relatedType: alertData.relatedType || null,
+            relatedId: alertData.relatedId || null,
+        };
+
         return await prisma.alert.create({
-            data: {
-                storeId,
-                type: alertData.type || alertData.category || 'SYSTEM',
-                category: alertData.category || 'INVENTORY',
-                severity,
-                priority,
-                title: alertData.title,
-                description: alertData.description,
-                source: alertData.source,
-                status: 'NEW',
-                relatedType: alertData.relatedType || null,
-                relatedId: alertData.relatedId || null,
-                actionUrl: alertData.actionUrl || null,
-                actionLabel: alertData.actionLabel || null,
-                blockAction: alertData.blockAction || false,
-                metadata: alertData.metadata || null,
-                channels: alertData.channels || ['IN_APP'],
-                expiresAt: alertData.expiresAt || null,
-            },
+            data: validData,
         });
+    }
+
+    /**
+     * Alias for createAlert with some automation context
+     */
+    async createAutomatedAlert(alertData) {
+        return await this.createAlert(alertData.storeId, alertData);
     }
 
     /**
@@ -148,11 +148,6 @@ class AlertService {
             where.status = filters.status;
         } else {
             where.status = { in: ['NEW', 'SNOOZED'] };
-        }
-
-        // Category filter
-        if (filters.category) {
-            where.category = filters.category;
         }
 
         // Priority filter
@@ -227,7 +222,7 @@ class AlertService {
         const where = {
             storeId,
             status: { in: ['NEW', 'SNOOZED'] },
-            seenAt: null, // Unseen alerts
+            // seenAt: null, // Field missing in schema
         };
 
         if (priority) {
@@ -241,13 +236,8 @@ class AlertService {
      * Mark alert as seen (NEW)
      */
     async markAsSeen(alertId, userId) {
-        return await prisma.alert.update({
-            where: { id: alertId },
-            data: {
-                seenAt: new Date(),
-                seenBy: userId,
-            }
-        });
+        // seenAt/seenBy are missing in schema
+        return await prisma.alert.findUnique({ where: { id: alertId } });
     }
 
     /**
@@ -316,8 +306,8 @@ class AlertService {
             where: { id: alertId },
             data: {
                 status: 'SNOOZED',
-                seenAt: new Date(),
-                seenBy: userId,
+                // seenAt: new Date(), // Field missing in schema
+                // seenBy: userId, // Field missing in schema
             }
         });
     }

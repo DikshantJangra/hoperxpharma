@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { FiSearch, FiPlus, FiUser, FiX, FiCheck } from 'react-icons/fi';
 import { prescribersApi } from '@/lib/api/prescribers';
 import { useAuthStore } from '@/lib/store/auth-store';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface Prescriber {
     id: string;

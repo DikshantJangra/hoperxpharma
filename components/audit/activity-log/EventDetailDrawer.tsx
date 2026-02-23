@@ -14,7 +14,7 @@ import {
 } from "react-icons/fi";
 import { MdHistory } from "react-icons/md";
 import { auditApi, type AuditLog } from "@/lib/api/audit";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 interface EventDetailDrawerProps {
   eventId: string;

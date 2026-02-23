@@ -140,23 +140,19 @@ export const useAuthStore = create<AuthState>()(
             },
 
             checkAuth: async () => {
+                console.log('[AUTH_STORE] checkAuth called');
                 let token = tokenManager.getAccessToken();
+                console.log('[AUTH_STORE] Initial token check:', { hasToken: !!token });
 
                 if (!token) {
-                    // Check for logged_in cookie (indicates prior successful auth)
-                    const hasLoggedInCookie = typeof document !== 'undefined' &&
-                        document.cookie.includes('logged_in=true');
-
-                    if (!hasLoggedInCookie) {
-                        set({ isAuthenticated: false, user: null, primaryStore: null, hasStore: false, permissions: [], isLoading: false });
-                        return;
-                    }
-
-                    console.log('No access token - attempting synchronized refresh...');
+                    // Always try to refresh if we don't have a token.
+                    // This will check httpOnly cookies on the backend.
+                    console.log('[AUTH_STORE] No access token - attempting synchronized refresh...');
                     try {
                         // synchronized refresh (handles race conditions)
                         await ensureValidToken();
                         token = tokenManager.getAccessToken();
+                        console.log('[AUTH_STORE] After refresh attempt:', { hasToken: !!token });
                     } catch (refreshError: any) {
                         const isNetError = isNetworkError(refreshError) || isTimeoutError(refreshError);
 
@@ -176,17 +172,19 @@ export const useAuthStore = create<AuthState>()(
                 }
 
                 if (!token) {
-                    console.log('No token available after refresh');
+                    console.log('[AUTH_STORE] No token available after refresh - setting unauthenticated');
                     set({ isAuthenticated: false, user: null, primaryStore: null, hasStore: false, permissions: [], isLoading: false });
                     return;
                 }
 
                 try {
+                    console.log('[AUTH_STORE] Fetching user profile...');
                     // Fetch complete user profile with store data
                     const userProfile = await userApi.getUserProfile();
                     const primaryStore = getPrimaryStore(userProfile);
                     const hasStore = !!(userProfile.storeUsers && userProfile.storeUsers.length > 0);
                     const isOnboardingComplete = userProfile.onboarding?.isComplete || false;
+                    console.log('[AUTH_STORE] Profile fetched:', { hasStore, isOnboardingComplete, userId: userProfile.id });
 
                     // Ensure cookie is set
                     authApi.setLoggedInCookie();
@@ -211,11 +209,12 @@ export const useAuthStore = create<AuthState>()(
                         permissions,
                         isLoading: false
                     });
-                    console.log('Auth check successful - user authenticated');
+                    console.log('[AUTH_STORE] Auth check successful - user authenticated');
                 } catch (error: any) {
                     // If profile fetch fails, token might be invalid
                     const isNetError = isNetworkError(error) || isTimeoutError(error);
                     const isRateLimit = error?.status === 429;
+                    console.error('[AUTH_STORE] Profile fetch error:', { isNetError, isRateLimit, error: error?.message });
 
                     if (isNetError) {
                         console.warn('Network error during profile fetch, will retry on next request');

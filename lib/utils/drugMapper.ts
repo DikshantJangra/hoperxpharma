@@ -39,7 +39,7 @@ export function mapDrugToDetailPanel(drug: any) {
         generic: drug.genericName || null,
         manufacturer: drug.manufacturer || null,
         sku: drug.id,
-        hsn: drug.hsnCode || 'N/A',
+        hsn: drug.hsnCodeRef?.code || drug.hsnCodeId || 'N/A',
         gstRate: drug.gstRate || 0,
         baseUnit: drug.baseUnit,
         displayUnit: drug.displayUnit,

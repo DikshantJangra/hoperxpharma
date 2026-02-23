@@ -1,18 +1,18 @@
 /**
  * Platform Configuration Service
- * Manages platform-wide settings like SMTP configuration for magic links
+ * Manages platform-wide settings for system emails (magic links, etc.)
+ * OAuth-only — SMTP support removed.
  */
 
-const nodemailer = require('nodemailer');
 const prisma = require('../db/prisma');
-const { encryptSMTPPassword, decryptSMTPPassword } = require('../utils/encryption');
 const logger = require('../config/logger');
+const { google } = require('googleapis');
 
 const PLATFORM_EMAIL_CONFIG_ID = 'platform_email';
 
 class PlatformConfigService {
     /**
-     * Get platform email configuration (with masked password)
+     * Get platform email configuration
      * @returns {Promise<Object|null>} Email config or null if not configured
      */
     async getEmailConfig() {
@@ -24,78 +24,21 @@ class PlatformConfigService {
             return null;
         }
 
-        // Return config with masked password
         return {
             id: config.id,
-            smtpHost: config.smtpHost,
-            smtpPort: config.smtpPort,
-            smtpUser: config.smtpUser,
-            smtpFromName: config.smtpFromName,
-            useTLS: config.useTLS,
+            authMethod: config.authMethod,
+            gmailEmail: config.gmailEmail,
             isActive: config.isActive,
+            connectedAt: config.connectedAt,
             lastTestedAt: config.lastTestedAt,
             lastTestResult: config.lastTestResult,
             createdAt: config.createdAt,
             updatedAt: config.updatedAt,
-            // Password masked for security
-            hasPassword: !!config.smtpPasswordEncrypted
         };
     }
 
     /**
-     * Set platform email configuration
-     * @param {Object} emailConfig - Email configuration
-     * @returns {Promise<Object>} Created/updated config (masked password)
-     */
-    async setEmailConfig(emailConfig) {
-        const {
-            smtpHost = 'smtp.gmail.com',
-            smtpPort = 587,
-            smtpUser,
-            smtpPassword,
-            smtpFromName = 'HopeRxPharma',
-            useTLS = true
-        } = emailConfig;
-
-        if (!smtpUser || !smtpPassword) {
-            throw new Error('SMTP user and password are required');
-        }
-
-        // Encrypt password
-        const smtpPasswordEncrypted = encryptSMTPPassword(smtpPassword);
-
-        // Upsert config (create or update)
-        const config = await prisma.platformEmailConfig.upsert({
-            where: { id: PLATFORM_EMAIL_CONFIG_ID },
-            update: {
-                smtpHost,
-                smtpPort,
-                smtpUser,
-                smtpPasswordEncrypted,
-                smtpFromName,
-                useTLS,
-                isActive: false, // Needs testing before activation
-                lastTestResult: null
-            },
-            create: {
-                id: PLATFORM_EMAIL_CONFIG_ID,
-                smtpHost,
-                smtpPort,
-                smtpUser,
-                smtpPasswordEncrypted,
-                smtpFromName,
-                useTLS,
-                isActive: false
-            }
-        });
-
-        logger.info('Platform email config updated', { smtpUser, smtpHost });
-
-        return this.getEmailConfig();
-    }
-
-    /**
-     * Test SMTP connection
+     * Test Gmail OAuth connection
      * @returns {Promise<{success: boolean, message: string}>}
      */
     async testConnection() {
@@ -106,55 +49,51 @@ class PlatformConfigService {
         if (!config) {
             return {
                 success: false,
-                message: 'Email not configured. Please save configuration first.'
+                message: 'Email not configured. Please connect your Gmail account first.'
+            };
+        }
+
+        if (!config.gmailRefreshToken) {
+            return {
+                success: false,
+                message: 'Gmail OAuth not connected. Please authorize your Gmail account.'
             };
         }
 
         try {
-            const password = decryptSMTPPassword(config.smtpPasswordEncrypted);
-
-            const transporter = nodemailer.createTransport({
-                host: config.smtpHost,
-                port: config.smtpPort,
-                secure: config.smtpPort === 465,
-                auth: {
-                    user: config.smtpUser,
-                    pass: password
-                },
-                tls: {
-                    rejectUnauthorized: false
-                },
-                connectionTimeout: 15000, // 15 seconds timeout
-                socketTimeout: 15000
+            // Test OAuth by refreshing token
+            const oauth2Client = new google.auth.OAuth2(
+                process.env.GMAIL_CLIENT_ID,
+                process.env.GMAIL_CLIENT_SECRET,
+                process.env.GMAIL_REDIRECT_URI
+            );
+            oauth2Client.setCredentials({
+                refresh_token: config.gmailRefreshToken,
             });
 
-            // Verify connection with timeout
-            const timeoutPromise = new Promise((_, reject) =>
-                setTimeout(() => reject(new Error('Connection timed out after 15 seconds')), 15000)
-            );
+            const { credentials } = await oauth2Client.refreshAccessToken();
 
-            await Promise.race([transporter.verify(), timeoutPromise]);
-
-            // Update config with test result
+            // Update config with test result and new tokens
             await prisma.platformEmailConfig.update({
                 where: { id: PLATFORM_EMAIL_CONFIG_ID },
                 data: {
                     lastTestedAt: new Date(),
                     lastTestResult: true,
-                    isActive: true
+                    isActive: true,
+                    gmailAccessToken: credentials.access_token,
+                    gmailTokenExpiry: credentials.expiry_date ? new Date(credentials.expiry_date) : null,
                 }
             });
 
-            logger.info('Platform email connection test successful');
+            logger.info('Platform email connection test successful (OAuth)');
 
             return {
                 success: true,
-                message: 'Connection successful! Email is now active.'
+                message: 'Gmail OAuth connection successful! Email is now active.'
             };
         } catch (error) {
             logger.error('Platform email connection test failed:', error);
 
-            // Update config with test failure
             await prisma.platformEmailConfig.update({
                 where: { id: PLATFORM_EMAIL_CONFIG_ID },
                 data: {
@@ -172,61 +111,7 @@ class PlatformConfigService {
     }
 
     /**
-     * Get nodemailer transporter using platform config
-     * @returns {Promise<nodemailer.Transporter|null>}
-     */
-    async getTransporter() {
-        try {
-            // Get config from database
-            const config = await prisma.platformEmailConfig.findUnique({
-                where: { id: PLATFORM_EMAIL_CONFIG_ID }
-            });
-
-            if (!config) {
-                logger.warn('No platform email config found. Please configure at /setup/hrp-2026ml');
-                return null;
-            }
-
-            if (!config.isActive) {
-                logger.warn('Platform email config exists but is not active. Please test the connection at /setup/hrp-2026ml');
-                return null;
-            }
-
-            // Decrypt password
-            let password;
-            try {
-                password = decryptSMTPPassword(config.smtpPasswordEncrypted);
-            } catch (decryptError) {
-                logger.error('Failed to decrypt SMTP password. Check if SMTP_ENCRYPTION_KEY matches:', decryptError.message);
-                return null;
-            }
-
-            // Create transporter
-            const transporter = nodemailer.createTransport({
-                host: config.smtpHost,
-                port: config.smtpPort,
-                secure: config.smtpPort === 465,
-                auth: {
-                    user: config.smtpUser,
-                    pass: password
-                },
-                tls: {
-                    rejectUnauthorized: false
-                },
-                connectionTimeout: 30000, // 30 seconds
-                socketTimeout: 30000
-            });
-
-            logger.info('Created email transporter using platform config', { smtpUser: config.smtpUser });
-            return transporter;
-        } catch (error) {
-            logger.error('Failed to get email transporter:', error);
-            return null;
-        }
-    }
-
-    /**
-     * Get the "from" address for emails
+     * Get the "from" address for platform emails
      * @returns {Promise<string|null>}
      */
     async getFromAddress() {
@@ -234,13 +119,8 @@ class PlatformConfigService {
             where: { id: PLATFORM_EMAIL_CONFIG_ID }
         });
 
-        if (config && config.isActive) {
-            return `${config.smtpFromName} <${config.smtpUser}>`;
-        }
-
-        // Fall back to env vars
-        if (process.env.SMTP_USER) {
-            return process.env.SMTP_FROM || process.env.SMTP_USER;
+        if (config && config.isActive && config.gmailEmail) {
+            return config.gmailEmail;
         }
 
         return null;
@@ -255,12 +135,7 @@ class PlatformConfigService {
             where: { id: PLATFORM_EMAIL_CONFIG_ID }
         });
 
-        if (config && config.isActive) {
-            return true;
-        }
-
-        // Check env fallback
-        return !!(process.env.SMTP_USER && process.env.SMTP_PASSWORD);
+        return !!(config && config.isActive && config.gmailRefreshToken);
     }
 
     /**
@@ -276,7 +151,6 @@ class PlatformConfigService {
             return true;
         } catch (error) {
             if (error.code === 'P2025') {
-                // Record not found
                 return false;
             }
             throw error;

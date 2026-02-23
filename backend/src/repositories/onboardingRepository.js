@@ -30,40 +30,14 @@ class OnboardingRepository {
             const storeId = progress.data?.storeId;
             let connectedEmail = null;
 
-            if (storeId) {
-                const emailAccount = await prisma.emailAccount.findFirst({
-                    where: { storeId, isPrimary: true },
-                    select: { email: true, provider: true, authMethod: true, isActive: true }
-                });
-                if (emailAccount) {
-                    connectedEmail = {
-                        connected: emailAccount.isActive,
-                        provider: emailAccount.provider,
-                        email: emailAccount.email,
-                        authMethod: emailAccount.authMethod
-                    };
-                }
-            }
-
-            // Also check if user has a store already associated (Step 1 might have finished)
+            // Note: EmailAccount has been removed from schema. Email integrations are not fetched anymore.
             const storeUser = await prisma.storeUser.findFirst({
                 where: { userId, isPrimary: true },
                 include: { store: true }
             });
 
             if (storeUser && storeUser.store && !connectedEmail) {
-                const emailAccount = await prisma.emailAccount.findFirst({
-                    where: { storeId: storeUser.storeId, isPrimary: true },
-                    select: { email: true, provider: true, authMethod: true, isActive: true }
-                });
-                if (emailAccount) {
-                    connectedEmail = {
-                        connected: emailAccount.isActive,
-                        provider: emailAccount.provider,
-                        email: emailAccount.email,
-                        authMethod: emailAccount.authMethod
-                    };
-                }
+                // EmailAccount checking removed
             }
 
             const mergedData = { ...progress.data };
@@ -189,10 +163,7 @@ class OnboardingRepository {
                 'name', 'displayName', 'email', 'phoneNumber', 'businessType',
                 'logoUrl', 'addressLine1', 'addressLine2', 'city', 'state',
                 'pinCode', 'landmark', 'is24x7', 'homeDelivery', 'latitude',
-                'longitude', 'geofenceRadius', 'dlNumber', 'gstin', 'whatsapp',
-                'pan', 'featureOverrides', 'bankDetails', 'jurisdiction',
-                'signatureUrl', 'termsAndConditions', 'whatsappMode', 'isDemo',
-                'rxNumberCounter', 'rxNumberFormat', 'rxNumberPrefix'
+                'longitude', 'geofenceRadius', 'dlNumber', 'gstin', 'whatsapp'
             ];
 
             const dbStoreData = {};
@@ -228,7 +199,7 @@ class OnboardingRepository {
                         firstName: storeData.ownerFirstName || (storeData.contactName ? storeData.contactName.split(' ')[0] : undefined),
                         lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
                         phoneNumber: storeData.phoneNumber || undefined,
-                        faceDataUrl: storeData.profilePic || undefined,
+                        // faceDataUrl removed — use UserAvatar for profile pictures
                         approvalPin: storeData.approvalPin || undefined,
                     }
                 });
@@ -242,40 +213,24 @@ class OnboardingRepository {
                 },
             });
 
-            // Save integrations (Email account)
-            if (integrations && integrations.email && integrations.email.connected) {
-                const { encryptSMTPPassword } = require('../utils/encryption');
-                const {
-                    email,
-                    password,
-                    provider,
-                    host,
-                    port,
-                    authMethod,
-                    gmailAccessToken,
-                    gmailRefreshToken,
-                    gmailTokenExpiry,
-                    oauthConnectedAt
-                } = integrations.email;
+            // Assign ADMIN role to the primary user
+            const adminRole = await tx.role.findFirst({
+                where: { name: 'ADMIN', builtIn: true }
+            });
 
-                await tx.emailAccount.create({
+            if (adminRole) {
+                await tx.userRoleAssignment.create({
                     data: {
-                        storeId: store.id,
-                        email,
-                        smtpPasswordEncrypted: password ? encryptSMTPPassword(password) : null,
-                        smtpHost: host || (provider === 'GMAIL' ? 'smtp.gmail.com' : null),
-                        smtpPort: port ? parseInt(port) : 587,
-                        provider: provider || 'GMAIL',
-                        authMethod: authMethod || (gmailAccessToken ? 'OAUTH' : 'PASSWORD'),
-                        gmailAccessToken: gmailAccessToken || null,
-                        gmailRefreshToken: gmailRefreshToken || null,
-                        gmailTokenExpiry: gmailTokenExpiry ? new Date(gmailTokenExpiry) : null,
-                        oauthConnectedAt: oauthConnectedAt ? new Date(oauthConnectedAt) : null,
-                        isPrimary: true,
-                        isVerified: true,
-                        isActive: true
+                        userId,
+                        roleId: adminRole.id,
+                        storeId: store.id
                     }
                 });
+            }
+
+            // Save integrations (Email account removed from schema)
+            if (integrations && integrations.email && integrations.email.connected) {
+                // Email integration saving skipped since EmailAccount model is removed
             }
 
             // Add licenses if provided
@@ -328,16 +283,16 @@ class OnboardingRepository {
                                 status: 'Active',
                                 contactName: supplier.name,
                                 phoneNumber: supplier.phone,
-                                email: supplier.email,
+                                email: supplier.email || null,
                                 whatsapp: supplier.phone,
-                                gstin: supplier.gstin,
-                                dlNumber: supplier.dlNumber,
-                                pan: supplier.pan,
-                                addressLine1: supplier.deliveryArea || supplier.addressLine1,
-                                city: supplier.city,
-                                state: supplier.state,
-                                pinCode: supplier.pinCode,
-                                paymentTerms: supplier.creditTerms,
+                                gstin: supplier.gstin || null,
+                                dlNumber: supplier.dlNumber || null,
+                                pan: supplier.pan || null,
+                                addressLine1: supplier.deliveryArea || supplier.addressLine1 || null,
+                                city: supplier.city || null,
+                                state: supplier.state || null,
+                                pinCode: supplier.pinCode || null,
+                                paymentTerms: supplier.creditTerms || null,
                             },
                         })
                     )
@@ -374,15 +329,20 @@ class OnboardingRepository {
                             // Linking is the priority here
                         } else {
                             // Create new user account if not exists
+                            // Generate unique employeeId with timestamp to avoid collisions
+                            const timestamp = Date.now();
+                            const random = Math.random().toString(36).substring(2, 5).toUpperCase();
+                            const employeeId = `EMP-${timestamp}-${random}`;
+
                             newUser = await tx.user.create({
                                 data: {
                                     email: user.email || `user-${Date.now()}-${Math.random().toString(36).substr(2, 9)}@temp.local`,
-                                    phoneNumber: user.phone || '',
+                                    phoneNumber: user.phone || `TEMP-${Date.now()}${Math.random().toString(36).substring(2, 6)}`,
                                     passwordHash: user.password ? await bcrypt.hash(user.password, 10) : defaultPassword,
                                     firstName: user.firstName,
                                     lastName: user.lastName,
-                                    role: mappedRole,
                                     approvalPin: user.pin,
+                                    employeeId,
                                     isActive: true,
                                 },
                             });
@@ -406,6 +366,20 @@ class OnboardingRepository {
                                     isPrimary: false,
                                 },
                             });
+
+                            // Create RBAC assignment
+                            const roleRecord = await tx.role.findFirst({
+                                where: { name: mappedRole, builtIn: true }
+                            });
+                            if (roleRecord) {
+                                await tx.userRoleAssignment.create({
+                                    data: {
+                                        userId: newUser.id,
+                                        roleId: roleRecord.id,
+                                        storeId: store.id
+                                    }
+                                });
+                            }
                         }
                     })
                 );
@@ -436,7 +410,7 @@ class OnboardingRepository {
                 ? posData.paymentMethods.join(',')
                 : posData?.paymentMethods || 'Cash',
             upiId: posData?.upiId || null,
-            billingType: posData?.billingMode || 'Regular',
+            billingType: posData?.billingType || posData?.billingMode || 'Hybrid',
             printFormat: posData?.receiptFormat || 'A5',
             footerText: posData?.footerText || 'Thank you for your business!',
             autoRounding: posData?.enableRounding !== false,

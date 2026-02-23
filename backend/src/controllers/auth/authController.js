@@ -54,7 +54,7 @@ const signup = asyncHandler(async (req, res) => {
         if (!passwordValidation.valid) {
             return res.status(400).json({
                 success: false,
-                message: 'Password does not meet security requirements',
+                message: passwordValidation.errors.join('. '),
                 errors: passwordValidation.errors
             });
         }

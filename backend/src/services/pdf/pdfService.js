@@ -349,14 +349,12 @@ class PDFService {
                 const refColX = margin + patientColWidth + 10;
                 const refColWidth = pageWidth - margin - refColX;
 
-                const patientName = sale.dispenseForPatient
-                    ? `${sale.dispenseForPatient.firstName} ${sale.dispenseForPatient.lastName || ''}`
-                    : sale.patient
-                        ? `${sale.patient.firstName} ${sale.patient.lastName || ''}`
-                        : 'Walk-in Customer';
+                const patientName = sale.patient
+                    ? `${sale.patient.firstName} ${sale.patient.lastName || ''}`
+                    : 'Walk-in Customer';
 
-                const patientGender = sale.dispenseForPatient?.gender?.[0] || sale.patient?.gender?.[0] || '';
-                const patientPhone = sale.dispenseForPatient?.phoneNumber || sale.patient?.phoneNumber || '';
+                const patientGender = sale.patient?.gender?.[0] || '';
+                const patientPhone = sale.patient?.phoneNumber || '';
 
                 let patientText = patientName;
                 if (patientGender) patientText += ` (${patientGender})`;
@@ -697,25 +695,21 @@ class PDFService {
 
     /**
      * Generate UPI QR Code for payment
-     * @param {Object} store - Store object with bankDetails
+     * @param {Object} store - Store object (with storeBankDetails or legacy bankDetails)
      * @param {number} amount - Payment amount
      * @returns {Promise<string>} - Base64 data URL of QR code
      */
     async generateUPIQRCode(store, amount) {
         try {
             logger.info('=== QR CODE GENERATION ===');
-            logger.info('Store object:', JSON.stringify({
-                id: store?.id,
-                name: store?.name,
-                bankDetails: store?.bankDetails
-            }, null, 2));
+            logger.info('Store:', store?.id, store?.name);
             logger.info('Amount:', amount);
 
-            // Check if UPI ID is configured
-            const upiId = store?.bankDetails?.upiId;
+            // Prefer new StoreBankDetails model, fallback to legacy bankDetails Json
+            const upiId = store?.storeBankDetails?.upiId || store?.bankDetails?.upiId;
             if (!upiId) {
                 logger.info('⚠️ No UPI ID configured, skipping QR code generation');
-                logger.info('Store bankDetails:', store?.bankDetails);
+                logger.info('No UPI ID configured (checked storeBankDetails + bankDetails), skipping QR code');
                 return '';
             }
 

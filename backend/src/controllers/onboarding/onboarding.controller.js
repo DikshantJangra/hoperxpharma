@@ -125,7 +125,8 @@ const saveProgress = asyncHandler(async (req, res) => {
             currentStep: currentStep || existing?.currentStep || 1,
             completedSteps: completedSteps || existing?.completedSteps || [],
             data: mergedData,
-            isComplete: isComplete !== undefined ? isComplete : (existing?.isComplete || false)
+            // once isComplete is true, don't let it go back to false via auto-save
+            isComplete: existing?.isComplete || (isComplete !== undefined ? isComplete : false)
         },
         create: {
             userId: req.user.id,

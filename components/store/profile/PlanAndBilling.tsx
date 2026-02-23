@@ -126,14 +126,15 @@ export default function PlanAndBilling() {
                     const seenPlans = new Set();
                     const retailPlans = plans
                         .filter(p => {
-                            const isRetail = p.name?.toLowerCase().includes('retail');
-                            const isCorrectCycle = p.billingCycle === billingCycle;
-                            if (!isRetail || !isCorrectCycle) return false;
+                            // Match Starter, Growth, or Scale plans
+                            const name = p.name?.toLowerCase() || '';
+                            const isCorePlan = name === 'starter' || name === 'growth' || name === 'scale' || name.includes('retail');
 
-                            const uniqueKey = `${p.displayName}-${p.price}`;
-                            if (seenPlans.has(uniqueKey)) return false;
-                            seenPlans.add(uniqueKey);
-                            return true;
+                            // Since our new simplified model uses a single plan record for both cycles (with price/yearlyPrice)
+                            // we show the plan regardless of billingCycle field if the UI toggle is used,
+                            // or we filter if the DB has separate records.
+                            // In this case, we prefer the single record approach.
+                            return isCorePlan && p.isActive;
                         })
                         .sort((a, b) => parseFloat(a.price) - parseFloat(b.price));
 

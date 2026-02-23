@@ -4,7 +4,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FiRefreshCw, FiShoppingCart, FiCheck, FiX, FiPlus, FiAlertCircle, FiPackage } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { inventoryApi } from '@/lib/api/inventory';
 import { format } from 'date-fns';
 

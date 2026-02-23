@@ -33,17 +33,10 @@ class UnitConversionService {
                 where: { id: drugId },
                 select: {
                     baseUnit: true,
-                    displayUnit: true,
-                    unitConfigurations: {
-                        where: {
-                            OR: [
-                                { childUnit: fromUnit },
-                                { parentUnit: fromUnit }
-                            ]
-                        }
-                    }
+                    displayUnit: true
                 }
             });
+            if (drug) drug.unitConfigurations = [];
 
             if (!drug) {
                 throw new ApiError(404, `Drug not found: ${drugId}`);
@@ -128,18 +121,10 @@ class UnitConversionService {
                 where: { id: drugId },
                 select: {
                     baseUnit: true,
-                    displayUnit: true,
-                    unitConfigurations: {
-                        where: {
-                            childUnit: toUnit,
-                            OR: [
-                                { parentUnit: toUnit },
-                                { childUnit: toUnit }
-                            ]
-                        }
-                    }
+                    displayUnit: true
                 }
             });
+            if (drug) drug.unitConfigurations = [];
 
             if (!drug) {
                 throw new ApiError(404, `Drug not found: ${drugId}`);
@@ -192,10 +177,10 @@ class UnitConversionService {
             const drug = await prisma.drug.findUnique({
                 where: { id: drugId },
                 select: {
-                    baseUnit: true,
-                    unitConfigurations: true
+                    baseUnit: true
                 }
             });
+            if (drug) drug.unitConfigurations = [];
 
             if (!drug) {
                 throw new ApiError(404, `Drug not found: ${drugId}`);
@@ -239,15 +224,10 @@ class UnitConversionService {
             where: { id: drugId },
             select: {
                 baseUnit: true,
-                displayUnit: true,
-                unitConfigurations: {
-                    select: {
-                        parentUnit: true,
-                        childUnit: true
-                    }
-                }
+                displayUnit: true
             }
         });
+        if (drug) drug.unitConfigurations = [];
 
         if (!drug) {
             throw new ApiError(404, `Drug not found: ${drugId}`);
@@ -329,16 +309,11 @@ class UnitConversionService {
             where: { id: drugId },
             select: {
                 baseUnit: true,
-                displayUnit: true,
-                unitConfigurations: {
-                    select: {
-                        parentUnit: true,
-                        childUnit: true,
-                        isDefault: true
-                    }
-                }
+                displayUnit: true
             }
         });
+
+        if (drug) drug.unitConfigurations = [];
 
         if (!drug) {
             throw new ApiError(404, `Drug not found: ${drugId}`);

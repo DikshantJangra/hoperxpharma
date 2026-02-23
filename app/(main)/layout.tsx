@@ -30,9 +30,10 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     const [expandedItems, setExpandedItems] = useState<string[]>([])
     const { permissions, isAuthenticated, hasStore, isOnboardingComplete, isLoading, isLoggingOut, primaryStore } = useAuthStore()
     const { shouldShow, subscriptionData, markAsShown } = useWelcomeExperience();
-    const { daysRemaining } = useBillingState();
+    const { daysRemaining, isPaid } = useBillingState();
 
-    const isExpired = daysRemaining <= 0;
+    // An active paid subscription should NEVER show the expiry modal
+    const isExpired = !isPaid && daysRemaining <= 0;
     const isNotOnBillingPage = pathname ? !pathname.includes('/store/billing') : true;
     const showExpiryModal = isExpired && isNotOnBillingPage && !isLoading;
 

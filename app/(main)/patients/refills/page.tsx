@@ -6,7 +6,7 @@ import { MdLocalPharmacy, MdWhatsapp } from "react-icons/md";
 import { patientsApi } from "@/lib/api/patients";
 import { useAuthStore } from "@/lib/store/auth-store";
 import RefillModal from "@/components/patients/RefillModal";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 
 const RefillCardSkeleton = () => (
     <div className="bg-white border border-[#e2e8f0] rounded-xl p-6 animate-pulse">

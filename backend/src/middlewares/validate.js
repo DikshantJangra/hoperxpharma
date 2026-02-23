@@ -28,7 +28,7 @@ const validate = (schema, source = 'body') => {
 
                     return next(
                         ApiError.unprocessableEntity(
-                            `Validation failed: ${formattedErrors.map((e) => `${e.field}: ${e.message}`).join(', ')}`,
+                            formattedErrors.map((e) => `${e.message}`).join(', '),
                             formattedErrors
                         )
                     );
@@ -52,7 +52,7 @@ const validate = (schema, source = 'body') => {
 
                 return next(
                     ApiError.unprocessableEntity(
-                        `Validation failed: ${formattedErrors.map((e) => `${e.field}: ${e.message}`).join(', ')}`,
+                        formattedErrors.map((e) => `${e.message}`).join(', '),
                         formattedErrors
                     )
                 );

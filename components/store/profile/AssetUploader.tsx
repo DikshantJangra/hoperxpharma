@@ -134,10 +134,14 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
 
             // Step 1: Request presigned URL
             let requestEndpoint = '';
+            let processEndpoint = '';
+            
             if (mode === 'store') {
                 requestEndpoint = `/stores/${storeId}/${type}/upload-request`;
+                processEndpoint = `/stores/${storeId}/${type}/process`;
             } else {
                 requestEndpoint = `/onboarding/${type}/upload-request`;
+                processEndpoint = `/onboarding/${type}/process`;
             }
 
             const requestResponse = await apiClient.post(requestEndpoint, {
@@ -160,13 +164,6 @@ export default function AssetUploader({ type, currentUrl, onUploadComplete, stor
             }
 
             // Step 3: Process upload
-            let processEndpoint = '';
-            if (mode === 'store') {
-                processEndpoint = `/stores/${storeId}/${type}/process`;
-            } else {
-                processEndpoint = `/onboarding/${type}/process`;
-            }
-
             const processResponse = await apiClient.post(processEndpoint, { tempKey, fileName: file.name });
             const { data: { url } } = processResponse;
 

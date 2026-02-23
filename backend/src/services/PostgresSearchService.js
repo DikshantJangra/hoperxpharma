@@ -145,8 +145,8 @@ class PostgresSearchService {
      */
     async getIndexStats() {
         try {
-            const count = await prisma.medicineMaster.count();
-            
+            const count = await prisma.drug.count();
+
             return {
                 name: 'medicines',
                 numDocuments: count,

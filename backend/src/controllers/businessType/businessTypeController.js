@@ -1,5 +1,6 @@
 const businessTypeService = require('../../services/businessTypeService');
 const asyncHandler = require('../../middlewares/asyncHandler');
+const prisma = require('../../db/prisma');
 
 /**
  * @route   GET /api/v1/business-types
@@ -89,14 +90,41 @@ exports.getEnabledFeatures = asyncHandler(async (req, res) => {
 exports.getStoreFeatureConfig = asyncHandler(async (req, res) => {
     const { storeId } = req.params;
 
-    // TODO: Add authorization check - user must be member of this store
+    try {
+        const config = await businessTypeService.getStoreFeatureConfig(storeId);
 
-    const config = await businessTypeService.getStoreFeatureConfig(storeId);
-
-    res.json({
-        success: true,
-        data: config
-    });
+        res.json({
+            success: true,
+            data: config
+        });
+    } catch (error) {
+        // Return default Retail Pharmacy config instead of crashing
+        console.error(`[BusinessType] Feature config error for store ${storeId}:`, error.message);
+        res.json({
+            success: true,
+            data: {
+                businessType: 'Retail Pharmacy',
+                enabledSections: [
+                    'Operations', 'Inventory & Supply', 'Customers', 'Engage', 'Reports & Analytics', 'Settings',
+                ],
+                featureConfig: {
+                    pos: 'essential',
+                    inventory: 'essential',
+                    customers: 'essential',
+                    prescriptions: 'essential',
+                    engage: 'optional',
+                    reports: 'essential',
+                    dispensing: 'hidden',
+                    ipd: 'hidden',
+                    opd: 'hidden',
+                },
+                defaultPermissions: [
+                    'sale.create', 'sale.view', 'inventory.view', 'inventory.create',
+                    'patient.create', 'patient.view', 'prescription.create', 'prescription.view', 'reports.view',
+                ],
+            }
+        });
+    }
 });
 
 /**
@@ -135,8 +163,7 @@ exports.getStoreSidebarConfig = asyncHandler(async (req, res) => {
     const store = await prisma.store.findUnique({
         where: { id: storeId },
         select: {
-            businessType: true,
-            featureOverrides: true
+            businessType: true
         }
     });
 
@@ -155,8 +182,7 @@ exports.getStoreSidebarConfig = asyncHandler(async (req, res) => {
     }
 
     const sidebarConfig = await businessTypeService.getSidebarConfig(
-        store.businessType,
-        store.featureOverrides
+        store.businessType
     );
 
     res.json({

@@ -73,7 +73,7 @@ export default function EditDrugModal({ drugId, isOpen, onClose, onSuccess }: Ed
                 form: drug.form || '',
                 manufacturer: drug.manufacturer || '',
                 schedule: drug.schedule || '',
-                hsnCode: drug.hsnCode || '',
+                hsnCode: drug.hsnCodeRef?.code || drug.hsnCode || '',
                 gstRate: parseFloat(drug.gstRate) || 12,
                 requiresPrescription: drug.requiresPrescription || false,
                 defaultUnit: drug.defaultUnit || 'Strips',

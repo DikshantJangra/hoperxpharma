@@ -108,7 +108,7 @@ export function ConfirmationSection({
                             <span>PRICE_PAID</span>
                         </div>
                         <span className="text-white font-bold text-lg">
-                            {subscriptionData?.amount ? `${subscriptionData.currency === 'INR' ? '₹' : subscriptionData.currency}${parseFloat(subscriptionData.amount.toString()).toLocaleString()}` : '--'}
+                            {subscriptionData?.amount ? `${subscriptionData.currency === 'INR' ? '₹' : subscriptionData.currency}${parseFloat(subscriptionData.amount.toString()).toLocaleString()}/mo` : '--'}
                         </span>
                     </div>
 

@@ -49,8 +49,8 @@ export const BUSINESS_VERTICALS: Record<string, BusinessVertical> = {
         bgColor: 'bg-emerald-50',
         borderColor: 'border-emerald-200',
         pricing: {
-            display: 'Starting from ₹799',
-            entry: 799,
+            display: 'Starting from ₹999',
+            entry: 999,
             model: 'fixed',
             unit: 'per month',
         },

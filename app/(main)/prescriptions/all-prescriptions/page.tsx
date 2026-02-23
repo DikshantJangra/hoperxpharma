@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { FiSearch, FiPlus, FiClock, FiUser, FiAlertCircle, FiFileText, FiEdit, FiRefreshCw, FiCheck, FiTrash2, FiMenu, FiX, FiShoppingCart } from 'react-icons/fi';
 import { RiCapsuleLine } from 'react-icons/ri';
-import toast, { Toaster } from 'react-hot-toast';
+import { toast, Toaster } from "sonner";
 import { prescriptionApi } from '@/lib/api/prescriptions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 

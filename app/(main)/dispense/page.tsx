@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { FiCommand, FiArrowRight } from "react-icons/fi";
-import { toast } from 'react-hot-toast';
+import { toast } from "sonner";
 import QueueTabs, { DispenseStep } from "@/components/dispense/QueueTabs";
 import QueueList from "@/components/dispense/QueueList";
 import DispenseDetailPanel from "@/components/dispense/DispenseDetailPanel";

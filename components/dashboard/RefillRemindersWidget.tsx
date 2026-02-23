@@ -5,7 +5,7 @@ import { FiClock, FiCheck, FiSend, FiRefreshCw, FiAlertCircle } from 'react-icon
 import { patientsApi } from '@/lib/api/patients';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store/auth-store';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { usePremiumTheme } from "@/lib/hooks/usePremiumTheme";
 
 interface RefillItem {

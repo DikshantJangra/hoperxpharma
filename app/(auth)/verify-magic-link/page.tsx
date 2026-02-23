@@ -1,10 +1,15 @@
 "use client";
 
 import { useEffect, useState, useRef, Suspense } from 'react';
+import { toast } from "sonner";
 import { useRouter, useSearchParams } from 'next/navigation';
+import { toast } from "sonner";
 import { useAuthStore } from '@/lib/store/auth-store';
+import { toast } from "sonner";
 import { apiClient, tokenManager } from '@/lib/api/client';
+import { toast } from "sonner";
 import { authApi } from '@/lib/api/auth';
+import { toast } from "sonner";
 
 function VerifyContent() {
     const router = useRouter();

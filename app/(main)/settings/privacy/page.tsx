@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { FiDownload, FiTrash2, FiShield, FiCheckCircle } from 'react-icons/fi';
 import { HiOutlineExclamationTriangle } from 'react-icons/hi2';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { tokenManager, apiClient } from '@/lib/api/client';
 
 export default function PrivacySettingsPage() {

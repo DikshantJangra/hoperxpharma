@@ -9,6 +9,7 @@ const eventBus = require('../../events/eventBus');
 const { AUTH_EVENTS } = require('../../events/eventTypes');
 const accessLogService = require('../audit/accessLogService');
 const magicLinkService = require('./magicLinkService');
+const { deriveEffectiveRole } = require('../../utils/rbac-utils');
 
 /**
  * Authentication Service - Business logic for authentication
@@ -24,11 +25,8 @@ class AuthService {
         // Normalize email to lowercase for case-insensitive comparison
         const normalizedEmail = email.toLowerCase().trim();
 
-        // Enforce real phoneNumber - placeholder generation removed as frontend now collects it
-        const phoneNumber = userData.phoneNumber;
-        if (!phoneNumber) {
-            throw ApiError.badRequest('Phone number is required');
-        }
+        // Generate placeholder phone number for now (will be updated during onboarding)
+        const phoneNumber = `TEMP-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
 
         // Check if user already exists
         const existingUser = await userRepository.existsByEmailOrPhone(normalizedEmail, phoneNumber);
@@ -37,11 +35,22 @@ class AuthService {
         }
 
         // Check if this is the first user in the system
-        const allUsers = await userRepository.findAll();
-        const isFirstUser = allUsers.length === 0;
+        const isFirstUser = (await userRepository.countActive()) === 0;
+
+        // Generate robust sequential employee ID
+        const employeeId = await userRepository.generateNextEmployeeId();
 
         // Hash password
         const passwordHash = await bcrypt.hash(password, 10);
+
+        // SEND VERIFICATION EMAIL FIRST: Check if email is valid before creating user
+        try {
+            await magicLinkService.sendMagicLink(normalizedEmail, 'signup');
+            logger.info(`Verification magic link sent to ${normalizedEmail} for new password account`);
+        } catch (emailError) {
+            logger.error(`Failed to send verification email to ${normalizedEmail}:`, emailError);
+            throw ApiError.badRequest('Failed to send verification email. Please check your email address and try again.');
+        }
 
         // Determine user role:
         // - If role is explicitly provided (e.g., when admin adds staff), use that
@@ -56,27 +65,42 @@ class AuthService {
             passwordHash,
             firstName,
             lastName,
-            role: userRole,
+            employeeId,
         });
 
-        // SEND VERIFICATION EMAIL: Essential for premium apps
+        // Create initial RBAC role assignment (for future transition)
         try {
-            await magicLinkService.sendMagicLink(normalizedEmail, 'signup');
-            logger.info(`Verification magic link sent to ${normalizedEmail} for new password account`);
-        } catch (emailError) {
-            // We log the error but don't fail the signup because the user is already created
-            // They can requested another link from the login page later
-            logger.error(`Failed to send verification email to ${normalizedEmail}:`, emailError);
+            const prisma = require('../../db/prisma');
+            const roleRecord = await prisma.role.findFirst({
+                where: { name: userRole, builtIn: true }
+            });
+            if (roleRecord) {
+                await prisma.userRoleAssignment.create({
+                    data: {
+                        userId: user.id,
+                        roleId: roleRecord.id,
+                        storeId: null // Global assignment for owner
+                    }
+                });
+            }
+        } catch (rbacError) {
+            logger.error(`Failed to create RBAC assignment during signup: ${rbacError.message}`);
         }
 
-        // Generate tokens
-        const tokens = generateTokens(user.id, user.role);
+        // Generate tokens (dual-read)
+        // We use the determined userRole directly here because deriveEffectiveRole
+        // depends on the database relationship being populated, which the raw 'user' object might not have yet
+        const effectiveRole = userRole;
+        const tokens = generateTokens(user.id, effectiveRole);
 
-        logger.info(`New user registered: ${user.email} (role: ${user.role}, firstUser: ${isFirstUser})`);
+        logger.info(`New user registered: ${user.email} (role: ${effectiveRole}, employeeId: ${user.employeeId}, firstUser: ${isFirstUser})`);
 
-        // Return clean user object
+        // Return clean user object with role
         return {
-            user: JSON.parse(JSON.stringify(user)),
+            user: {
+                ...JSON.parse(JSON.stringify(user)),
+                role: effectiveRole
+            },
             ...tokens,
         };
     }
@@ -124,8 +148,9 @@ class AuthService {
             throw ApiError.unauthorized(MESSAGES.AUTH.INVALID_CREDENTIALS);
         }
 
-        // Generate tokens
-        const tokens = generateTokens(user.id, user.role);
+        // Generate tokens (dual-read)
+        const effectiveRole = deriveEffectiveRole(user);
+        const tokens = generateTokens(user.id, effectiveRole);
 
         // Fetch user permissions
         const permissionService = require('../permissionService');
@@ -158,7 +183,10 @@ class AuthService {
         const { passwordHash, pinHash, ...userWithoutPassword } = user;
 
         return {
-            user: userWithoutPassword,
+            user: {
+                ...userWithoutPassword,
+                role: effectiveRole
+            },
             permissions, // Include permissions array
             ...tokens,
         };
@@ -191,8 +219,9 @@ class AuthService {
                 throw ApiError.forbidden('Account is inactive. Please contact support.');
             }
 
-            // Generate new tokens
-            const tokens = generateTokens(user.id, user.role);
+            // Generate new tokens (dual-read)
+            const effectiveRole = deriveEffectiveRole(user);
+            const tokens = generateTokens(user.id, effectiveRole);
             logger.info(`New tokens generated for user: ${user.email}`);
 
             return tokens;

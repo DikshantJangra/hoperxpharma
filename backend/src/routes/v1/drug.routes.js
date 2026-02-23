@@ -391,27 +391,12 @@ router.get('/:id/units', async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    // Get drug with unit configurations (relation) and batches for tabletsPerStrip
+    // Get drug - use include without select to get all fields
     const drug = await prisma.drug.findUnique({
       where: { id },
-      select: {
-        id: true,
-        name: true,
-        baseUnit: true,
-        displayUnit: true,
-        unitConfigurations: {
-          select: {
-            id: true,
-            baseUnit: true,
-            parentUnit: true,
-            childUnit: true,
-            conversion: true,
-            isDefault: true,
-          },
-        },
+      include: {
         inventory: {
           where: { deletedAt: null },
-          select: { tabletsPerStrip: true },
           take: 1,
         },
       },
@@ -425,22 +410,17 @@ router.get('/:id/units', async (req, res, next) => {
     const units = [];
 
     // Determine display and base units
-    const displayUnit = drug.displayUnit || 'Strip';
+    // Use defaultUnit or fallback to 'Strip' and 'Tablet'
+    const displayUnit = drug.displayUnit || drug.defaultUnit || 'Strip';
     const baseUnit = drug.baseUnit || 'Tablet';
 
     // Get conversion factor from:
-    // 1. DrugUnit configurations (if exists)
-    // 2. InventoryBatch.tabletsPerStrip (if exists)
-    // 3. Default to 10
+    // 1. InventoryBatch.tabletsPerStrip (if exists)
+    // 2. Default to 10
     let conversionFactor = 10;
 
-    // Check DrugUnit configurations first
-    if (drug.unitConfigurations && drug.unitConfigurations.length > 0) {
-      const defaultConfig = drug.unitConfigurations.find(c => c.isDefault) || drug.unitConfigurations[0];
-      conversionFactor = Number(defaultConfig.conversion) || 10;
-    }
-    // Fallback to batch tabletsPerStrip
-    else if (drug.inventory && drug.inventory.length > 0 && drug.inventory[0].tabletsPerStrip) {
+    // Check batch tabletsPerStrip
+    if (drug.inventory && drug.inventory.length > 0 && drug.inventory[0].tabletsPerStrip) {
       conversionFactor = drug.inventory[0].tabletsPerStrip;
     }
 

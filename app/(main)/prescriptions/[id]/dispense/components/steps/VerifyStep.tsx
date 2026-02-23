@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { FiAlertTriangle, FiCheckSquare, FiSquare, FiShield } from 'react-icons/fi';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 
 interface VerifyStepProps {
     prescription: any;

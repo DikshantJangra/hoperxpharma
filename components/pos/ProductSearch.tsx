@@ -1,14 +1,20 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { toast } from "sonner";
 import { FiSearch } from 'react-icons/fi';
+import { toast } from "sonner";
 import { BsUpcScan } from 'react-icons/bs';
+import { toast } from "sonner";
 import dynamic from 'next/dynamic';
+import { toast } from "sonner";
 
 // Dynamic import for panels
 const SubstituteFinder = dynamic(() => import('./SubstituteFinder'), { ssr: false });
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
+import { toast } from "sonner";
 import { formatStockQuantity, renderStockQuantity } from '@/lib/utils/stock-display';
+import { toast } from "sonner";
 
 interface Product {
   id: string;

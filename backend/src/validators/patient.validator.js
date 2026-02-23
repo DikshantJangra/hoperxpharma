@@ -45,7 +45,6 @@ const patientCreateSchema = z.object({
     lifecycleStage: z.enum(['IDENTIFIED', 'ESTABLISHED', 'TRUSTED', 'CREDIT_ELIGIBLE']).optional(),
     manualTrustLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
     creditEnabled: z.boolean().optional(),
-    creditLimit: z.number().nonnegative().optional(),
 });
 
 /**
@@ -92,7 +91,6 @@ const patientUpdateSchema = z.object({
     lifecycleStage: z.enum(['IDENTIFIED', 'ESTABLISHED', 'TRUSTED', 'CREDIT_ELIGIBLE']).optional(),
     manualTrustLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
     creditEnabled: z.boolean().optional(),
-    creditLimit: z.number().nonnegative().optional(),
 });
 
 /**

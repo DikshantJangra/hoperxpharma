@@ -2,11 +2,11 @@
 
 import { useState, useEffect, use, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { toast } from "react-hot-toast";
+import { toast } from "sonner";
 import { HiOutlineMail, HiOutlineKey, HiCheck, HiX, HiExternalLink, HiLockClosed } from "react-icons/hi";
 import { FiLoader, FiSend, FiSave, FiRefreshCw } from "react-icons/fi";
 import { FcGoogle } from "react-icons/fc";
-import { getEmailConfig, saveEmailConfig, testEmailConnection, verifySetupPassword, getGmailAuthUrl, disconnectGmail } from "@/lib/api/platform";
+import { getEmailConfig, testEmailConnection, verifySetupPassword, getGmailAuthUrl, disconnectGmail } from "@/lib/api/platform";
 
 // Valid secret - must match backend SETUP_SECRET
 const VALID_SECRET = 'hrp-ml-config';

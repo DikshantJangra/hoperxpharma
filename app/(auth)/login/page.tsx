@@ -3,12 +3,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { HiArrowLeft } from "react-icons/hi";
-// import { toast } from 'react-hot-toast';
+// import { toast } from "sonner";
 // import { FiAlertCircle } from 'react-icons/fi';
 import { IoMdBriefcase } from 'react-icons/io';
 
 import { AuthChoiceScreen } from "@/components/auth/AuthChoiceScreen";
 import { EmailLinkForm } from "@/components/auth/EmailLinkForm";
+import { EmailVerificationRequired } from "@/components/auth/EmailVerificationRequired";
 
 // Import existing password login UI elements
 import { FiArrowRight } from "react-icons/fi";
@@ -17,13 +18,14 @@ import { PiPassword } from "react-icons/pi";
 import { HiEye, HiEyeOff } from "react-icons/hi";
 import { useKeyboardNavigation } from "@/hooks/useKeyboardNavigation";
 
-type AuthMethod = null | 'google' | 'link' | 'password';
+type AuthMethod = null | 'google' | 'link' | 'password' | 'verify-email' | 'forgot-password';
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, useEffect } from "react";
 
 function LoginForm() {
     const [authMethod, setAuthMethod] = useState<AuthMethod>(null);
+    const [unverifiedEmail, setUnverifiedEmail] = useState<string>("");
     const router = useRouter();
     const searchParams = useSearchParams();
 
@@ -109,7 +111,12 @@ function LoginForm() {
             toast.success('Login successful!');
 
             setTimeout(() => {
-                router.push('/dashboard/overview');
+                const state = useAuthStore.getState();
+                if (state.isOnboardingComplete) {
+                    router.push('/dashboard/overview');
+                } else {
+                    router.push('/onboarding');
+                }
             }, 500);
         } catch (error: any) {
             const { toast } = await import('sonner');
@@ -119,6 +126,13 @@ function LoginForm() {
             if (error.statusCode === 401) {
                 setErr("Invalid email or password");
                 toast.error("Invalid email or password");
+            } else if (error.statusCode === 403 && error.message?.includes('verify your email')) {
+                // Email verification required
+                setUnverifiedEmail(email);
+                setAuthMethod('verify-email');
+                toast.error("Email verification required", {
+                    description: "Please verify your email before logging in.",
+                });
             } else if (error.statusCode === 429) {
                 setErr("Too many login attempts. Please try again later.");
                 toast.error("Too many attempts. Please wait.");
@@ -136,6 +150,44 @@ function LoginForm() {
                 setErr(error.message || "Login failed! Please try again.");
                 toast.error(error.message || "Login failed!");
             }
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleForgotPassword = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (loading) return;
+        setErr("");
+        setLoading(true);
+
+        if (!email) {
+            setErr("Email is required.");
+            setLoading(false);
+            return;
+        }
+
+        try {
+            const { toast } = await import('sonner');
+            const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api/v1'}/auth/forgot-password`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email })
+            });
+
+            const data = await res.json();
+
+            if (res.ok) {
+                toast.success("Reset link sent to your email.");
+                setAuthMethod("password"); // Send them back to password screen
+            } else {
+                setErr(data.message || "Failed to send reset link.");
+                toast.error(data.message || "Failed to send reset link.");
+            }
+        } catch (error: any) {
+            const { toast } = await import('sonner');
+            setErr(error.message || "An error occurred.");
+            toast.error("Failed to send reset link.");
         } finally {
             setLoading(false);
         }
@@ -176,6 +228,73 @@ function LoginForm() {
                 ) : authMethod === 'link' ? (
                     /* Email Link Form - Inline */
                     <EmailLinkForm mode="login" onBack={() => setAuthMethod(null)} />
+                ) : authMethod === 'verify-email' ? (
+                    /* Email Verification Required */
+                    <EmailVerificationRequired
+                        email={unverifiedEmail}
+                        onBack={() => {
+                            setAuthMethod('password');
+                            setUnverifiedEmail("");
+                        }}
+                    />
+                ) : authMethod === 'forgot-password' ? (
+                    /* Minimal Inline Forgot Password Form */
+                    <div className="animate-in fade-in slide-in-from-right-4 duration-300">
+                        <div className="text-center space-y-2 mb-6">
+                            <div className="flex justify-center mb-1">
+                                <span className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-emerald-100 text-emerald-600">
+                                    Recovery
+                                </span>
+                            </div>
+                            <h2 className="text-[24px] font-black text-black/70">Reset Password</h2>
+                            <p className="text-black/50 text-sm">Enter your email to receive a secure link</p>
+                        </div>
+
+                        <form onSubmit={handleForgotPassword} className="space-y-4" onKeyDown={handleKeyDown}>
+                            <div>
+                                <label className="block text-black/70 text-sm font-medium mb-1.5 text-left">
+                                    Email Address
+                                </label>
+                                <div className="relative">
+                                    <MdOutlineMailLock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+                                    <span className="absolute left-10 top-1/2 -translate-y-1/2 h-5 w-px bg-gray-300"></span>
+                                    <input
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => setEmail(e.target.value)}
+                                        className="w-full pl-12 pr-4 py-2.5 border-transparent rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-400 bg-black/5 text-gray-700 placeholder:text-gray-400 text-[15px]"
+                                        placeholder="Email"
+                                        required
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="h-5 text-center">
+                                {err && <p className="text-red-600 text-xs">{err}</p>}
+                            </div>
+
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm py-3 rounded-lg transition-colors disabled:opacity-50 shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2"
+                            >
+                                <span className="flex items-center justify-center gap-2">
+                                    {loading ? "Sending link..." : "Send Reset Link"}
+                                    {!loading && <FiArrowRight />}
+                                </span>
+                            </button>
+                        </form>
+
+                        <div className="text-center mt-6">
+                            <button
+                                onClick={() => setAuthMethod('password')}
+                                className="flex items-center gap-1.5 text-gray-600 hover:text-gray-900 transition-colors w-full justify-center"
+                            >
+                                <HiArrowLeft size={16} />
+                                <span className="text-xs font-medium">Back to login</span>
+                            </button>
+                        </div>
+                    </div>
                 ) : authMethod === 'password' ? (
                     /* Password Login Form */
                     <div className="animate-in fade-in slide-in-from-right-4 duration-300">
@@ -228,9 +347,13 @@ function LoginForm() {
                                     </div>
                                 </div>
                                 <div className="flex items-center justify-end mt-2">
-                                    <Link href="/forgot-password" className="text-sm text-emerald-500 hover:text-emerald-600 font-medium">
+                                    <button
+                                        type="button"
+                                        onClick={() => setAuthMethod('forgot-password')}
+                                        className="text-sm text-emerald-500 hover:text-emerald-600 font-medium bg-transparent border-none p-0 cursor-pointer"
+                                    >
                                         Forgot password?
-                                    </Link>
+                                    </button>
                                 </div>
                             </div>
 

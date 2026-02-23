@@ -254,11 +254,24 @@ export const patientsApi = {
         return response.data;
     },
 
-    /**
-     * Merge two patients
-     */
     async mergePatients(targetId: string, sourceId: string) {
         const response = await apiClient.post(`/patients/merge`, { targetId, sourceId });
+        return response.data;
+    },
+
+    /**
+     * Get patient relations
+     */
+    async getPatientRelations(patientId: string) {
+        const response = await apiClient.get(`/patients/${patientId}/relations`);
+        return response.data;
+    },
+
+    /**
+     * Add patient relation
+     */
+    async addPatientRelation(patientId: string, data: { relatedPatientId: string; relationType: string }) {
+        const response = await apiClient.post(`/patients/${patientId}/relations`, data);
         return response.data;
     },
 

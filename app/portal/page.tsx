@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { portalApi } from '@/lib/api/portal';
-import toast from 'react-hot-toast';
+import { toast } from "sonner";
 import { FiSmartphone, FiCalendar, FiArrowRight, FiLock } from 'react-icons/fi';
 
 export default function PortalLoginPage() {

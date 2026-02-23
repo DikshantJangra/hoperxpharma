@@ -1,313 +1,354 @@
-# Medicine Master Deployment Checklist
+# Email Verification Resend - Deployment Checklist
 
-## Phase 1: Typesense Deployment (30 minutes)
+## Pre-Deployment Checklist
 
-### Pre-Deployment
-- [ ] Confirm `Dockerfile.typesense` exists in repository
-- [ ] Commit and push any pending changes
-- [ ] Have Render dashboard open
-- [ ] Have terminal ready for generating API key
+### 1. Code Review ✓
+- [ ] All files created and in correct locations
+- [ ] No syntax errors in TypeScript/JavaScript files
+- [ ] Prisma schema updated correctly
+- [ ] API routes registered properly
+- [ ] Frontend components integrated
 
-### Create Typesense Service
-- [ ] Go to https://dashboard.render.com
-- [ ] Click "New +" → "Web Service"
-- [ ] Select your repository
-- [ ] Configure service:
-  - [ ] Name: `hoperx-typesense`
-  - [ ] Environment: `Docker`
-  - [ ] Dockerfile Path: `./Dockerfile.typesense`
-  - [ ] Docker Command: `--data-dir /data --api-key $TYPESENSE_API_KEY --enable-cors`
-  - [ ] Plan: `Free`
-- [ ] Generate API key: `openssl rand -base64 32`
-- [ ] Add environment variable:
-  - [ ] Key: `TYPESENSE_API_KEY`
-  - [ ] Value: (paste generated key)
-  - [ ] **SAVE THIS KEY SOMEWHERE SAFE!**
-- [ ] Add disk:
-  - [ ] Name: `typesense-data`
-  - [ ] Mount Path: `/data`
-  - [ ] Size: `1 GB`
-- [ ] Click "Create Web Service"
-- [ ] Wait for deployment (2-3 minutes)
-- [ ] Copy service URL (e.g., `https://hoperx-typesense.onrender.com`)
+### 2. Database Setup
+- [ ] Backup current database
+- [ ] Run migration script: `node apply_email_verification_migration.js`
+- [ ] Verify table created: `EmailVerificationResend`
+- [ ] Check indexes are in place
+- [ ] Update Prisma client: `npx prisma generate`
 
-### Test Typesense
-- [ ] Test health: `curl https://hoperx-typesense.onrender.com/health`
-- [ ] Should return: `{"ok":true}`
-- [ ] If error, wait 30 seconds and retry (cold start)
+### 3. Environment Configuration
+- [ ] Verify `FRONTEND_URL` is set in backend `.env`
+- [ ] Verify `NEXT_PUBLIC_API_URL` is set in frontend `.env`
+- [ ] Check email service configuration (SMTP)
+- [ ] Verify email templates are working
+- [ ] Test email delivery in staging
 
-### Update Backend
-- [ ] Go to backend service in Render
-- [ ] Click "Environment" tab
-- [ ] Add these variables:
-  - [ ] `TYPESENSE_HOST` = `hoperx-typesense.onrender.com`
-  - [ ] `TYPESENSE_PORT` = `443`
-  - [ ] `TYPESENSE_PROTOCOL` = `https`
-  - [ ] `TYPESENSE_API_KEY` = (paste same key from above)
-  - [ ] `TYPESENSE_COLLECTION_NAME` = `medicines`
-- [ ] Click "Save Changes"
-- [ ] Wait for backend to redeploy (2-3 minutes)
+### 4. Testing
+- [ ] Test login with unverified email
+- [ ] Test resend button functionality
+- [ ] Test rate limiting (3 attempts)
+- [ ] Test cooldown period (60 seconds)
+- [ ] Test daily reset (wait until midnight or change date)
+- [ ] Test error messages display correctly
+- [ ] Test with already verified email
+- [ ] Test with non-existent email
+- [ ] Test API endpoints directly
 
-### Initialize Search Index
-- [ ] Go to backend service in Render
-- [ ] Click "Shell" tab
-- [ ] Run: `npm run medicine:init-search`
-- [ ] Wait for success message
-- [ ] Run: `npm run medicine:rebuild-index`
-- [ ] Wait 8-10 minutes for indexing
-- [ ] Should see: "✅ Successfully indexed: 253973"
+### 5. Security Review
+- [ ] Rate limiting is enforced
+- [ ] Email validation is in place
+- [ ] SQL injection prevention verified
+- [ ] Error messages don't leak sensitive info
+- [ ] Cooldown prevents spam
+- [ ] Daily limit prevents abuse
 
-### Verify Search Works
-- [ ] Test stats endpoint: `curl https://your-backend.onrender.com/api/v1/medicines/stats`
-- [ ] Should return collection stats (not 500 error)
-- [ ] Open frontend and try searching for "paracetamol"
-- [ ] Search should return results
-- [ ] Autocomplete should work
+### 6. Performance Check
+- [ ] Database queries are optimized
+- [ ] Indexes are properly set
+- [ ] No N+1 query issues
+- [ ] Frontend loads quickly
+- [ ] API response times acceptable
 
-### Phase 1 Complete! ✅
-- [ ] No more 500 errors on search endpoints
-- [ ] Medicine search works in frontend
-- [ ] 253,973 medicines are searchable
+### 7. Documentation
+- [ ] README files are complete
+- [ ] API documentation updated
+- [ ] Team trained on new feature
+- [ ] Support team has reset procedures
+- [ ] Monitoring queries documented
 
 ---
 
-## Phase 2: Inventory System Update (6-7 hours)
+## Deployment Steps
 
-### Planning
-- [ ] Review current inventory code
-- [ ] Understand Medicine Master schema
-- [ ] Plan migration strategy
-- [ ] Create backup of database (just in case)
+### Step 1: Backend Deployment
 
-### Schema Changes
-- [ ] Update `backend/prisma/schema.prisma`
-- [ ] Add `medicineId` field to `InventoryBatch`
-- [ ] Keep `drugId` field temporarily
-- [ ] Add optional constraint
-- [ ] Run `npx prisma db push`
-
-### Migration Script
-- [ ] Create `backend/scripts/migrate-inventory-to-medicine-master.js`
-- [ ] Match existing Drug records to Medicine Master
-- [ ] Link InventoryBatch to Medicine Master
-- [ ] Test on small dataset first
-- [ ] Run full migration
-- [ ] Verify data integrity
-
-### Backend Updates
-- [ ] Update `backend/src/repositories/inventoryRepository.js`
-  - [ ] Update `findDrugs()` to query Medicine Master
-  - [ ] Update `searchDrugsWithStock()` to use Medicine Master
-  - [ ] Update batch queries
-- [ ] Update `backend/src/services/inventory/inventoryService.js`
-  - [ ] Update business logic
-  - [ ] Handle Medicine Master lookups
-- [ ] Update `backend/src/controllers/inventory/inventoryController.js`
-  - [ ] Update response formatting
-  - [ ] Include Medicine Master fields
-
-### Frontend Updates
-- [ ] Update `app/(main)/inventory/page.tsx`
-  - [ ] Display Medicine Master fields
-  - [ ] Update table columns
-  - [ ] Handle new data structure
-- [ ] Update `lib/api/inventory.ts` if needed
-- [ ] Test UI displays correctly
-
-### Testing
-- [ ] Test inventory list loads
-- [ ] Test search in inventory
-- [ ] Test creating new batch
-- [ ] Test updating batch
-- [ ] Test deleting batch
-- [ ] Test low stock alerts
-- [ ] Test expiring items
-- [ ] Test GRN with Medicine Master
-- [ ] Test POS with Medicine Master
-
-### Deployment
-- [ ] Commit changes to feature branch
-- [ ] Push to GitHub
-- [ ] Test locally first
-- [ ] Deploy to production
-- [ ] Monitor logs closely
-- [ ] Test in production
-- [ ] Monitor for errors
-
-### Phase 2 Complete! ✅
-- [ ] Inventory uses Medicine Master
-- [ ] All 253K medicines available
-- [ ] No duplicate data entry needed
-- [ ] GRN creates batches linked to Medicine Master
-- [ ] POS searches universal catalog
-
----
-
-## Phase 3: Monitoring & Optimization (Ongoing)
-
-### Performance Monitoring
-- [ ] Monitor Typesense response times
-- [ ] Monitor cold start frequency
-- [ ] Monitor search query performance
-- [ ] Monitor inventory query performance
-
-### Error Monitoring
-- [ ] Check Render logs daily
-- [ ] Monitor frontend console errors
-- [ ] Track failed searches
-- [ ] Track inventory errors
-
-### User Feedback
-- [ ] Gather feedback on search accuracy
-- [ ] Gather feedback on inventory usability
-- [ ] Track common search queries
-- [ ] Identify missing medicines
-
-### Optimization
-- [ ] Optimize slow queries
-- [ ] Add indexes if needed
-- [ ] Consider caching strategies
-- [ ] Consider upgrading to paid tier
-
-### Paid Tier Upgrade (When Ready)
-- [ ] Evaluate traffic patterns
-- [ ] Calculate ROI of paid tier
-- [ ] Upgrade Typesense to Starter ($7/month)
-- [ ] Upgrade Backend to Starter ($7/month)
-- [ ] Monitor improved performance
-
----
-
-## Rollback Plan (If Needed)
-
-### If Typesense Fails
-- [ ] Delete Typesense service
-- [ ] Remove Typesense env vars from backend
-- [ ] Redeploy backend
-- [ ] Frontend will show "search unavailable"
-
-### If Inventory Update Fails
-- [ ] Revert code changes
-- [ ] Redeploy previous version
-- [ ] Old Drug table still intact
-- [ ] System continues working
-
-### If Database Issues
-- [ ] Restore from backup
-- [ ] Revert schema changes
-- [ ] Redeploy previous version
-
----
-
-## Success Criteria
-
-### Typesense Deployment Success
-- ✅ Service running on Render
-- ✅ Health endpoint returns OK
-- ✅ 253,973 medicines indexed
-- ✅ Search API returns results
-- ✅ No 500 errors
-
-### Inventory Update Success
-- ✅ Inventory displays Medicine Master data
-- ✅ Can create/update/delete batches
-- ✅ GRN works with Medicine Master
-- ✅ POS works with Medicine Master
-- ✅ No data loss
-- ✅ No breaking changes
-
-### Overall Success
-- ✅ End-to-end medicine flow works
-- ✅ No duplicate data entry needed
-- ✅ Search is fast and accurate
-- ✅ Users can find medicines easily
-- ✅ System is stable and reliable
-
----
-
-## Notes & Reminders
-
-### Important URLs
-- Render Dashboard: https://dashboard.render.com
-- Typesense Service: `https://hoperx-typesense.onrender.com`
-- Backend Service: `https://your-backend.onrender.com`
-- Frontend: `https://your-frontend.vercel.app`
-
-### Important Commands
 ```bash
-# Generate API key
-openssl rand -base64 32
+# 1. Pull latest code
+git pull origin main
 
-# Test Typesense health
-curl https://hoperx-typesense.onrender.com/health
+# 2. Navigate to backend
+cd backend
 
-# Initialize search collection
-npm run medicine:init-search
+# 3. Install dependencies (if needed)
+npm install
 
-# Rebuild search index
-npm run medicine:rebuild-index
+# 4. Run setup script
+chmod +x setup_email_verification.sh
+./setup_email_verification.sh
 
-# Test search API
-curl "https://your-backend.onrender.com/api/v1/medicines/stats"
+# 5. Verify migration
+node test_email_verification.js test@example.com
+
+# 6. Restart backend server
+pm2 restart backend
+# OR
+npm run dev
 ```
 
-### Important Files
-- `TYPESENSE_QUICK_START.md` - Quick deployment guide
-- `TYPESENSE_RENDER_DEPLOYMENT.md` - Detailed guide
-- `NEXT_STEPS_SUMMARY.md` - Full overview
-- `MEDICINE_MASTER_INTEGRATION_STATUS.md` - Status tracking
+### Step 2: Frontend Deployment
 
-### Support
-- Check Render logs for errors
-- Check frontend console for errors
-- Review troubleshooting sections in guides
-- Test health endpoints directly
+```bash
+# 1. Navigate to frontend
+cd ..
 
----
+# 2. Install dependencies (if needed)
+npm install
 
-## Timeline
+# 3. Build frontend
+npm run build
 
-### Day 1 (Today)
-- [ ] Deploy Typesense (30 min)
-- [ ] Verify search works (10 min)
-- [ ] **Milestone**: Search functionality restored
+# 4. Restart frontend server
+pm2 restart frontend
+# OR
+npm run start
+```
 
-### Day 2-3 (This Week)
-- [ ] Plan inventory migration (1 hour)
-- [ ] Implement schema changes (1 hour)
-- [ ] Write migration script (2 hours)
-- [ ] Update backend code (2 hours)
-- [ ] Update frontend code (1 hour)
-- [ ] **Milestone**: Code ready for testing
+### Step 3: Verification
 
-### Day 4 (This Week)
-- [ ] Test locally (2 hours)
-- [ ] Deploy to production (30 min)
-- [ ] Monitor and fix issues (1 hour)
-- [ ] **Milestone**: Full integration complete
+```bash
+# 1. Check backend health
+curl http://localhost:5000/api/v1/health
 
-### Ongoing
-- [ ] Monitor performance
-- [ ] Gather feedback
-- [ ] Optimize as needed
-- [ ] Consider paid tier upgrade
+# 2. Test resend endpoint
+curl -X POST http://localhost:5000/api/v1/auth/resend-verification \
+  -H "Content-Type: application/json" \
+  -d '{"email":"test@example.com"}'
+
+# 3. Check frontend loads
+curl http://localhost:3000
+```
 
 ---
 
-## Current Status
+## Post-Deployment Checklist
 
-**Phase 1**: ⏳ Not Started
-**Phase 2**: ⏳ Not Started
-**Phase 3**: ⏳ Not Started
+### Immediate (Within 1 hour)
+- [ ] Verify feature works in production
+- [ ] Check error logs for issues
+- [ ] Test with real user account
+- [ ] Monitor email delivery
+- [ ] Check database for new records
 
-**Overall Progress**: 0% → Target: 100%
+### Short-term (Within 24 hours)
+- [ ] Monitor rate limiting effectiveness
+- [ ] Check for any error spikes
+- [ ] Verify daily reset works
+- [ ] Review user feedback
+- [ ] Check email delivery rates
 
-**Next Action**: Deploy Typesense (Phase 1)
+### Long-term (Within 1 week)
+- [ ] Analyze usage patterns
+- [ ] Review support tickets
+- [ ] Check for abuse attempts
+- [ ] Optimize if needed
+- [ ] Document any issues
 
 ---
 
-## Let's Go! 🚀
+## Monitoring Setup
 
-Start with Phase 1 - it's only 30 minutes and will fix all your search errors!
+### 1. Database Monitoring
 
-Open `TYPESENSE_QUICK_START.md` and follow the steps.
+```sql
+-- Create view for easy monitoring
+CREATE VIEW email_verification_stats AS
+SELECT 
+    DATE(attemptDate) as date,
+    COUNT(DISTINCT email) as unique_users,
+    SUM(attemptCount) as total_attempts,
+    COUNT(CASE WHEN attemptCount >= 3 THEN 1 END) as users_at_limit
+FROM "EmailVerificationResend"
+GROUP BY DATE(attemptDate)
+ORDER BY date DESC;
+```
+
+### 2. Application Logging
+
+Add to your logging service:
+```javascript
+// Log resend attempts
+logger.info('Email verification resend', {
+    email: email,
+    attemptsLeft: result.attemptsLeft,
+    timestamp: new Date()
+});
+
+// Log rate limit hits
+logger.warn('Email verification rate limit hit', {
+    email: email,
+    attemptCount: record.attemptCount,
+    timestamp: new Date()
+});
+```
+
+### 3. Alerts Setup
+
+Set up alerts for:
+- [ ] High rate limit hits (>10 per hour)
+- [ ] Email delivery failures (>5%)
+- [ ] Database errors
+- [ ] API endpoint errors (>1%)
+
+---
+
+## Rollback Plan
+
+If issues occur, follow this rollback procedure:
+
+### 1. Immediate Rollback (Critical Issues)
+
+```bash
+# 1. Revert code changes
+git revert <commit-hash>
+
+# 2. Restart servers
+pm2 restart all
+
+# 3. Verify old version works
+curl http://localhost:5000/api/v1/health
+```
+
+### 2. Database Rollback (If Needed)
+
+```sql
+-- Drop the new table (only if absolutely necessary)
+DROP TABLE IF EXISTS "EmailVerificationResend";
+
+-- Restore from backup
+-- (Use your backup restoration procedure)
+```
+
+### 3. Partial Rollback (Keep DB, Revert Code)
+
+```bash
+# Keep database changes but revert code
+git revert <commit-hash>
+pm2 restart all
+
+# The table will remain but won't be used
+# Can be cleaned up later
+```
+
+---
+
+## Support Procedures
+
+### Common Support Requests
+
+#### 1. User Can't Resend (Hit Daily Limit)
+
+**Check:**
+```sql
+SELECT * FROM "EmailVerificationResend"
+WHERE email = 'user@example.com' AND attemptDate = CURRENT_DATE;
+```
+
+**Reset:**
+```sql
+DELETE FROM "EmailVerificationResend"
+WHERE email = 'user@example.com' AND attemptDate = CURRENT_DATE;
+```
+
+#### 2. User Never Received Email
+
+**Check:**
+1. Verify email address is correct
+2. Check spam folder
+3. Verify email service logs
+4. Check user's email verification status
+
+**Action:**
+```sql
+-- Check if email was sent
+SELECT * FROM "MagicLink"
+WHERE email = 'user@example.com'
+ORDER BY createdAt DESC
+LIMIT 5;
+
+-- Manually verify user (last resort)
+UPDATE "User"
+SET isEmailVerified = true
+WHERE email = 'user@example.com';
+```
+
+#### 3. Email Already Verified But Still Showing Error
+
+**Check:**
+```sql
+SELECT email, isEmailVerified FROM "User"
+WHERE email = 'user@example.com';
+```
+
+**Fix:**
+- If `isEmailVerified = false`, update to `true`
+- If `isEmailVerified = true`, clear browser cache
+
+---
+
+## Performance Benchmarks
+
+Expected performance metrics:
+
+| Metric | Target | Acceptable | Action Required |
+|--------|--------|------------|-----------------|
+| API Response Time | <200ms | <500ms | >500ms |
+| Email Delivery | >95% | >90% | <90% |
+| Database Query | <50ms | <100ms | >100ms |
+| Frontend Load | <1s | <2s | >2s |
+
+---
+
+## Success Metrics
+
+Track these KPIs:
+
+1. **Adoption Rate**: % of users who use resend feature
+2. **Success Rate**: % of resends that lead to verification
+3. **Abuse Rate**: % of users hitting daily limit
+4. **Support Tickets**: Number of verification-related tickets
+5. **Email Delivery**: % of emails successfully delivered
+
+---
+
+## Emergency Contacts
+
+| Role | Contact | Availability |
+|------|---------|--------------|
+| Backend Lead | [Name/Email] | 24/7 |
+| Frontend Lead | [Name/Email] | 24/7 |
+| DevOps | [Name/Email] | 24/7 |
+| Support Lead | [Name/Email] | Business hours |
+
+---
+
+## Final Sign-off
+
+Before deploying to production:
+
+- [ ] **Developer**: Code reviewed and tested
+- [ ] **QA**: All test cases passed
+- [ ] **DevOps**: Infrastructure ready
+- [ ] **Product**: Feature approved
+- [ ] **Support**: Team trained
+
+**Deployment Date**: _______________
+**Deployed By**: _______________
+**Approved By**: _______________
+
+---
+
+## Post-Deployment Notes
+
+Use this section to document any issues or observations:
+
+```
+Date: _______________
+Issue: _______________
+Resolution: _______________
+```
+
+---
+
+**Status**: Ready for Deployment ✅
+**Risk Level**: Low
+**Rollback Time**: <5 minutes

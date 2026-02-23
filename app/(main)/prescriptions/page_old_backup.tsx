@@ -7,7 +7,7 @@ import { prescriptionApi } from "@/lib/api/prescriptions";
 import DeleteConfirmationModal from "@/components/common/DeleteConfirmationModal";
 import { drugApi, patientApi } from "@/lib/api/drugs";
 import OCRUploader from "./upload/components/OCRUploader";
-import toast, { Toaster } from 'react-hot-toast';
+import { toast } from "sonner";
 import PrescriberSelect from "./components/PrescriberSelect";
 import PatientSearchSelect from "@/components/prescriptions/PatientSearchSelect";
 import ImageViewer from "./components/ImageViewer";

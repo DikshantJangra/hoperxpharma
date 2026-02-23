@@ -193,16 +193,7 @@ class DrugService {
             if (!hsnCode) {
                 throw ApiError.badRequest('Invalid HSN code');
             }
-
-            // Auto-populate tax rate and HSN code from linked record
-            drugDataWithoutBatch.gstRate = hsnCode.taxSlab.rate;
-            drugDataWithoutBatch.hsnCode = hsnCode.code; // Snapshot for backward compatibility
-
-            logger.info(`Auto-populated GST rate ${drugDataWithoutBatch.gstRate}% from HSN ${hsnCode.code}`);
-        } else if (!drugDataWithoutBatch.gstRate) {
-            // Fallback to default GST rate if neither hsnCodeId nor gstRate provided
-            drugDataWithoutBatch.gstRate = 12; // Default pharmacy rate
-            logger.warn(`No HSN code linked, using default GST rate: 12%`);
+            logger.info(`Linked drug to HSN ${hsnCode.code}`);
         }
 
         // If batchDetails are provided, create drug + batch in transaction
@@ -324,12 +315,7 @@ class DrugService {
             if (!hsnCode) {
                 throw ApiError.badRequest('Invalid HSN code');
             }
-
-            // Auto-update tax rate and HSN code
-            drugData.gstRate = hsnCode.taxSlab.rate;
-            drugData.hsnCode = hsnCode.code;
-
-            logger.info(`Updated GST rate to ${drugData.gstRate}% from HSN ${hsnCode.code}`);
+            logger.info(`Updated drug HSN to ${hsnCode.code}`);
         }
 
         const drug = await drugRepository.updateDrug(id, drugData);

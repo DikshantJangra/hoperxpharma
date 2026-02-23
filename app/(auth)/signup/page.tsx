@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "next/link";
-import { HiArrowLeft, HiEye, HiEyeOff } from "react-icons/hi";
-import { toast } from 'react-hot-toast';
+import { HiArrowLeft, HiEye, HiEyeOff, HiMail } from "react-icons/hi";
+import { HiCheckCircle } from "react-icons/hi2";
+import { toast } from 'sonner';
 import { IoMdBriefcase } from 'react-icons/io';
 import { FiArrowRight } from "react-icons/fi";
 import { MdOutlineMailLock } from "react-icons/md";
@@ -22,7 +23,6 @@ export default function Signup() {
     // Expanded signup state to capture real user data
     const [firstName, setFirstName] = useState("");
     const [lastName, setLastName] = useState("");
-    const [phoneNumber, setPhoneNumber] = useState("");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [err, setErr] = useState("");
@@ -48,13 +48,8 @@ export default function Signup() {
 
         setErr("");
 
-        if (!email || !password || !firstName || !phoneNumber) {
+        if (!email || !password || !firstName) {
             setErr("All fields are required.");
-            return;
-        }
-
-        if (phoneNumber.length !== 10 || !/^[6-9]\d{9}$/.test(phoneNumber)) {
-            setErr("Please enter a valid 10-digit phone number.");
             return;
         }
 
@@ -73,28 +68,53 @@ export default function Signup() {
 
         try {
             const { authApi } = await import('@/lib/api/auth');
-            const toast = (await import('react-hot-toast')).default;
+            const confetti = (await import('canvas-confetti')).default;
 
             await authApi.signup({
                 firstName,
                 lastName,
-                phoneNumber,
                 email,
                 password,
             });
 
-            toast.success('Account created! Please login.');
+            // Trigger confetti blast
+            confetti({
+                particleCount: 100,
+                spread: 70,
+                origin: { y: 0.6 }
+            });
+
+            toast.success('Account created successfully!', {
+                duration: 4000,
+                icon: <HiCheckCircle className="text-emerald-500" size={20} />,
+            });
+
+            // Show verification reminder with Gmail link
+            setTimeout(() => {
+                toast('Please verify your email address', {
+                    duration: 8000,
+                    icon: <HiMail className="text-red-500" size={20} />,
+                    action: {
+                        label: 'Open Gmail',
+                        onClick: () => window.open('https://mail.google.com', '_blank')
+                    }
+                });
+            }, 1000);
 
             setTimeout(() => {
                 router.push('/login');
-            }, 1500);
+            }, 2000);
         } catch (error: any) {
-            const toast = (await import('react-hot-toast')).default;
             console.error('Signup error:', error);
 
             if (error.statusCode === 409) {
                 setErr("User already exists with this email or phone.");
                 toast.error("User already exists!");
+            } else if (error.statusCode === 400 && error.message?.includes('verification email')) {
+                setErr("Invalid email address or email service unavailable.");
+                toast.error("Failed to send verification email", {
+                    description: "Please check your email address and try again."
+                });
             } else {
                 setErr(error.message || "Signup failed! Please try again.");
                 toast.error(error.message || "Signup failed!");
@@ -145,7 +165,7 @@ export default function Signup() {
                     <div className="animate-in fade-in slide-in-from-right-4 duration-300">
                         <div className="text-center space-y-2 mb-6">
                             <div className="flex justify-center mb-1">
-                                <span className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-blue-50 text-blue-600">
+                                <span className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest rounded-full bg-emerald-100 text-emerald-600">
                                     Signup
                                 </span>
                             </div>
@@ -179,26 +199,6 @@ export default function Signup() {
                                         onChange={(e) => setLastName(e.target.value)}
                                         className="w-full px-4 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium placeholder:text-gray-400"
                                         placeholder="Doe"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Phone Number */}
-                            <div className="space-y-1.5">
-                                <label className="block text-black/70 text-xs font-semibold ml-1 text-left uppercase tracking-wider">
-                                    Phone Number
-                                </label>
-                                <div className="relative">
-                                    <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 font-bold text-[13px] border-r border-gray-300 pr-2">
-                                        +91
-                                    </div>
-                                    <input
-                                        type="tel"
-                                        value={phoneNumber}
-                                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                                        className="w-full pl-14 pr-4 py-2.5 bg-black/5 border-transparent rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:bg-white border focus:border-emerald-500/50 transition-all text-[15px] font-medium tracking-widest placeholder:text-gray-400 placeholder:tracking-normal"
-                                        placeholder="00000 00000"
-                                        required
                                     />
                                 </div>
                             </div>

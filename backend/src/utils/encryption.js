@@ -1,139 +1,286 @@
 /**
- * Encryption Utility for WhatsApp Access Tokens
- * Uses AES-256-GCM for secure token storage
+ * Field-Level Encryption Utility
+ * Phase 5.1 - Security & Compliance
+ * T5.1.1 - T5.1.9: Encrypt sensitive fields (PHI, tokens, API keys)
+ * 
+ * Uses AES-256-GCM for encryption with authenticated encryption
+ * Key management via environment variables (should be moved to KMS in production)
  */
 
 const crypto = require('crypto');
 
+// Configuration
 const ALGORITHM = 'aes-256-gcm';
-const IV_LENGTH = 16;
+const IV_LENGTH = 16; // 128 bits
+const AUTH_TAG_LENGTH = 16; // 128 bits
 const SALT_LENGTH = 64;
-const TAG_LENGTH = 16;
-const TAG_POSITION = SALT_LENGTH + IV_LENGTH;
-const ENCRYPTED_POSITION = TAG_POSITION + TAG_LENGTH;
 
 /**
- * Derives encryption key from environment secret
- * Supports both SMTP and WhatsApp encryption
- * @param {string} keyType - Type of key ('smtp' or 'whatsapp')
- * @returns {Buffer} 32-byte encryption key
+ * Get encryption key from environment
+ * In production, this should use AWS KMS, Azure Key Vault, or similar
  */
-function getEncryptionKey(keyType = 'whatsapp') {
-    let secret;
-
-    if (keyType === 'smtp') {
-        secret = process.env.SMTP_ENCRYPTION_KEY || process.env.WHATSAPP_ENCRYPTION_KEY;
-    } else {
-        secret = process.env.WHATSAPP_ENCRYPTION_KEY;
-    }
-
-    if (!secret) {
-        throw new Error(`${keyType.toUpperCase()}_ENCRYPTION_KEY environment variable is required`);
-    }
-
-    // Log for debugging
-    console.log(`[Encryption] Using secret for ${keyType}: len=${secret.length}, start=${secret[0]}, end=${secret[secret.length - 1]}`);
-
-    // Use PBKDF2 to derive a proper 256-bit key
-    const salt = keyType === 'smtp' ? 'smtp-salt' : 'whatsapp-salt';
-    return crypto.pbkdf2Sync(secret, salt, 100000, 32, 'sha512');
+function getEncryptionKey() {
+  const key = process.env.ENCRYPTION_KEY;
+  if (!key) {
+    throw new Error('ENCRYPTION_KEY environment variable is not set');
+  }
+  
+  // Ensure key is 32 bytes (256 bits)
+  return crypto.createHash('sha256').update(key).digest();
 }
 
 /**
- * Encrypts a plaintext token
- * @param {string} plaintext - The token to encrypt
- * @param {string} keyType - Type of key to use ('smtp' or 'whatsapp')
- * @returns {string} Base64-encoded encrypted data (salt + IV + tag + ciphertext)
+ * Encrypt a string value
+ * @param {string} plaintext - The value to encrypt
+ * @returns {string} - Base64 encoded encrypted value with IV and auth tag
  */
-function encryptToken(plaintext, keyType = 'whatsapp') {
-    if (!plaintext) return null;
-
-    const key = getEncryptionKey(keyType);
+function encrypt(plaintext) {
+  if (!plaintext) {
+    return null;
+  }
+  
+  try {
+    const key = getEncryptionKey();
     const iv = crypto.randomBytes(IV_LENGTH);
-    const salt = crypto.randomBytes(SALT_LENGTH);
-
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-
-    const encrypted = Buffer.concat([
-        cipher.update(String(plaintext), 'utf8'),
-        cipher.final(),
+    
+    let encrypted = cipher.update(plaintext, 'utf8', 'base64');
+    encrypted += cipher.final('base64');
+    
+    const authTag = cipher.getAuthTag();
+    
+    // Combine IV + encrypted data + auth tag
+    const combined = Buffer.concat([
+      iv,
+      Buffer.from(encrypted, 'base64'),
+      authTag
     ]);
-
-    const tag = cipher.getAuthTag();
-
-    // Combine: salt + IV + tag + encrypted data
-    const result = Buffer.concat([salt, iv, tag, encrypted]);
-
-    return result.toString('base64');
+    
+    return combined.toString('base64');
+  } catch (error) {
+    console.error('Encryption error:', error);
+    throw new Error('Failed to encrypt data');
+  }
 }
 
 /**
- * Decrypts an encrypted token
- * @param {string} ciphertext - Base64-encoded encrypted data
- * @param {string} keyType - Type of key to use ('smtp' or 'whatsapp')
- * @returns {string} Decrypted plaintext token
+ * Decrypt an encrypted string value
+ * @param {string} encryptedData - Base64 encoded encrypted value
+ * @returns {string} - Decrypted plaintext
  */
-function decryptToken(ciphertext, keyType = 'whatsapp') {
-    if (!ciphertext) return null;
+function decrypt(encryptedData) {
+  if (!encryptedData) {
+    return null;
+  }
+  
+  try {
+    const key = getEncryptionKey();
+    const combined = Buffer.from(encryptedData, 'base64');
+    
+    // Extract IV, encrypted data, and auth tag
+    const iv = combined.slice(0, IV_LENGTH);
+    const authTag = combined.slice(-AUTH_TAG_LENGTH);
+    const encrypted = combined.slice(IV_LENGTH, -AUTH_TAG_LENGTH);
+    
+    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+    decipher.setAuthTag(authTag);
+    
+    let decrypted = decipher.update(encrypted, undefined, 'utf8');
+    decrypted += decipher.final('utf8');
+    
+    return decrypted;
+  } catch (error) {
+    console.error('Decryption error:', error);
+    throw new Error('Failed to decrypt data');
+  }
+}
 
-    const data = Buffer.from(ciphertext, 'base64');
-
-    // Check if it's likely an unencrypted token (Google tokens are usually shorter and not 96-byte prefixed)
-    if (data.length < 96) {
-        return ciphertext;
+/**
+ * Encrypt multiple fields in an object
+ * @param {object} data - Object containing fields to encrypt
+ * @param {string[]} fields - Array of field names to encrypt
+ * @returns {object} - Object with encrypted fields
+ */
+function encryptFields(data, fields) {
+  const encrypted = { ...data };
+  
+  for (const field of fields) {
+    if (data[field]) {
+      encrypted[field] = encrypt(data[field]);
     }
+  }
+  
+  return encrypted;
+}
 
-    try {
-        const key = getEncryptionKey(keyType);
+/**
+ * Decrypt multiple fields in an object
+ * @param {object} data - Object containing encrypted fields
+ * @param {string[]} fields - Array of field names to decrypt
+ * @returns {object} - Object with decrypted fields
+ */
+function decryptFields(data, fields) {
+  const decrypted = { ...data };
+  
+  for (const field of fields) {
+    if (data[field]) {
+      try {
+        decrypted[field] = decrypt(data[field]);
+      } catch (error) {
+        console.error(`Failed to decrypt field ${field}:`, error);
+        decrypted[field] = null;
+      }
+    }
+  }
+  
+  return decrypted;
+}
 
-        const salt = data.subarray(0, SALT_LENGTH);
-        const iv = data.subarray(SALT_LENGTH, TAG_POSITION);
-        const tag = data.subarray(TAG_POSITION, ENCRYPTED_POSITION);
-        const encrypted = data.subarray(ENCRYPTED_POSITION);
+/**
+ * Hash a value (one-way, for passwords, PINs, etc.)
+ * @param {string} value - Value to hash
+ * @param {string} salt - Optional salt (will generate if not provided)
+ * @returns {object} - { hash, salt }
+ */
+function hashValue(value, salt = null) {
+  if (!salt) {
+    salt = crypto.randomBytes(SALT_LENGTH).toString('hex');
+  }
+  
+  const hash = crypto.pbkdf2Sync(value, salt, 100000, 64, 'sha512').toString('hex');
+  
+  return { hash, salt };
+}
 
-        const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-        decipher.setAuthTag(tag);
+/**
+ * Verify a hashed value
+ * @param {string} value - Value to verify
+ * @param {string} hash - Stored hash
+ * @param {string} salt - Stored salt
+ * @returns {boolean} - True if value matches hash
+ */
+function verifyHash(value, hash, salt) {
+  const { hash: computedHash } = hashValue(value, salt);
+  return crypto.timingSafeEqual(
+    Buffer.from(hash, 'hex'),
+    Buffer.from(computedHash, 'hex')
+  );
+}
 
-        const decrypted = Buffer.concat([
-            decipher.update(encrypted),
-            decipher.final(),
-        ]);
+/**
+ * Encrypt Patient PHI fields
+ * T5.1.1: Encrypt Patient.allergies and chronicConditions
+ */
+function encryptPatientPHI(patient) {
+  const encrypted = { ...patient };
+  
+  // Encrypt allergies array
+  if (patient.allergies && Array.isArray(patient.allergies)) {
+    encrypted.allergies = patient.allergies.map(allergy => encrypt(allergy));
+  }
+  
+  // Encrypt chronic conditions array
+  if (patient.chronicConditions && Array.isArray(patient.chronicConditions)) {
+    encrypted.chronicConditions = patient.chronicConditions.map(condition => encrypt(condition));
+  }
+  
+  return encrypted;
+}
 
-        return decrypted.toString('utf8');
-    } catch (error) {
-        // Log the failure for debugging without exposing the token
-        console.error(`[Encryption] Decryption failed for keyType: ${keyType}. This usually happens if the encryption key in .env has changed.`, {
-            error: error.message,
-            length: data.length
-        });
-
-        // Return null to indicate that authentication must be re-performed
-        // instead of returning garbage (ciphertext) to the caller
+/**
+ * Decrypt Patient PHI fields
+ */
+function decryptPatientPHI(patient) {
+  const decrypted = { ...patient };
+  
+  // Decrypt allergies array
+  if (patient.allergies && Array.isArray(patient.allergies)) {
+    decrypted.allergies = patient.allergies.map(allergy => {
+      try {
+        return decrypt(allergy);
+      } catch (error) {
+        console.error('Failed to decrypt allergy:', error);
         return null;
-    }
+      }
+    }).filter(Boolean);
+  }
+  
+  // Decrypt chronic conditions array
+  if (patient.chronicConditions && Array.isArray(patient.chronicConditions)) {
+    decrypted.chronicConditions = patient.chronicConditions.map(condition => {
+      try {
+        return decrypt(condition);
+      } catch (error) {
+        console.error('Failed to decrypt chronic condition:', error);
+        return null;
+      }
+    }).filter(Boolean);
+  }
+  
+  return decrypted;
 }
 
 /**
- * SMTP-specific encryption function
- * @param {string} password - SMTP password to encrypt
- * @returns {string} Encrypted password
+ * Encrypt OAuth tokens
+ * T5.1.3, T5.1.4, T5.1.6, T5.1.7
  */
-function encryptSMTPPassword(password) {
-    return encryptToken(password, 'smtp');
+const OAUTH_FIELDS = ['accessToken', 'refreshToken', 'tempToken'];
+
+function encryptOAuthTokens(data) {
+  return encryptFields(data, OAUTH_FIELDS);
+}
+
+function decryptOAuthTokens(data) {
+  return decryptFields(data, OAUTH_FIELDS);
 }
 
 /**
- * SMTP-specific decryption function
- * @param {string} encryptedPassword - Encrypted SMTP password
- * @returns {string} Decrypted password
+ * Encrypt API keys and secrets
+ * T5.1.5
  */
-function decryptSMTPPassword(encryptedPassword) {
-    return decryptToken(encryptedPassword, 'smtp');
+const API_KEY_FIELDS = ['apiKey', 'apiSecret', 'webhookSecret'];
+
+function encryptAPIKeys(data) {
+  return encryptFields(data, API_KEY_FIELDS);
+}
+
+function decryptAPIKeys(data) {
+  return decryptFields(data, API_KEY_FIELDS);
+}
+
+/**
+ * Generate a secure random token
+ * @param {number} length - Length in bytes (default 32)
+ * @returns {string} - Hex encoded token
+ */
+function generateSecureToken(length = 32) {
+  return crypto.randomBytes(length).toString('hex');
+}
+
+/**
+ * Generate a secure random PIN
+ * @param {number} length - Length of PIN (default 6)
+ * @returns {string} - Numeric PIN
+ */
+function generateSecurePIN(length = 6) {
+  const max = Math.pow(10, length);
+  const pin = crypto.randomInt(0, max);
+  return pin.toString().padStart(length, '0');
 }
 
 module.exports = {
-    encryptToken,
-    decryptToken,
-    encryptSMTPPassword,
-    decryptSMTPPassword,
+  encrypt,
+  decrypt,
+  encryptFields,
+  decryptFields,
+  hashValue,
+  verifyHash,
+  encryptPatientPHI,
+  decryptPatientPHI,
+  encryptOAuthTokens,
+  decryptOAuthTokens,
+  encryptAPIKeys,
+  decryptAPIKeys,
+  generateSecureToken,
+  generateSecurePIN
 };

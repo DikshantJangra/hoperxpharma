@@ -1,6 +1,7 @@
 const prisma = require('../db/prisma');
 const logger = require('../config/logger');
 const { USER_ROLES } = require('../constants/roles');
+const { deriveEffectiveRole } = require('../utils/rbac-utils');
 const { LRUCache } = require('lru-cache');
 
 // Cache for role-permission mappings (5 min TTL)
@@ -23,6 +24,9 @@ class PermissionService {
             const user = await prisma.user.findUnique({
                 where: { id: userId },
                 include: {
+                    storeUsers: {
+                        select: { storeId: true, isPrimary: true }
+                    },
                     userRoles: {
                         where: storeId ? {
                             OR: [
@@ -47,8 +51,9 @@ class PermissionService {
 
             if (!user) return false;
 
-            // ADMIN bypass - admins have all permissions (based on User.role enum)
-            if (user.role === USER_ROLES.ADMIN) return true;
+            // ADMIN bypass - admins have all permissions (dual-read)
+            const effectiveRole = deriveEffectiveRole(user, storeId);
+            if (effectiveRole === USER_ROLES.ADMIN) return true;
 
             // Check user's assigned roles for the permission
             for (const userRole of user.userRoles) {
@@ -93,6 +98,9 @@ class PermissionService {
             const user = await prisma.user.findUnique({
                 where: { id: userId },
                 include: {
+                    storeUsers: {
+                        select: { storeId: true, isPrimary: true }
+                    },
                     userRoles: {
                         where: storeId ? {
                             OR: [
@@ -117,8 +125,9 @@ class PermissionService {
 
             if (!user) return [];
 
-            // ADMIN has all permissions
-            if (user.role === USER_ROLES.ADMIN) {
+            // ADMIN has all permissions (dual-read)
+            const effectiveRole = deriveEffectiveRole(user, storeId);
+            if (effectiveRole === USER_ROLES.ADMIN) {
                 const allPermissions = await prisma.permission.findMany();
                 const codes = allPermissions.map(p => p.code);
                 permissionCache.set(cacheKey, codes);

@@ -141,6 +141,7 @@ class InventoryService {
         });
 
         // Validate
+        logger.info(`Validating drug data for store ${drugData.storeId}`, { drugData });
         drug.validate();
 
         // Persist Drug first
@@ -210,7 +211,18 @@ class InventoryService {
             }
         }
 
-        return Drug.fromPrisma(created).toDTO();
+        const createdDTO = Drug.fromPrisma(created).toDTO();
+
+        // CQRS: Emit event for read-model rebuilds (Search Index, Analytics)
+        eventBus.emitEvent(INVENTORY_EVENTS.DRUG_CREATED || 'INVENTORY.DRUG_CREATED', {
+            storeId: createdDTO.storeId,
+            entityType: 'drug',
+            entityId: createdDTO.id,
+            canonicalId: createdDTO.canonicalId,
+            name: createdDTO.name
+        });
+
+        return createdDTO;
     }
 
     /**
@@ -242,8 +254,18 @@ class InventoryService {
 
         // Persist only the allowed fields
         const updated = await inventoryRepository.updateDrug(id, updateData);
+        const updatedDTO = Drug.fromPrisma(updated).toDTO();
 
-        return Drug.fromPrisma(updated).toDTO();
+        // CQRS: Emit event for read-model rebuilds
+        eventBus.emitEvent(INVENTORY_EVENTS.DRUG_UPDATED || 'INVENTORY.DRUG_UPDATED', {
+            storeId: updatedDTO.storeId,
+            entityType: 'drug',
+            entityId: updatedDTO.id,
+            canonicalId: updatedDTO.canonicalId,
+            name: updatedDTO.name
+        });
+
+        return updatedDTO;
     }
 
     /**
@@ -360,6 +382,16 @@ class InventoryService {
         await inventoryRepository.createStockMovement(movement.toPrisma());
         logger.info(`✅ Stock movement created for batch ${created.id} with ${baseUnitQuantity} base units`);
 
+        // CQRS: Emit event for stock availability read-models
+        eventBus.emitEvent(INVENTORY_EVENTS.BATCH_CREATED, {
+            storeId: created.storeId,
+            entityType: 'batch',
+            entityId: created.id,
+            drugId: created.drugId,
+            batchNumber: created.batchNumber,
+            baseUnitQuantity: created.baseUnitQuantity
+        });
+
         return created; // Return raw Prisma data
     }
 
@@ -407,6 +439,16 @@ class InventoryService {
 
         // Persist
         const updated = await inventoryRepository.updateBatch(id, batch.toPrisma());
+
+        // CQRS: Emit event for read-model synchronization
+        eventBus.emitEvent(INVENTORY_EVENTS.BATCH_UPDATED, {
+            storeId: updated.storeId,
+            entityType: 'batch',
+            entityId: updated.id,
+            drugId: updated.drugId,
+            batchNumber: updated.batchNumber,
+            baseUnitQuantity: updated.baseUnitQuantity
+        });
 
         return updated; // Return raw Prisma data
     }
@@ -642,7 +684,14 @@ class InventoryService {
             await prisma.drugSaltLink.deleteMany({ where: { drugId: id } });
             await prisma.drug.delete({ where: { id } });
 
-            logger.info(`Drug deleted: ${drug.name} by user: ${userId}`);
+            // CQRS: Emit event for read-model removal
+            eventBus.emitEvent(INVENTORY_EVENTS.DRUG_DELETED || 'INVENTORY.DRUG_DELETED', {
+                storeId: drug.storeId,
+                entityType: 'drug',
+                entityId: drug.id,
+                name: drug.name
+            });
+
             return { drug };
         } catch (error) {
             logger.error('Delete drug error:', error);
