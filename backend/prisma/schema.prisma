@@ -19,6 +19,7 @@ model User {
   role                          UserRole                 @default(PHARMACIST)
   approvalPin                   String?
   isActive                      Boolean                  @default(true)
+  isEmailVerified               Boolean                  @default(false)
   pinHash                       String?
   pinAttempts                   Int                      @default(0)
   pinLockedUntil                DateTime?
@@ -271,22 +272,22 @@ model Store {
 }
 
 model StoreCreditPolicy {
-  id                     String         @id @default(cuid())
-  storeId                String         @unique
-  maxCreditIdentified    Decimal        @default(0.00) @db.Decimal(10, 2)
-  maxCreditEstablished   Decimal        @default(500.00) @db.Decimal(10, 2)
-  maxCreditTrusted       Decimal        @default(1500.00) @db.Decimal(10, 2)
-  gracePeriodDays        Int            @default(3)
-  lateAfterDays          Int            @default(7)
-  autoSuspendAfterLates  Int            @default(3)
-  minOnTimeRate          Float          @default(0.7)
-  minVisitsEstablished   Int            @default(2)
-  minVisitsTrusted       Int            @default(6)
-  minDaysSinceFirstVisit Int            @default(30)
-  riskTolerance          RiskTolerance  @default(MEDIUM)
-  createdAt              DateTime       @default(now())
-  updatedAt              DateTime       @updatedAt
-  store                 Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  id                     String        @id @default(cuid())
+  storeId                String        @unique
+  maxCreditIdentified    Decimal       @default(0.00) @db.Decimal(10, 2)
+  maxCreditEstablished   Decimal       @default(500.00) @db.Decimal(10, 2)
+  maxCreditTrusted       Decimal       @default(1500.00) @db.Decimal(10, 2)
+  gracePeriodDays        Int           @default(3)
+  lateAfterDays          Int           @default(7)
+  autoSuspendAfterLates  Int           @default(3)
+  minOnTimeRate          Float         @default(0.7)
+  minVisitsEstablished   Int           @default(2)
+  minVisitsTrusted       Int           @default(6)
+  minDaysSinceFirstVisit Int           @default(30)
+  riskTolerance          RiskTolerance @default(MEDIUM)
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+  store                  Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
 }
@@ -440,7 +441,7 @@ model Payment {
   userId            String?
   idempotencyKey    String?
   completedAt       DateTime?
-  store             Store?          @relation(fields: [storeId], references: [id])
+  store             Store?         @relation(fields: [storeId], references: [id])
   subscription      Subscription?  @relation(fields: [subscriptionId], references: [id])
   events            PaymentEvent[]
 
@@ -503,7 +504,7 @@ model IdempotencyCache {
 }
 
 model Patient {
-  id                    String             @id @default(cuid())
+  id                    String                @id @default(cuid())
   storeId               String
   firstName             String
   middleName            String?
@@ -523,24 +524,24 @@ model Patient {
   chronicConditions     String[]
   emergencyContactName  String?
   emergencyContactPhone String?
-  createdAt             DateTime           @default(now())
-  updatedAt             DateTime           @updatedAt
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
   deletedAt             DateTime?
   deletedBy             String?
   lifecycleStage        PatientLifecycleStage @default(IDENTIFIED)
   manualTrustLevel      TrustLevel?
-  creditEnabled         Boolean            @default(false)
+  creditEnabled         Boolean               @default(false)
   creditSuspendedAt     DateTime?
-  profileStrength       Int                @default(0)
+  profileStrength       Int                   @default(0)
   lastVisitAt           DateTime?
-  creditLimit           Decimal            @default(0.00) @db.Decimal(10, 2)
-  currentBalance        Decimal            @default(0.00) @db.Decimal(10, 2)
-  relatedTo             PatientRelation[]  @relation("SourcePatient")
-  relatedFrom           PatientRelation[]  @relation("RelatedPatient")
-  store                 Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  creditLimit           Decimal               @default(0.00) @db.Decimal(10, 2)
+  currentBalance        Decimal               @default(0.00) @db.Decimal(10, 2)
+  relatedTo             PatientRelation[]     @relation("SourcePatient")
+  relatedFrom           PatientRelation[]     @relation("RelatedPatient")
+  store                 Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
   prescriptions         Prescription[]
   sales                 Sale[]
-  dispensedSales        Sale[]             @relation("DispenseFor")
+  dispensedSales        Sale[]                @relation("DispenseFor")
   creditNotes           CreditNote[]
   consents              PatientConsent[]
   insurance             PatientInsurance[]
@@ -779,18 +780,18 @@ model GSTLedgerEntry {
 }
 
 model GSTPeriodSnapshot {
-  id        String          @id @default(cuid())
-  storeId   String
-  period    String
-  version   Int             @default(1)
-  gstr1Data Json?
+  id         String          @id @default(cuid())
+  storeId    String
+  period     String
+  version    Int             @default(1)
+  gstr1Data  Json?
   gstr3bData Json?
-  status    GSTFilingStatus @default(DRAFT)
-  lockedAt  DateTime?
-  filedAt   DateTime?
-  ackNumber String?
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  status     GSTFilingStatus @default(DRAFT)
+  lockedAt   DateTime?
+  filedAt    DateTime?
+  ackNumber  String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
 
   @@unique([storeId, period, version])
 }
@@ -1295,11 +1296,11 @@ model Supplier {
   phoneNumber         String
   email               String?
   whatsapp            String?
-  addressLine1        String
+  addressLine1        String?
   addressLine2        String?
-  city                String
-  state               String
-  pinCode             String
+  city                String?
+  state               String?
+  pinCode             String?
   paymentTerms        String?
   creditLimit         Decimal?              @db.Decimal(12, 2)
   createdAt           DateTime              @default(now())
@@ -1723,7 +1724,7 @@ model Sale {
   status               SaleStatus          @default(COMPLETED)
   prescriptionId       String?
   attachments          Json?
-  balance              Decimal?             @default(0.00) @db.Decimal(10, 2)
+  balance              Decimal?            @default(0.00) @db.Decimal(10, 2)
   paymentStatus        PaymentStatus       @default(PAID)
   dispenseForPatientId String?
   dispenseId           String?             @unique

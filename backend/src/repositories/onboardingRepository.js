@@ -277,7 +277,9 @@ class OnboardingRepository {
                     suppliers.map((supplier) =>
                         tx.supplier.create({
                             data: {
-                                storeId: store.id,
+                                store: {
+                                    connect: { id: store.id }
+                                },
                                 name: supplier.name,
                                 category: supplier.category,
                                 status: 'Active',

@@ -133,20 +133,41 @@ export const authApi = {
             tokenManager.clearTokens();
             this.clearLoggedInCookie();
 
-            // SECURITY FIX: Clear all auth-related cookies with multiple attribute combinations
-            // Production cookies may be set with Secure/SameSite=None which requires matching attributes to clear
+            // COMPLETE CLEANUP: Clear all possible auth cookies and storage
             if (typeof document !== 'undefined') {
-                const cookiesToClear = ['token', 'accessToken', 'refreshToken', 'logged_in'];
+                const cookiesToClear = ['token', 'accessToken', 'refreshToken', 'logged_in', 'refresh_token'];
+                const domains = ['', `.${window.location.hostname}`];
+                const paths = ['/', '/api', '/auth'];
+                
+                // Clear cookies with all possible combinations
                 cookiesToClear.forEach(name => {
-                    // Clear with basic path
-                    document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT`;
-                    // Clear with Secure flag (for HTTPS contexts)
-                    document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure`;
-                    // Clear with Secure + SameSite=None (for cross-origin production setup)
-                    document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=None`;
-                    // Clear with SameSite=Lax (for development)
-                    document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Lax`;
+                    domains.forEach(domain => {
+                        paths.forEach(path => {
+                            // Basic clear
+                            document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT`;
+                            // With domain
+                            if (domain) {
+                                document.cookie = `${name}=; path=${path}; domain=${domain}; expires=Thu, 01 Jan 1970 00:00:01 GMT`;
+                            }
+                            // With Secure
+                            document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure`;
+                            // With Secure + SameSite=None
+                            document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; Secure; SameSite=None`;
+                            // With SameSite=Lax
+                            document.cookie = `${name}=; path=${path}; expires=Thu, 01 Jan 1970 00:00:01 GMT; SameSite=Lax`;
+                        });
+                    });
                 });
+            }
+            
+            // Clear all localStorage items
+            if (typeof localStorage !== 'undefined') {
+                localStorage.clear();
+            }
+            
+            // Clear all sessionStorage items
+            if (typeof sessionStorage !== 'undefined') {
+                sessionStorage.clear();
             }
         }
     },

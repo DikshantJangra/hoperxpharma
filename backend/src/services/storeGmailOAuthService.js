@@ -5,7 +5,7 @@
 
 const { google } = require('googleapis');
 const prisma = require('../db/prisma');
-const { encryptSMTPPassword, decryptSMTPPassword } = require('../utils/encryption');
+const { encrypt: encryptSMTPPassword, decrypt: decryptSMTPPassword } = require('../utils/encryption');
 const logger = require('../config/logger');
 
 const SCOPES = [

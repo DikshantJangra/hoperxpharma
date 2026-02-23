@@ -42,7 +42,12 @@ async function deleteDikshant() {
             await prisma.$executeRawUnsafe(`DELETE FROM "Prescription" WHERE "storeId" IN (${storeIdList})`);
 
             console.log('Deleting GRN and purchase orders...');
-            await prisma.$executeRawUnsafe(`DELETE FROM "GRNDiscrepancy" WHERE "grnId" IN (SELECT id FROM "GoodsReceivedNote" WHERE "storeId" IN (${storeIdList}))`);
+            // Skip GRNDiscrepancy if table doesn't exist
+            try {
+                await prisma.$executeRawUnsafe(`DELETE FROM "GRNDiscrepancy" WHERE "grnId" IN (SELECT id FROM "GoodsReceivedNote" WHERE "storeId" IN (${storeIdList}))`);
+            } catch (e) {
+                console.log('  ⚠️  GRNDiscrepancy table not found, skipping...');
+            }
             await prisma.$executeRawUnsafe(`DELETE FROM "GRNItem" WHERE "grnId" IN (SELECT id FROM "GoodsReceivedNote" WHERE "storeId" IN (${storeIdList}))`);
             await prisma.$executeRawUnsafe(`DELETE FROM "GoodsReceivedNote" WHERE "storeId" IN (${storeIdList})`);
             await prisma.$executeRawUnsafe(`DELETE FROM "POReceipt" WHERE "poId" IN (SELECT id FROM "PurchaseOrder" WHERE "storeId" IN (${storeIdList}))`);

@@ -102,18 +102,21 @@ export const useAuthStore = create<AuthState>()(
                     console.error('Logout API error:', error);
                     // Continue with cleanup even if API call fails
                 } finally {
-                    // Always clear tokens and state, even if API call fails
+                    // CRITICAL: Clear ALL storage FIRST before state updates
                     tokenManager.clearTokens();
                     authApi.clearLoggedInCookie();
 
-                    // CRITICAL SECURITY FIX: Clear Zustand persisted state to prevent auto-login on refresh
-                    // The persist middleware stores isAuthenticated=true in localStorage['auth-storage']
-                    // which would cause the user to be logged back in after page refresh
+                    // Clear Zustand persisted state
                     if (typeof window !== 'undefined') {
                         localStorage.removeItem('auth-storage');
+                        // Clear any other auth-related items
+                        localStorage.removeItem('accessToken');
+                        localStorage.removeItem('refreshToken');
+                        // Clear session storage
+                        sessionStorage.clear();
                     }
 
-                    // Clear user state but keep isLoggingOut true to prevent flash of empty state
+                    // Reset state to initial values
                     set({
                         user: null,
                         primaryStore: null,
@@ -122,20 +125,16 @@ export const useAuthStore = create<AuthState>()(
                         isOnboardingComplete: false,
                         permissions: [],
                         isLoading: false,
-                        isLoggingOut: true // Keep true until redirect happens
+                        isLoggingOut: false
                     });
 
                     console.log('Logout complete - redirecting to login');
 
-                    // Redirect to login page
+                    // Force hard redirect with cache clear
                     if (typeof window !== 'undefined') {
-                        window.location.href = '/login';
+                        // Use replace to prevent back button issues
+                        window.location.replace('/login');
                     }
-
-                    // Reset isLoggingOut after a delay (for SSR safety)
-                    setTimeout(() => {
-                        set({ isLoggingOut: false });
-                    }, 500);
                 }
             },
 

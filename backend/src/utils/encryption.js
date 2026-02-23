@@ -20,9 +20,9 @@ const SALT_LENGTH = 64;
  * In production, this should use AWS KMS, Azure Key Vault, or similar
  */
 function getEncryptionKey() {
-  const key = process.env.ENCRYPTION_KEY;
+  const key = process.env.ENCRYPTION_KEY || process.env.SMTP_ENCRYPTION_KEY;
   if (!key) {
-    throw new Error('ENCRYPTION_KEY environment variable is not set');
+    throw new Error('ENCRYPTION_KEY or SMTP_ENCRYPTION_KEY environment variable is not set');
   }
   
   // Ensure key is 32 bytes (256 bits)

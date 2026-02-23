@@ -30,6 +30,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     useEffect(() => {
         console.log('[AuthProvider] Effect triggered:', { isLoading, pathname, isAuthenticated, hasStore, onboardingComplete, userRole: user?.role });
 
+        // Skip all logic if user is logging out
+        const isLoggingOut = typeof sessionStorage !== 'undefined' && sessionStorage.getItem('isLoggingOut') === 'true';
+        if (isLoggingOut) {
+            console.log('[AuthProvider] Logout in progress - skipping all redirects');
+            return;
+        }
+
         if (isLoading || !pathname) {
             console.log('[AuthProvider] Skipping - still loading or no pathname');
             return;

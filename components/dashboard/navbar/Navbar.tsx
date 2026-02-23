@@ -386,19 +386,25 @@ function UserMenu({ show, setShow, isPremium, tokens }: any) {
     // Logout handler
     const handleLogout = async () => {
         setShow(false);
+        
+        // Prevent any navigation during logout
+        if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('isLoggingOut', 'true');
+        }
+        
         try {
             const { logout } = useAuthStore.getState();
             await logout();
-
-            // Use window.location.href instead of router.push to ensure:
-            // 1. Complete page reload
-            // 2. Middleware runs and checks cookies
-            // 3. All client-side state is cleared
-            window.location.href = '/login';
+            // logout() already handles redirect with window.location.replace
         } catch (e) {
             console.error('Logout failed:', e);
-            // Force redirect even if logout API fails
-            window.location.href = '/login';
+            // Force complete cleanup even if logout fails
+            if (typeof window !== 'undefined') {
+                localStorage.clear();
+                sessionStorage.clear();
+                // Force redirect
+                window.location.replace('/login');
+            }
         }
     };
 

@@ -12,10 +12,9 @@ class SubscriptionRepository {
         return await prisma.subscriptionPlan.findMany({
             where: {
                 name: { in: ['starter', 'growth', 'scale'] },
-                isActive: true,
             },
             orderBy: {
-                sortOrder: 'asc',
+                price: 'asc',
             },
         });
     }
