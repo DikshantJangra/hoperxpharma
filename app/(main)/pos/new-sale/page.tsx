@@ -1474,6 +1474,8 @@ function NewSalePageContent() {
                 onOpenCustomer={() => setShowCustomerModal(true)}
                 onOpenPrescription={() => setShowImportPanel(prev => !prev)}
                 activePrescription={activePrescription}
+                customer={customer}
+                dispenseFor={dispenseFor}
                 invoiceNumber={invoiceNumber}
                 setInvoiceNumber={setInvoiceNumber}
                 pendingDraft={pendingDraft}

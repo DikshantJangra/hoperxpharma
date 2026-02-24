@@ -49,7 +49,7 @@ export default function TemplateSelector({ isOpen, onClose, onSelect }: Template
         <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-2xl flex flex-col max-h-[80vh] border border-gray-200 dark:border-gray-700">
             <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex justify-between items-center">
                 <h3 className="font-semibold text-lg text-gray-900 dark:text-white">Select Template</h3>
-                <button onClick={onCancel} className="text-gray-500 hover:text-gray-700">×</button>
+                <button onClick={onClose} className="text-gray-500 hover:text-gray-700">×</button>
             </div>
 
             <div className="p-4 border-b border-gray-200 dark:border-gray-700">
@@ -88,8 +88,8 @@ export default function TemplateSelector({ isOpen, onClose, onSelect }: Template
                                     </span>
                                 </div>
                                 <p className="text-sm text-gray-600 dark:text-gray-300 line-clamp-2">{template.body}</p>
-                                {template.header && (
-                                    <p className="text-xs text-gray-500 mt-1">Header: {template.header}</p>
+                                {template.headerText && (
+                                    <p className="text-xs text-gray-500 mt-1">Header: {template.headerText}</p>
                                 )}
                             </div>
                         ))}
@@ -112,7 +112,7 @@ export default function TemplateSelector({ isOpen, onClose, onSelect }: Template
 
                 <div className="flex justify-end gap-3">
                     <button
-                        onClick={onCancel}
+                        onClick={onClose}
                         className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg text-sm font-medium"
                     >
                         Cancel

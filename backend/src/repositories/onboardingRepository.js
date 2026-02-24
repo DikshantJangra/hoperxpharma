@@ -207,7 +207,7 @@ class OnboardingRepository {
                 if (storeData.profilePic) {
                     const crypto = require('crypto');
                     const sha = crypto.createHash('sha256').update(storeData.profilePic).digest('hex');
-                    
+
                     await tx.userAvatar.create({
                         data: {
                             userId,
@@ -243,9 +243,23 @@ class OnboardingRepository {
                 });
             }
 
-            // Save integrations (Email account removed from schema)
+            // Save email integration to EmailAccount
             if (integrations && integrations.email && integrations.email.connected) {
-                // Email integration saving skipped since EmailAccount model is removed
+                await tx.emailAccount.create({
+                    data: {
+                        storeId: store.id,
+                        email: integrations.email.email,
+                        provider: 'GMAIL',
+                        authMethod: 'OAUTH',
+                        gmailRefreshToken: integrations.email.gmailRefreshToken,
+                        gmailAccessToken: integrations.email.gmailAccessToken,
+                        gmailTokenExpiry: integrations.email.gmailTokenExpiry,
+                        oauthConnectedAt: integrations.email.oauthConnectedAt,
+                        isPrimary: true,
+                        isVerified: true,
+                        isActive: true
+                    }
+                });
             }
 
             // Add licenses if provided

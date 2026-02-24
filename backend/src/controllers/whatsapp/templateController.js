@@ -7,6 +7,7 @@ const templateRepo = require('../../repositories/templateRepository');
 const logger = require('../../config/logger');
 const whatsappAccountRepo = require('../../repositories/whatsappAccountRepository');
 const whatsappService = require('../../services/whatsappService');
+const ApiResponse = require('../../utils/ApiResponse');
 
 /**
  * Get templates for a store
@@ -19,7 +20,7 @@ async function getTemplates(req, res) {
 
         const templates = await templateRepo.findByStore(storeId, status);
 
-        res.json({ templates });
+        res.json(ApiResponse.success({ templates }));
     } catch (error) {
         logger.error('[Templates] Get templates error:', error);
         res.status(500).json({ error: error.message });
@@ -102,7 +103,7 @@ async function createTemplate(req, res) {
                 templateId: result.id,
             });
 
-            res.json({ success: true, template });
+            res.json(ApiResponse.success({ success: true, template }));
         } catch (metaError) {
             // Save as pending even if Meta submission fails
             const template = await templateRepo.create({
@@ -181,7 +182,7 @@ async function syncTemplates(req, res) {
             }
         }
 
-        res.json({ success: true, synced: syncResults.length, results: syncResults });
+        res.json(ApiResponse.success({ success: true, synced: syncResults.length, results: syncResults }));
     } catch (error) {
         logger.error('[Templates] Sync templates error:', error);
         res.status(500).json({ error: error.message });
@@ -198,7 +199,7 @@ async function deleteTemplate(req, res) {
 
         await templateRepo.deleteTemplate(id);
 
-        res.json({ success: true, message: 'Template deleted' });
+        res.json(ApiResponse.success({ success: true }, 'Template deleted'));
     } catch (error) {
         logger.error('[Templates] Delete template error:', error);
         res.status(500).json({ error: error.message });

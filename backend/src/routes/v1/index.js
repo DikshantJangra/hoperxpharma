@@ -114,4 +114,11 @@ router.use('/platform', platformConfigRoutes);
 router.use('/margin', require('../margin.routes'));
 router.use('/ocr', ocrRoutes);
 
+// Helper to catch /gmail/callback directly (if set in console) and pass to email routes
+router.get('/gmail/callback', (req, res) => {
+    const querystring = require('querystring');
+    const qs = querystring.stringify(req.query);
+    res.redirect(`/api/v1/email/gmail/callback?${qs}`);
+});
+
 module.exports = router;

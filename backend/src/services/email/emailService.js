@@ -540,6 +540,25 @@ class EmailService {
         return await this.sendEmail(log.emailAccount.storeId, emailData, userId, context);
     }
 
+    /**
+     * Helper to mask sensitive information in email account configuration
+     * @private
+     */
+    _maskPassword(account) {
+        if (!account) return null;
+        const masked = { ...account };
+        if (masked.smtpPasswordEncrypted) {
+            masked.smtpPasswordEncrypted = '********';
+        }
+        if (masked.gmailRefreshToken) {
+            masked.gmailRefreshToken = '********';
+        }
+        if (masked.gmailAccessToken) {
+            masked.gmailAccessToken = '********';
+        }
+        return masked;
+    }
+
     /// @deprecated SMTP transporter removed — OAuth only
 }
 

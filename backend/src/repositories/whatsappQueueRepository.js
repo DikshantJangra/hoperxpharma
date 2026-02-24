@@ -90,7 +90,25 @@ const whatsappQueueRepository = {
                 errorMessage: error,
             },
         });
-    }
+    },
+
+    /**
+     * Get daily send count for a store (sent items today)
+     * @param {string} storeId
+     * @returns {Promise<number>} Count of messages sent today
+     */
+    async getDailySendCount(storeId) {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+
+        return await prisma.whatsAppOutboundQueue.count({
+            where: {
+                storeId,
+                status: 'sent',
+                sentAt: { gte: todayStart },
+            },
+        });
+    },
 };
 
 module.exports = whatsappQueueRepository;

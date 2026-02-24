@@ -7,6 +7,8 @@
 const whatsappAccountRepo = require('../../repositories/whatsappAccountRepository');
 const logger = require('../../config/logger');
 const whatsappService = require('../../services/whatsappService');
+const ApiResponse = require('../../utils/ApiResponse');
+const asyncHandler = require('../../middlewares/asyncHandler');
 
 /**
  * Store temporary token from Embedded Signup
@@ -28,7 +30,7 @@ async function handleEmbeddedSignup(req, res) {
             status: 'TEMP_STORED',
         });
 
-        res.json({ success: true, message: 'Temporary token stored' });
+        res.json(ApiResponse.success({ success: true }, 'Temporary token stored'));
     } catch (error) {
         logger.error('[WhatsApp] Embedded signup error:', error);
         res.status(500).json({ error: error.message });
@@ -84,13 +86,11 @@ async function finalizeSetup(req, res) {
                 status: 'NEEDS_VERIFICATION',
             });
 
-            return res.status(200).json({
-                success: true,
+            res.json(ApiResponse.success({
                 status: 'NEEDS_VERIFICATION',
                 phoneNumber,
                 phoneNumberId,
-                message: 'Phone verification required',
-            });
+            }, 'Phone verification required'));
         }
 
         // Subscribe webhook
@@ -112,14 +112,13 @@ async function finalizeSetup(req, res) {
             businessDisplayName: wabaInfo.name || null,
         });
 
-        res.json({
-            success: true,
+        res.json(ApiResponse.success({
             status: 'ACTIVE',
             wabaId,
             phoneNumberId,
             phoneNumber,
             businessName: wabaInfo.name,
-        });
+        }));
     } catch (error) {
         logger.error('[WhatsApp] Finalize setup error:', error);
         res.status(500).json({ error: error.message });
@@ -163,7 +162,7 @@ async function manualTokenSetup(req, res) {
             businessDisplayName: wabaInfo.name,
         });
 
-        res.json({ success: true, message: 'WhatsApp connected successfully' });
+        res.json(ApiResponse.success({ success: true }, 'WhatsApp connected successfully'));
     } catch (error) {
         logger.error('[WhatsApp] Manual token setup error:', error);
         res.status(500).json({ error: error.message });
@@ -174,17 +173,19 @@ async function manualTokenSetup(req, res) {
  * Get connection status for store
  * GET /api/whatsapp/status/:storeId
  */
-async function getStatus(req, res) {
+const getStatus = asyncHandler(async (req, res) => {
     try {
         const { storeId } = req.params;
+        console.log(`[WhatsApp] Status check for store ${storeId}`);
 
         const account = await whatsappAccountRepo.findByStoreId(storeId, false);
 
         if (!account) {
-            return res.json({ connected: false, status: 'DISCONNECTED' });
+            console.log(`[WhatsApp] No account found for store ${storeId}`);
+            return res.json(ApiResponse.success({ connected: false, status: 'DISCONNECTED' }));
         }
 
-        res.json({
+        const responseData = {
             connected: account.status === 'ACTIVE',
             status: account.status,
             phoneNumber: account.phoneNumber,
@@ -192,12 +193,18 @@ async function getStatus(req, res) {
             businessVerified: account.businessVerified,
             businessName: account.businessDisplayName,
             lastWebhookAt: account.lastWebhookReceivedAt,
-        });
+            qualityRating: account.qualityRating || 'green',
+            dailySendCap: account.dailySendCap || 500,
+            messagingLimitTier: account.messagingLimitTier || null,
+        };
+
+        console.log(`[WhatsApp] Returning status ${account.status} for store ${storeId}`);
+        res.json(ApiResponse.success(responseData));
     } catch (error) {
         logger.error('[WhatsApp] Get status error:', error);
         res.status(500).json({ error: error.message });
     }
-}
+});
 
 /**
  * Verify phone OTP
@@ -223,7 +230,7 @@ async function verifyPhone(req, res) {
         // Update status to active
         await whatsappAccountRepo.updateStatus(storeId, 'ACTIVE');
 
-        res.json({ success: true, message: 'Phone verified successfully' });
+        res.json(ApiResponse.success({ success: true }, 'Phone verified successfully'));
     } catch (error) {
         logger.error('[WhatsApp] Phone verification error:', error);
         res.status(400).json({ error: error.message });
@@ -240,7 +247,7 @@ async function disconnect(req, res) {
 
         await whatsappAccountRepo.deleteAccount(storeId);
 
-        res.json({ success: true, message: 'WhatsApp disconnected' });
+        res.json(ApiResponse.success({ success: true }, 'WhatsApp disconnected'));
     } catch (error) {
         logger.error('[WhatsApp] Disconnect error:', error);
         res.status(500).json({ error: error.message });
@@ -276,11 +283,10 @@ async function sendTestMessage(req, res) {
             account.accessToken
         );
 
-        res.json({
+        res.json(ApiResponse.success({
             success: true,
-            message: 'Test message sent successfully',
             to: phoneNumber
-        });
+        }, 'Test message sent successfully'));
     } catch (error) {
         logger.error('[WhatsApp] Test message error:', error);
         res.status(500).json({ error: error.message });

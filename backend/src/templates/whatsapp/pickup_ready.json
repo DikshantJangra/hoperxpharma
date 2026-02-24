@@ -1,0 +1,20 @@
+{
+    "name": "pickup_ready_v1",
+    "language": "en_US",
+    "category": "UTILITY",
+    "components": [
+        {
+            "type": "HEADER",
+            "format": "TEXT",
+            "text": "Your Prescription is Ready"
+        },
+        {
+            "type": "BODY",
+            "text": "Hi {{1}}, your prescription is ready for pickup at {{2}}. We hold prescriptions for 7 days."
+        },
+        {
+            "type": "FOOTER",
+            "text": "Reply STOP to opt out."
+        }
+    ]
+}

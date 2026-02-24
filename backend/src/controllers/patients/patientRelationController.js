@@ -30,36 +30,44 @@ class PatientRelationController {
                 return res.status(404).json({ success: false, message: "One or both patients not found" });
             }
 
-            // Use upsert to handle existing relations gracefully
-            // This prevents the unique constraint error (P2002) if they try to link again
-            const relation = await prisma.patientRelation.upsert({
+            // Check if relationship exists in EITHER direction
+            const existingRelation = await prisma.patientRelation.findFirst({
                 where: {
-                    patientId_relatedPatientId: {
-                        patientId: id,
-                        relatedPatientId: relatedPatientId
-                    }
-                },
-                update: {
-                    relationType, // Update type if it already exists
-                },
-                create: {
-                    patientId: id,
-                    relatedPatientId,
-                    relationType,
-                },
-                include: {
-                    relatedPatient: {
-                        select: {
-                            id: true,
-                            firstName: true,
-                            lastName: true,
-                            phoneNumber: true
-                        }
-                    }
+                    OR: [
+                        { patientId: id, relatedPatientId: relatedPatientId },
+                        { patientId: relatedPatientId, relatedPatientId: id }
+                    ]
                 }
             });
 
-            res.status(201).json({ success: true, data: relation, message: "Relation updated successfully" });
+            let relation;
+            if (existingRelation) {
+                // Update the existing one
+                relation = await prisma.patientRelation.update({
+                    where: { id: existingRelation.id },
+                    data: { relationType },
+                    include: {
+                        patient: { select: { id: true, firstName: true, lastName: true, phoneNumber: true } },
+                        relatedPatient: { select: { id: true, firstName: true, lastName: true, phoneNumber: true } }
+                    }
+                });
+            } else {
+                // Create new one
+                relation = await prisma.patientRelation.create({
+                    data: {
+                        patientId: id,
+                        relatedPatientId,
+                        relationType,
+                    },
+                    include: {
+                        relatedPatient: {
+                            select: { id: true, firstName: true, lastName: true, phoneNumber: true }
+                        }
+                    }
+                });
+            }
+
+            res.status(existingRelation ? 200 : 201).json({ success: true, data: relation, message: "Relation updated successfully" });
         } catch (error) {
             logger.error('Add Relation Error:', error);
             if (error instanceof z.ZodError) {
@@ -69,28 +77,45 @@ class PatientRelationController {
         }
     }
 
-    // Get connections for a patient (Strictly Unidirectional)
+    // Get connections for a patient (Bidirectional)
     async getRelations(req, res) {
         try {
             const { id } = req.params;
 
-            // FETCH ONLY "related to" (OUT) relations.
-            // Requirement specifies strictly one-directional until the other side is decided.
+            // FETCH both "outgoing" and "incoming" relations to ensure family matches appear both ways.
             const relations = await prisma.patientRelation.findMany({
-                where: { patientId: id },
+                where: {
+                    OR: [
+                        { patientId: id },
+                        { relatedPatientId: id }
+                    ]
+                },
                 include: {
+                    patient: {
+                        select: { id: true, firstName: true, lastName: true, phoneNumber: true, email: true }
+                    },
                     relatedPatient: {
                         select: { id: true, firstName: true, lastName: true, phoneNumber: true, email: true }
                     }
                 }
             });
 
-            // Normalize structure
-            const connections = relations.map(r => ({
-                ...r.relatedPatient,
-                relationType: r.relationType,
-                direction: 'OUT'
-            }));
+            // Normalize structure: always return the "other" person as the connection
+            // Deduplicate to handle potential bidirectional double-entries in database
+            const connectionsMap = new Map();
+
+            relations.forEach(r => {
+                const targetPatient = r.patientId === id ? r.relatedPatient : r.patient;
+                if (!connectionsMap.has(targetPatient.id)) {
+                    connectionsMap.set(targetPatient.id, {
+                        ...targetPatient,
+                        relationType: r.relationType,
+                        direction: r.patientId === id ? 'OUT' : 'IN'
+                    });
+                }
+            });
+
+            const connections = Array.from(connectionsMap.values());
 
             res.json({ success: true, data: connections });
         } catch (error) {

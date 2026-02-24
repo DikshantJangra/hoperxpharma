@@ -291,6 +291,25 @@ async function verifyPhoneOTP(phoneNumberId, code, accessToken) {
     return await response.json();
 }
 
+/**
+ * Get quality rating for a phone number
+ * @param {string} phoneNumberId - Phone number ID
+ * @param {string} accessToken - Store's access token
+ * @returns {Promise<Object>} Quality data { quality_rating, messaging_limit_tier }
+ */
+async function getQualityRating(phoneNumberId, accessToken) {
+    const url = `${GRAPH_BASE_URL}/${phoneNumberId}?fields=quality_rating,messaging_limit_tier&access_token=${accessToken}`;
+
+    const response = await fetch(url);
+
+    if (!response.ok) {
+        const error = await response.json();
+        throw new Error(`Failed to fetch quality rating: ${error.error?.message || response.statusText}`);
+    }
+
+    return await response.json();
+}
+
 module.exports = {
     subscribeWebhook,
     getWABAInfo,
@@ -302,4 +321,6 @@ module.exports = {
     getTemplates,
     createTemplate,
     verifyPhoneOTP,
+    getQualityRating,
 };
+

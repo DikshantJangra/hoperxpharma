@@ -22,7 +22,7 @@ export default function TemplateManager({ storeId }: TemplateManagerProps) {
     const loadTemplates = async () => {
         try {
             const response = await whatsappApi.getTemplates(storeId);
-            setTemplates(response.templates);
+            setTemplates(response);
         } catch (error) {
             console.error('Failed to load templates:', error);
         } finally {

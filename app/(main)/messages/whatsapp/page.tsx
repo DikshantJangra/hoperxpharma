@@ -6,7 +6,7 @@ import {
   FaEllipsisV, FaPlus, FaFilter, FaBolt, FaPaperclip, FaSmile, FaPlug
 } from 'react-icons/fa';
 import { whatsappApi, Conversation, Message } from '@/lib/api/whatsapp';
-import { useCurrentStore } from '@/hooks/useCurrentStore';
+import { useAuthStore } from '@/lib/store/auth-store';
 import TemplateSelector from '@/components/integrations/whatsapp/TemplateSelector';
 import SessionExpiryTimer from '@/components/messages/whatsapp/SessionExpiryTimer';
 
@@ -23,48 +23,81 @@ export default function WhatsAppMessagesPage() {
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { storeId, loading: storeLoading } = useCurrentStore();
+  const { primaryStore } = useAuthStore();
+  const storeId = primaryStore?.id;
   const [connectionStatus, setConnectionStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
+  const [apiError, setApiError] = useState(false);
 
   // Check WhatsApp connection status
   useEffect(() => {
+    let mounted = true;
+
     const checkConnection = async () => {
-      if (!storeId) return;
+      if (!storeId) {
+        setLoading(false);
+        return;
+      }
 
       try {
         const status = await whatsappApi.getStatus(storeId);
-        if (status.status === 'ACTIVE') {
+        if (!mounted) return;
+
+        if (status && status.status === 'ACTIVE') {
           setConnectionStatus('connected');
+          setApiError(false);
         } else {
           setConnectionStatus('disconnected');
         }
-      } catch (error) {
+      } catch (error: any) {
+        if (!mounted) return;
+
         console.error('Failed to check WhatsApp status:', error);
+        // If it's an auth error, don't set disconnected - let auth handle it
+        if (error?.status === 401 || error?.statusCode === 401) {
+          setApiError(true);
+          return;
+        }
         setConnectionStatus('disconnected');
       } finally {
-        setLoading(false);
+        if (mounted) {
+          setLoading(false);
+        }
       }
     };
 
-    if (storeId) {
+    if (storeId && !apiError) {
       checkConnection();
     }
-  }, [storeId]);
+
+    return () => { mounted = false; };
+  }, [storeId, apiError]);
 
   useEffect(() => {
-    if (connectionStatus !== 'connected') return;
+    if (connectionStatus !== 'connected' || !storeId || apiError) return;
 
-    loadConversations();
-    // Poll for new messages every 5 seconds
+    let mounted = true;
+
+    const load = async () => {
+      if (!mounted) return;
+      await loadConversations();
+    };
+
+    load();
+
+    // Poll for new messages every 20 seconds (reduced to prevent rate limiting)
     const interval = setInterval(() => {
+      if (!mounted) return;
       loadConversations();
       if (selectedConversation) {
         loadMessages(selectedConversation.id);
       }
-    }, 5000);
+    }, 20000);
 
-    return () => clearInterval(interval);
-  }, [connectionStatus, selectedConversation]);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [connectionStatus, selectedConversation, storeId, apiError]);
 
   const handleTemplateSend = async (template: any) => {
     if (!selectedConversation || !storeId) return;
@@ -98,19 +131,6 @@ export default function WhatsAppMessagesPage() {
       alert(`Failed to send template: ${error.message}`);
     }
   };
-
-  useEffect(() => {
-    loadConversations();
-    // Poll for new messages every 5 seconds
-    const interval = setInterval(() => {
-      loadConversations();
-      if (selectedConversation) {
-        loadMessages(selectedConversation.id);
-      }
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, []);
 
   useEffect(() => {
     if (selectedConversation) {
@@ -148,13 +168,19 @@ export default function WhatsAppMessagesPage() {
   };
 
   const loadConversations = async () => {
-    if (!storeId) return;
+    if (!storeId || apiError) return;
 
     try {
       const response = await whatsappApi.getConversations(storeId, { search: searchQuery });
       setConversations(response.conversations);
-    } catch (error) {
+      setApiError(false);
+    } catch (error: any) {
       console.error('Failed to load conversations:', error);
+      // Stop polling on auth errors
+      if (error?.status === 401 || error?.statusCode === 401) {
+        setApiError(true);
+        setConnectionStatus('checking');
+      }
     } finally {
       setLoading(false);
     }
@@ -235,7 +261,7 @@ export default function WhatsAppMessagesPage() {
     }
   };
 
-  if (loading || storeLoading || !storeId || connectionStatus === 'checking') {
+  if (loading || !storeId || connectionStatus === 'checking') {
     return (
       <div className="flex items-center justify-center min-h-screen bg-[#f7fafc]">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>

@@ -28,8 +28,8 @@ class StoreGmailOAuthService {
         // Use GMAIL_ prefixed vars first, fallback to GOOGLE_ for shared credentials
         const clientId = process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
         const clientSecret = process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
-        const redirectUri = process.env.GMAIL_STORE_REDIRECT_URI ||
-            `${process.env.API_BASE_URL || 'http://localhost:8000'}/api/v1/email/gmail/callback`;
+        const redirectUri = process.env.GMAIL_STORE_REDIRECT_URI || process.env.GMAIL_REDIRECT_URI ||
+            `${process.env.API_BASE_URL || 'http://localhost:8000'}/api/v1/gmail/callback`;
 
         if (!clientId || !clientSecret) {
             logger.warn('Gmail OAuth not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET (or GOOGLE_CLIENT_ID/SECRET).');

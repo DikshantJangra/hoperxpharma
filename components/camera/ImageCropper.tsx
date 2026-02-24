@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
-import { FiRotateCw, FiZoomIn, FiZoomOut, FiCheck, FiX, FiRefreshCw } from 'react-icons/fi';
+import { FiRotateCw, FiZoomIn, FiZoomOut, FiCheck, FiX, FiRefreshCw, FiLoader } from 'react-icons/fi';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface ImageCropperProps {

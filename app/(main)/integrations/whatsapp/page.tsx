@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react';
 import {
   FaWhatsapp, FaCheckCircle, FaExclamationTriangle, FaPlug,
-  FaKey, FaSync, FaUnlink, FaUsers, FaBolt, FaChartLine
+  FaKey, FaSync, FaUnlink, FaUsers, FaBolt, FaChartLine,
+  FaShieldAlt, FaEnvelopeOpenText, FaClock, FaBan
 } from 'react-icons/fa';
 import { whatsappApi, WhatsAppConnection } from '@/lib/api/whatsapp';
 import { useCurrentStore } from '@/hooks/useCurrentStore';
@@ -129,6 +130,7 @@ export default function WhatsAppIntegrationPage() {
   }
 
   const isConnected = connection?.status === 'ACTIVE';
+  const isSuspended = connection?.status === 'SUSPENDED';
 
   return (
     <div className="p-6 bg-[#f7fafc] min-h-screen">
@@ -153,7 +155,22 @@ export default function WhatsAppIntegrationPage() {
       </div>
 
       {/* Connection Status Card */}
-      {!isConnected ? (
+      {/* SUSPENDED Banner */}
+      {isSuspended && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
+          <div className="flex items-start gap-3">
+            <FaBan className="w-5 h-5 text-red-600 mt-0.5 flex-shrink-0" />
+            <div>
+              <h3 className="font-semibold text-red-900 mb-1">WhatsApp Suspended</h3>
+              <p className="text-sm text-red-800">
+                Outbound messaging is paused due to a Red quality rating from Meta. Improve message quality to restore messaging. Contact support if you need help.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {!isConnected && !isSuspended ? (
         // Not Connected State
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-8 mb-6">
           <div className="max-w-3xl mx-auto text-center">
@@ -162,49 +179,57 @@ export default function WhatsAppIntegrationPage() {
               <FaWhatsapp className="w-10 h-10 text-green-600" />
             </div>
 
-            {/* Title */}
+            {/* Title — per Human Playbook */}
             <h2 className="text-2xl font-bold text-[#0f172a] mb-3">
-              WhatsApp not connected
+              Connect with patients on WhatsApp
             </h2>
             <p className="text-gray-600 mb-6 max-w-2xl mx-auto">
               Connect your WhatsApp Business account to send prescription updates, invoices, and alerts directly to customers.
             </p>
+
+            {/* Value Propositions — exact 4 from Human Playbook */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8 text-left max-w-2xl mx-auto">
+              <div className="flex items-start gap-3 p-4 bg-green-50 rounded-lg border border-green-100">
+                <FaEnvelopeOpenText className="w-5 h-5 text-green-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="font-semibold text-gray-900 text-sm">98% message open rate</p>
+                  <p className="text-xs text-gray-600 mt-0.5">Higher than email or SMS</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-4 bg-blue-50 rounded-lg border border-blue-100">
+                <FaClock className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="font-semibold text-gray-900 text-sm">Automated refill reminders</p>
+                  <p className="text-xs text-gray-600 mt-0.5">Reduce no-shows automatically</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-4 bg-purple-50 rounded-lg border border-purple-100">
+                <FaShieldAlt className="w-5 h-5 text-purple-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="font-semibold text-gray-900 text-sm">Secure & Meta-approved</p>
+                  <p className="text-xs text-gray-600 mt-0.5">Fully compliant with WhatsApp policies</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3 p-4 bg-amber-50 rounded-lg border border-amber-100">
+                <FaBolt className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                <div>
+                  <p className="font-semibold text-gray-900 text-sm">Pharmacy-friendly automation</p>
+                  <p className="text-xs text-gray-600 mt-0.5">Works with your existing workflows</p>
+                </div>
+              </div>
+            </div>
 
             {/* Important Note */}
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-8 text-left">
               <div className="flex items-start gap-3">
                 <FaExclamationTriangle className="w-5 h-5 text-blue-600 mt-0.5 flex-shrink-0" />
                 <div>
-                  <h3 className="font-semibold text-blue-900 mb-1 text-sm">
-                    Important Note
-                  </h3>
+                  <h3 className="font-semibold text-blue-900 mb-1 text-sm">Important Note</h3>
                   <p className="text-sm text-blue-800">
                     WhatsApp requires a Business account. Personal WhatsApp numbers are not supported.
                   </p>
                 </div>
               </div>
-            </div>
-
-            {/* Benefits Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-              <StatCard
-                icon={<FaUsers className="h-5 w-5" />}
-                label="Multi-User Access"
-                value="Shared"
-                color="blue"
-              />
-              <StatCard
-                icon={<FaBolt className="h-5 w-5" />}
-                label="Template Messages"
-                value="Enabled"
-                color="purple"
-              />
-              <StatCard
-                icon={<FaChartLine className="h-5 w-5" />}
-                label="Analytics"
-                value="Track"
-                color="green"
-              />
             </div>
 
             {/* Primary CTA */}
@@ -213,8 +238,11 @@ export default function WhatsAppIntegrationPage() {
               className="inline-flex items-center gap-2 px-8 py-3 bg-emerald-600 text-white text-base font-medium rounded-lg hover:bg-emerald-700 transition-colors shadow-sm mb-4"
             >
               <FaPlug className="h-5 w-5" />
-              Connect WhatsApp Business
+              Connect WhatsApp
             </button>
+
+            {/* Estimated time */}
+            <p className="text-sm text-gray-500 mb-2">Takes 5–10 minutes</p>
 
             {/* Secondary Help Link */}
             <div>
@@ -282,8 +310,8 @@ export default function WhatsAppIntegrationPage() {
           </div>
 
           {/* Stats Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="p-4 bg-gray-50 rounded-lg border border-border-gray-200">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
+            <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
               <p className="text-xs font-medium text-gray-500 mb-1 uppercase tracking-wider">Business Name</p>
               <p className="text-base font-semibold text-gray-900">
                 {connection.businessName || 'Not set'}
@@ -304,12 +332,36 @@ export default function WhatsAppIntegrationPage() {
               </p>
             </div>
 
+            {/* Quality Rating — per Playbook: display prominently */}
+            <div className={`p-4 rounded-lg border ${connection.qualityRating === 'red' ? 'bg-red-50 border-red-200' :
+                connection.qualityRating === 'yellow' ? 'bg-yellow-50 border-yellow-200' :
+                  'bg-green-50 border-green-200'
+              }`}>
+              <p className="text-xs font-medium text-gray-500 mb-1 uppercase tracking-wider">Quality Rating</p>
+              <p className="text-base font-semibold">
+                {connection.qualityRating === 'red' ? (
+                  <span className="text-red-600 flex items-center gap-1">
+                    <span className="w-3 h-3 bg-red-500 rounded-full"></span>
+                    Red — Poor
+                  </span>
+                ) : connection.qualityRating === 'yellow' ? (
+                  <span className="text-yellow-600 flex items-center gap-1">
+                    <span className="w-3 h-3 bg-yellow-500 rounded-full"></span>
+                    Yellow — Medium
+                  </span>
+                ) : (
+                  <span className="text-green-600 flex items-center gap-1">
+                    <span className="w-3 h-3 bg-green-500 rounded-full"></span>
+                    Green — Good
+                  </span>
+                )}
+              </p>
+            </div>
+
             <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-              <p className="text-xs font-medium text-gray-500 mb-1 uppercase tracking-wider">Last Webhook</p>
+              <p className="text-xs font-medium text-gray-500 mb-1 uppercase tracking-wider">Daily Send Cap</p>
               <p className="text-base font-semibold text-gray-900">
-                {connection.lastWebhookAt
-                  ? new Date(connection.lastWebhookAt).toLocaleString()
-                  : 'Never'}
+                {connection.dailySendCap || 500} msgs/day
               </p>
             </div>
 

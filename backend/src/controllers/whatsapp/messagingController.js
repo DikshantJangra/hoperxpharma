@@ -1,6 +1,11 @@
 /**
  * Messaging Controller
  * Handles sending messages and managing conversations
+ * 
+ * Enforces:
+ *   - 24-hour window (free-text only within 24hrs of last customer message)
+ *   - Daily send cap (configurable per store)
+ *   - Opt-in consent (must exist before first outbound)
  */
 
 const whatsappAccountRepo = require('../../repositories/whatsappAccountRepository');
@@ -8,7 +13,12 @@ const logger = require('../../config/logger');
 const conversationRepo = require('../../repositories/conversationRepository');
 const messageRepo = require('../../repositories/messageRepository');
 const templateRepo = require('../../repositories/templateRepository');
+const consentRepo = require('../../repositories/consentRepository');
+const whatsappQueueRepo = require('../../repositories/whatsappQueueRepository');
 const whatsappService = require('../../services/whatsappService');
+const ApiResponse = require('../../utils/ApiResponse');
+
+const SESSION_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 /**
  * Get conversations for a store
@@ -26,7 +36,7 @@ async function getConversations(req, res) {
             parseInt(take, 10)
         );
 
-        res.json({ conversations });
+        res.json(ApiResponse.success({ conversations }));
     } catch (error) {
         logger.error('[Messaging] Get conversations error:', error);
         res.status(500).json({ error: error.message });
@@ -51,7 +61,7 @@ async function getMessages(req, res) {
         // Reset unread count when messages are viewed
         await conversationRepo.resetUnread(conversationId);
 
-        res.json({ messages });
+        res.json(ApiResponse.success({ messages }));
     } catch (error) {
         logger.error('[Messaging] Get messages error:', error);
         res.status(500).json({ error: error.message });
@@ -61,6 +71,8 @@ async function getMessages(req, res) {
 /**
  * Send text message
  * POST /api/whatsapp/send
+ * 
+ * Enforces: 24-hour window, daily cap, opt-in consent
  */
 async function sendMessage(req, res) {
     try {
@@ -81,16 +93,35 @@ async function sendMessage(req, res) {
         const account = await whatsappAccountRepo.findByStoreId(conversation.storeId, true);
 
         if (!account || account.status !== 'ACTIVE') {
-            return res.status(400).json({ error: 'WhatsApp not connected' });
+            return res.status(400).json({ error: 'WhatsApp not connected or suspended' });
         }
 
-        // Check 24-hour window (simplified - should check last customer message)
-        const sessionExpired = !conversation.sessionActive;
-
-        if (sessionExpired) {
-            return res.status(400).json({
-                error: 'Session expired. Use a template to start a new conversation.',
+        // --- ENFORCEMENT: 24-hour window ---
+        const windowExpired = is24HourWindowExpired(conversation.lastCustomerMessageAt);
+        if (windowExpired) {
+            return res.status(422).json({
+                error: 'WINDOW_EXPIRED',
+                message: '24-hour messaging window has expired. Use a template to re-engage this patient.',
                 requiresTemplate: true,
+            });
+        }
+
+        // --- ENFORCEMENT: Opt-in consent ---
+        // Note: We use phoneNumber as patientId for opt-in lookup
+        const hasConsent = await consentRepo.hasActiveConsent(conversation.storeId, conversation.phoneNumber);
+        if (!hasConsent) {
+            return res.status(422).json({
+                error: 'NO_OPT_IN',
+                message: 'Patient has not opted in to WhatsApp messaging. Record consent before sending.',
+            });
+        }
+
+        // --- ENFORCEMENT: Daily send cap ---
+        const dailyCount = await whatsappQueueRepo.getDailySendCount(conversation.storeId);
+        if (dailyCount >= (account.dailySendCap || 500)) {
+            return res.status(429).json({
+                error: 'DAILY_CAP_EXCEEDED',
+                message: `Daily send limit of ${account.dailySendCap || 500} messages reached. Try again tomorrow.`,
             });
         }
 
@@ -121,7 +152,7 @@ async function sendMessage(req, res) {
             lastMessageBody: body,
         });
 
-        res.json({ success: true, message });
+        res.json(ApiResponse.success({ success: true, message }));
     } catch (error) {
         logger.error('[Messaging] Send message error:', error);
         res.status(500).json({ error: error.message });
@@ -131,6 +162,9 @@ async function sendMessage(req, res) {
 /**
  * Send template message
  * POST /api/whatsapp/send-template
+ * 
+ * Templates can be sent outside the 24-hour window (that's the point).
+ * Still enforces: opt-in consent, daily cap, template must be approved.
  */
 async function sendTemplate(req, res) {
     try {
@@ -151,7 +185,39 @@ async function sendTemplate(req, res) {
         const account = await whatsappAccountRepo.findByStoreId(conversation.storeId, true);
 
         if (!account || account.status !== 'ACTIVE') {
-            return res.status(400).json({ error: 'WhatsApp not connected' });
+            return res.status(400).json({ error: 'WhatsApp not connected or suspended' });
+        }
+
+        // --- ENFORCEMENT: Template must be approved ---
+        const template = await templateRepo.findByNameAndLanguage(
+            conversation.storeId,
+            templateName,
+            templateLanguage
+        );
+
+        if (!template || (template.status !== 'APPROVED' && template.status !== 'approved')) {
+            return res.status(422).json({
+                error: 'TEMPLATE_NOT_APPROVED',
+                message: `Template '${templateName}' is not approved. Current status: ${template?.status || 'NOT_FOUND'}`,
+            });
+        }
+
+        // --- ENFORCEMENT: Opt-in consent ---
+        const hasConsent = await consentRepo.hasActiveConsent(conversation.storeId, conversation.phoneNumber);
+        if (!hasConsent) {
+            return res.status(422).json({
+                error: 'NO_OPT_IN',
+                message: 'Patient has not opted in to WhatsApp messaging.',
+            });
+        }
+
+        // --- ENFORCEMENT: Daily send cap ---
+        const dailyCount = await whatsappQueueRepo.getDailySendCount(conversation.storeId);
+        if (dailyCount >= (account.dailySendCap || 500)) {
+            return res.status(429).json({
+                error: 'DAILY_CAP_EXCEEDED',
+                message: `Daily send limit of ${account.dailySendCap || 500} messages reached.`,
+            });
         }
 
         // Build template components
@@ -176,6 +242,9 @@ async function sendTemplate(req, res) {
             account.accessToken
         );
 
+        // Increment template usage
+        await templateRepo.incrementUsage(template.id);
+
         // Save to database
         const message = await messageRepo.createOutbound({
             conversationId,
@@ -192,13 +261,13 @@ async function sendTemplate(req, res) {
             sentAt: new Date(),
         });
 
-        // Reactivate session
+        // Update conversation - template sending reopens the window
         await conversationRepo.upsertByPhone(conversation.storeId, account.id, conversation.phoneNumber, {
+            lastMessageBody: `[Template: ${templateName}]`,
             sessionActive: true,
-            lastCustomerMessageAt: new Date(),
         });
 
-        res.json({ success: true, message });
+        res.json(ApiResponse.success({ success: true, message }));
     } catch (error) {
         logger.error('[Messaging] Send template error:', error);
         res.status(500).json({ error: error.message });
@@ -220,7 +289,7 @@ async function updateConversationStatus(req, res) {
 
         const conversation = await conversationRepo.updateStatus(id, status);
 
-        res.json({ success: true, conversation });
+        res.json(ApiResponse.success({ success: true, conversation }));
     } catch (error) {
         logger.error('[Messaging] Update status error:', error);
         res.status(500).json({ error: error.message });
@@ -238,11 +307,25 @@ async function assignConversation(req, res) {
 
         const conversation = await conversationRepo.assignAgent(id, agentId);
 
-        res.json({ success: true, conversation });
+        res.json(ApiResponse.success({ success: true, conversation }));
     } catch (error) {
         logger.error('[Messaging] Assign conversation error:', error);
         res.status(500).json({ error: error.message });
     }
+}
+
+/**
+ * Check if the 24-hour messaging window has expired
+ * @param {Date|null} lastCustomerMessageAt - Timestamp of last customer message
+ * @returns {boolean} True if window expired or no customer message exists
+ */
+function is24HourWindowExpired(lastCustomerMessageAt) {
+    if (!lastCustomerMessageAt) {
+        return true; // No customer message = window never opened
+    }
+
+    const elapsed = Date.now() - new Date(lastCustomerMessageAt).getTime();
+    return elapsed > SESSION_WINDOW_MS;
 }
 
 module.exports = {

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { FiEdit2, FiCheck, FiX, FiFileText } from 'react-icons/fi';
+import { FiEdit2, FiCheck, FiX, FiFileText, FiUser } from 'react-icons/fi';
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
 
 export default function POSHeader({
@@ -12,7 +12,9 @@ export default function POSHeader({
   setInvoiceNumber,
   pendingDraft,
   onRestoreDraft,
-  onDiscardDraft
+  onDiscardDraft,
+  customer,
+  dispenseFor
 }: any) {
   const { isPremium } = usePremiumTheme();
   const router = useRouter();
@@ -49,12 +51,30 @@ export default function POSHeader({
       : 'bg-white border-b border-[#e2e8f0] shadow-sm'
       }`}>
       <div className="flex items-center gap-4">
-        {/* Branch / Context */}
-        {activePrescription ? (
-          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg shadow-sm animate-in fade-in ${isPremium ? 'bg-emerald-600 text-white shadow-emerald-500/20' : 'bg-indigo-600 text-white'
-            }`}>
-            <span className="text-xs font-medium opacity-80 uppercase tracking-wide">Dispensing For</span>
-            <span className="text-sm font-bold">{activePrescription.patient?.firstName} {activePrescription.patient?.lastName}</span>
+        {/* Branch / Context / Active Patient */}
+        {(activePrescription || dispenseFor || customer) ? (
+          <div className="flex items-center gap-2">
+            <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg shadow-sm animate-in fade-in slide-in-from-left-2 ${isPremium ? 'bg-emerald-600 text-white shadow-emerald-500/20' : 'bg-indigo-600 text-white'
+              }`}>
+              <span className="text-[10px] font-bold opacity-80 uppercase tracking-widest">
+                {activePrescription ? 'Dispensing Rx for' : (dispenseFor?.id !== customer?.id ? 'Dispensing to Family' : 'Customer')}
+              </span>
+              <div className="h-3 w-px bg-white/20 mx-1" />
+              <span className="text-sm font-black tracking-tight flex items-center gap-1.5">
+                <FiUser className="w-3.5 h-3.5 opacity-80" />
+                {activePrescription ?
+                  `${activePrescription.patient?.firstName} ${activePrescription.patient?.lastName}` :
+                  (dispenseFor ? `${dispenseFor.firstName} ${dispenseFor.lastName || ''}` : `${customer?.firstName} ${customer?.lastName || ''}`)
+                }
+              </span>
+            </div>
+
+            {/* Show link indicator if dispenseFor != customer */}
+            {dispenseFor && customer && dispenseFor.id !== customer.id && (
+              <div className="hidden md:flex items-center gap-1.5 px-2 py-1 bg-amber-50 rounded-md border border-amber-100 text-[10px] text-amber-700 font-bold animate-in zoom-in">
+                <span>Paying: {customer.firstName}</span>
+              </div>
+            )}
           </div>
         ) : (
           <div className="flex items-center gap-2 text-gray-900 font-bold text-lg">

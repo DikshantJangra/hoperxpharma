@@ -156,13 +156,23 @@ export default function PaymentPanel({
     setIsLoadingRelations(true);
     try {
       const { patientsApi } = await import('@/lib/api/patients');
-      // If there is no specific relations endpoint in `patientsApi`, you can just safely fetch the patient
-      // and extract their relations if implemented, or return empty list safely for now.
-      const response = await patientsApi.getPatientRelations ? await patientsApi.getPatientRelations(customerId) : { success: false, data: [] };
-      if (response && response.success) setRelations(response.data || []);
-      else setRelations([]);
+      const response = patientsApi.getPatientRelations ? await patientsApi.getPatientRelations(customerId) : null;
+      console.log('📡 [PaymentPanel] Relations API response:', response);
+
+      // Handle different response formats (direct array or {success, data})
+      if (Array.isArray(response)) {
+        setRelations(response);
+      } else if (response && response.success && Array.isArray(response.data)) {
+        setRelations(response.data);
+      } else if (response && Array.isArray(response.data)) {
+        // Some APIs return { data: [...] } without success flag
+        setRelations(response.data);
+      } else {
+        setRelations([]);
+      }
     } catch (err) {
       console.error("Failed to fetch relations", err);
+      setRelations([]);
     } finally {
       setIsLoadingRelations(false);
     }

@@ -271,6 +271,8 @@ function generateSecurePIN(length = 6) {
 module.exports = {
   encrypt,
   decrypt,
+  encryptToken: encrypt,   // Alias used by whatsappAccountRepository
+  decryptToken: decrypt,   // Alias used by whatsappAccountRepository
   encryptFields,
   decryptFields,
   hashValue,

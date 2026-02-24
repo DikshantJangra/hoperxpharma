@@ -187,6 +187,15 @@ export default function ConnectModal({ storeId, onClose, onSuccess, onSwitchToMa
                                             {sdkLoaded ? 'Continue with Facebook' : 'Loading SDK...'}
                                         </button>
                                     </div>
+                                    <div className="text-center pt-2">
+                                        <a
+                                            href="/privacy-policy/whatsapp"
+                                            target="_blank"
+                                            className="text-[10px] uppercase tracking-wider text-gray-400 hover:text-green-600 font-bold transition-colors"
+                                        >
+                                            🛡️ Security & Privacy Policy
+                                        </a>
+                                    </div>
                                 </>
                             )}
                         </div>

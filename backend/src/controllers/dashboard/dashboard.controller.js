@@ -11,8 +11,136 @@ const ApiResponse = require('../../utils/ApiResponse');
 const getDashboardStats = asyncHandler(async (req, res) => {
     const storeId = req.storeId;
 
-    // If user has no store, return zero stats
-    if (!storeId) {
+    try {
+        // If user has no store, return zero stats
+        if (!storeId) {
+            return res.status(200).json(new ApiResponse(200, {
+                revenue: 0,
+                salesCount: 0,
+                prescriptions: 0,
+                readyForPickup: 0,
+                criticalStock: 0,
+                expiringSoon: 0,
+                yesterdayRevenue: 0
+            }));
+        }
+
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const tomorrow = new Date(today);
+        tomorrow.setDate(tomorrow.getDate() + 1);
+
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+
+        // Fetch all stats in parallel
+        const [
+            todaySales,
+            yesterdaySales,
+            prescriptionsCount,
+            prescriptionDetails,
+            readyForPickupCount,
+            lowStockCount,
+            expiringCount
+        ] = await Promise.all([
+            // Today's revenue
+            prisma.sale.aggregate({
+                where: {
+                    storeId,
+                    createdAt: {
+                        gte: today,
+                        lt: tomorrow
+                    },
+                    status: { not: 'CANCELLED' }
+                },
+                _sum: { total: true },
+                _count: true
+            }),
+
+            // Yesterday's revenue for comparison
+            prisma.sale.aggregate({
+                where: {
+                    storeId,
+                    createdAt: {
+                        gte: yesterday,
+                        lt: today
+                    },
+                    status: { not: 'CANCELLED' }
+                },
+                _sum: { total: true }
+            }),
+
+            // Prescriptions
+            prisma.prescription.count({
+                where: {
+                    storeId,
+                    status: { in: ['IN_PROGRESS', 'AWAITING_AUTH', 'PARTIAL_FILLED', 'DRAFT', 'ACTIVE', 'VERIFIED'] },
+                    deletedAt: null
+                }
+            }),
+
+            // Detailed Prescription Breakdown
+            prisma.prescription.groupBy({
+                by: ['status'],
+                where: {
+                    storeId,
+                    deletedAt: null
+                },
+                _count: true
+            }),
+
+            // Orders ready for pickup
+            prisma.sale.count({
+                where: {
+                    storeId,
+                    status: 'COMPLETED'
+                }
+            }),
+
+            // Critical stock items
+            prisma.inventoryBatch.count({
+                where: {
+                    storeId,
+                    baseUnitQuantity: { lte: 10, gt: 0 },
+                    deletedAt: null
+                }
+            }),
+
+            // Expiring soon (next 30 days)
+            prisma.inventoryBatch.count({
+                where: {
+                    storeId,
+                    expiryDate: {
+                        gte: new Date(),
+                        lte: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+                    },
+                    deletedAt: null
+                }
+            })
+        ]);
+
+        const stats = {
+            revenue: todaySales._sum.total || 0,
+            salesCount: todaySales._count || 0,
+            prescriptions: prescriptionsCount,
+            prescriptionDetails: {
+                active: (prescriptionDetails.find(d => d.status === 'IN_PROGRESS')?._count || 0) +
+                    (prescriptionDetails.find(d => d.status === 'AWAITING_AUTH')?._count || 0) +
+                    (prescriptionDetails.find(d => d.status === 'PARTIAL_FILLED')?._count || 0),
+                draft: prescriptionDetails.find(d => d.status === 'DRAFT')?._count || 0,
+                refill: (prescriptionDetails.find(d => d.status === 'IN_PROGRESS')?._count || 0) +
+                    (prescriptionDetails.find(d => d.status === 'AWAITING_AUTH')?._count || 0) +
+                    (prescriptionDetails.find(d => d.status === 'PARTIAL_FILLED')?._count || 0)
+            },
+            readyForPickup: readyForPickupCount,
+            criticalStock: lowStockCount,
+            expiringSoon: expiringCount,
+            yesterdayRevenue: yesterdaySales._sum.total || 0
+        };
+
+        return res.status(200).json(new ApiResponse(200, stats));
+    } catch (error) {
+        console.error('[getDashboardStats] Error:', error);
         return res.status(200).json(new ApiResponse(200, {
             revenue: 0,
             salesCount: 0,
@@ -23,122 +151,6 @@ const getDashboardStats = asyncHandler(async (req, res) => {
             yesterdayRevenue: 0
         }));
     }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-
-    // Fetch all stats in parallel
-    const [
-        todaySales,
-        yesterdaySales,
-        prescriptionsCount,
-        prescriptionDetails,
-        readyForPickupCount,
-        lowStockCount,
-        expiringCount
-    ] = await Promise.all([
-        // Today's revenue
-        prisma.sale.aggregate({
-            where: {
-                storeId,
-                createdAt: {
-                    gte: today,
-                    lt: tomorrow
-                },
-                status: { not: 'CANCELLED' }
-            },
-            _sum: { total: true },
-            _count: true
-        }),
-
-        // Yesterday's revenue for comparison
-        prisma.sale.aggregate({
-            where: {
-                storeId,
-                createdAt: {
-                    gte: yesterday,
-                    lt: today
-                },
-                status: { not: 'CANCELLED' }
-            },
-            _sum: { total: true }
-        }),
-
-        // Prescriptions - IN_PROGRESS/AWAITING_AUTH/PARTIAL_FILLED or ACTIVE/VERIFIED/PARTIALLY_DISPENSED (implies refills remaining) or DRAFT status
-        prisma.prescription.count({
-            where: {
-                storeId,
-                status: { in: ['IN_PROGRESS', 'AWAITING_AUTH', 'PARTIAL_FILLED', 'DRAFT', 'ACTIVE', 'VERIFIED', 'PARTIALLY_DISPENSED'] },
-                deletedAt: null
-            }
-        }),
-
-        // Detailed Prescription Breakdown
-        prisma.prescription.groupBy({
-            by: ['status'],
-            where: {
-                storeId,
-                deletedAt: null
-            },
-            _count: true
-        }),
-
-        // Orders ready for pickup
-        prisma.sale.count({
-            where: {
-                storeId,
-                status: 'COMPLETED' // Assuming ready for pickup needs a better query, using COMPLETED for now to prevent crash
-            }
-        }),
-
-        // Critical stock items
-        prisma.inventoryBatch.count({
-            where: {
-                storeId,
-                baseUnitQuantity: { lte: 10 }, // Low stock threshold
-                baseUnitQuantity: { gt: 0 },
-                deletedAt: null
-            }
-        }),
-
-        // Expiring soon (next 30 days)
-        prisma.inventoryBatch.count({
-            where: {
-                storeId,
-                expiryDate: {
-                    gte: new Date(),
-                    lte: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
-                },
-                deletedAt: null
-            }
-        })
-    ]);
-
-    const stats = {
-        revenue: todaySales._sum.total || 0,
-        salesCount: todaySales._count || 0,
-        prescriptions: prescriptionsCount,
-        prescriptionDetails: {
-            active: (prescriptionDetails.find(d => d.status === 'IN_PROGRESS')?._count || 0) +
-                (prescriptionDetails.find(d => d.status === 'AWAITING_AUTH')?._count || 0) +
-                (prescriptionDetails.find(d => d.status === 'PARTIAL_FILLED')?._count || 0),
-            draft: prescriptionDetails.find(d => d.status === 'DRAFT')?._count || 0,
-            refill: (prescriptionDetails.find(d => d.status === 'IN_PROGRESS')?._count || 0) +
-                (prescriptionDetails.find(d => d.status === 'AWAITING_AUTH')?._count || 0) +
-                (prescriptionDetails.find(d => d.status === 'PARTIAL_FILLED')?._count || 0) // Updated logic: In Progress/Partial Filled implies refills available
-        },
-        readyForPickup: readyForPickupCount,
-        criticalStock: lowStockCount,
-        expiringSoon: expiringCount,
-        yesterdayRevenue: yesterdaySales._sum.total || 0
-    };
-
-    return res.status(200).json(new ApiResponse(200, stats));
 });
 
 /**

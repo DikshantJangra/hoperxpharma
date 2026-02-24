@@ -138,6 +138,15 @@ export default function ManualSetupModal({ storeId, onClose, onSuccess }: Manual
                             <p className="text-xs text-gray-500 dark:text-gray-400 text-center">
                                 We'll validate your token and subscribe the webhook automatically.
                             </p>
+                            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700 text-center">
+                                <a
+                                    href="/privacy-policy/whatsapp"
+                                    target="_blank"
+                                    className="text-[10px] uppercase tracking-widest text-gray-400 hover:text-green-600 font-bold"
+                                >
+                                    🔗 WhatsApp Identity & Data Protection Policy
+                                </a>
+                            </div>
                         </div>
                     ) : (
                         <div className="text-center py-8">

@@ -1,0 +1,20 @@
+{
+    "name": "refill_reminder_v1",
+    "language": "en_US",
+    "category": "UTILITY",
+    "components": [
+        {
+            "type": "HEADER",
+            "format": "TEXT",
+            "text": "Prescription Refill Reminder"
+        },
+        {
+            "type": "BODY",
+            "text": "Hi {{1}}, your prescription for {{2}} is due for refill. Reply YES to confirm pickup or call us at {{3}}."
+        },
+        {
+            "type": "FOOTER",
+            "text": "Reply STOP to unsubscribe from reminders."
+        }
+    ]
+}

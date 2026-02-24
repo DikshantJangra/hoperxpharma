@@ -236,6 +236,17 @@ export default function PreConnectionEducationModal({
                         )}
                     </div>
                 </div>
+
+                {/* Footer Privacy Link */}
+                <div className="p-3 bg-gray-50/50 border-t border-gray-100 text-center">
+                    <a
+                        href="/privacy-policy/whatsapp"
+                        target="_blank"
+                        className="text-[10px] uppercase tracking-widest text-gray-400 hover:text-green-600 font-bold"
+                    >
+                        🔐 Bank-Grade Encryption & Privacy Policy
+                    </a>
+                </div>
             </div>
         </div>
     );

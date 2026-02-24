@@ -22,6 +22,7 @@ export default function PrivacyPolicy() {
                         <ul className="list-disc pl-5 space-y-2 mt-2">
                             <li><strong>Account Information:</strong> Name, email address, and phone number.</li>
                             <li><strong>Google OAuth Data:</strong> If you sign up using Google, we collect your name and email address provided by Google to verify your identity.</li>
+                            <li><strong>WhatsApp Business Data:</strong> If you connect your WhatsApp Business account, we process message logs, templates, and contact numbers to facilitate communication with your patients.</li>
                         </ul>
                     </section>
 
@@ -29,14 +30,27 @@ export default function PrivacyPolicy() {
                         <h2 className="text-xl font-semibold text-gray-800 mb-3">3. How We Use Your Information</h2>
                         <p>We use the information we collect to:</p>
                         <ul className="list-disc pl-5 space-y-2 mt-2">
-                            <li>Provide, maintain, and improve our services.</li>
+                            <li>Provide, maintain, and improve our pharmacy management services.</li>
+                            <li>Execute WhatsApp messaging services as initiated by you.</li>
                             <li>Process transactions and send related information, including confirmations and invoices.</li>
                             <li>Send you technical notices, updates, security alerts, and support and administrative messages.</li>
                         </ul>
                     </section>
 
                     <section>
-                        <h2 className="text-xl font-semibold text-gray-800 mb-3">4. Contact Us</h2>
+                        <h2 className="text-xl font-semibold text-gray-800 mb-3">4. Data Deletion & Retention</h2>
+                        <p>
+                            You have the right to request the deletion of your personal data at any time. If you wish to delete your account or any specific data collected (including WhatsApp integration data), please send an email to <strong>hoperxpharma@gmail.com</strong>. We will process your request within 30 days and confirm via email once the deletion is complete.
+                        </p>
+                        <div className="mt-4 p-4 bg-emerald-50 rounded-lg border border-emerald-100">
+                            <p className="text-sm font-medium text-emerald-900">
+                                🔗 <strong>Specific Policy for WhatsApp:</strong> For detailed information regarding our WhatsApp Business API integration, encryption, and Meta compliance, please visit our <a href="/privacy-policy/whatsapp" className="text-emerald-600 hover:underline font-bold">WhatsApp Privacy Policy</a>.
+                            </p>
+                        </div>
+                    </section>
+
+                    <section>
+                        <h2 className="text-xl font-semibold text-gray-800 mb-3">5. Contact Us</h2>
                         <p>
                             If you have any questions about this Privacy Policy, please contact us at: <br />
                             <strong>Email:</strong> hoperxpharma@gmail.com <br />

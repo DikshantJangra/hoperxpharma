@@ -63,6 +63,23 @@ class PatientRepository {
 
         const patientIds = patients.map(p => p.id);
 
+        // Fetch wallet balances (active credit notes)
+        const walletBalances = await prisma.creditNote.groupBy({
+            by: ['issuedToId'],
+            where: {
+                issuedToId: { in: patientIds },
+                status: 'ACTIVE'
+            },
+            _sum: {
+                balance: true
+            }
+        });
+
+        const walletMap = new Map();
+        walletBalances.forEach(wb => {
+            walletMap.set(wb.issuedToId, Number(wb._sum.balance || 0));
+        });
+
         const aggregates = await prisma.$queryRaw`
             SELECT 
                 "patientId",
@@ -94,7 +111,7 @@ class PatientRepository {
             return {
                 ...patient,
                 currentBalance: Number(patient.currentBalance || 0),
-                walletBalance: 0,
+                walletBalance: walletMap.get(patient.id) || 0,
                 lastVisitAt: patient.lastVisitAt || agg.lastVisitAt || null,
                 firstVisitAt: agg.firstVisitAt || null,
                 visitCount: agg.visitCount || 0,
@@ -186,7 +203,7 @@ class PatientRepository {
      * Find patient by ID
      */
     async findById(id) {
-        const patient = await prisma.patient.findUnique({
+        const patientPromise = prisma.patient.findUnique({
             where: { id, deletedAt: null },
             include: {
                 consents: true,
@@ -204,13 +221,25 @@ class PatientRepository {
             },
         });
 
+        const walletAggPromise = prisma.creditNote.aggregate({
+            where: {
+                issuedToId: id,
+                status: 'ACTIVE'
+            },
+            _sum: {
+                balance: true
+            }
+        });
+
+        const [patient, walletAgg] = await Promise.all([patientPromise, walletAggPromise]);
+
         if (!patient) return null;
 
         // Convert Decimal fields to numbers for JSON serialization
         return {
             ...patient,
             currentBalance: Number(patient.currentBalance),
-            walletBalance: 0
+            walletBalance: Number(walletAgg._sum.balance || 0)
         };
     }
 
@@ -281,11 +310,29 @@ class PatientRepository {
             orderBy: { createdAt: 'desc' }
         });
 
-        // Add walletBalance to each patient
+        const patientIds = patients.map(p => p.id);
+
+        // Fetch wallet balances
+        const walletBalances = await prisma.creditNote.groupBy({
+            by: ['issuedToId'],
+            where: {
+                issuedToId: { in: patientIds },
+                status: 'ACTIVE'
+            },
+            _sum: {
+                balance: true
+            }
+        });
+
+        const walletMap = new Map();
+        walletBalances.forEach(wb => {
+            walletMap.set(wb.issuedToId, Number(wb._sum.balance || 0));
+        });
+
         return patients.map(p => {
             return {
                 ...p,
-                walletBalance: 0,
+                walletBalance: walletMap.get(p.id) || 0,
                 currentBalance: Number(p.currentBalance || 0)
             };
         });
@@ -295,19 +342,42 @@ class PatientRepository {
      * Create patient
      */
     async create(patientData) {
-        return await prisma.patient.create({
+        const patient = await prisma.patient.create({
             data: patientData,
         });
+
+        return {
+            ...patient,
+            walletBalance: 0,
+            currentBalance: Number(patient.currentBalance || 0)
+        };
     }
 
     /**
      * Update patient
      */
     async update(id, patientData) {
-        return await prisma.patient.update({
+        const patient = await prisma.patient.update({
             where: { id },
             data: patientData,
         });
+
+        // Also fetch wallet balance after update
+        const walletAgg = await prisma.creditNote.aggregate({
+            where: {
+                issuedToId: id,
+                status: 'ACTIVE'
+            },
+            _sum: {
+                balance: true
+            }
+        });
+
+        return {
+            ...patient,
+            currentBalance: Number(patient.currentBalance || 0),
+            walletBalance: Number(walletAgg._sum.balance || 0)
+        };
     }
 
     /**

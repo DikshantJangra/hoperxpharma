@@ -11,12 +11,15 @@ const API_BASE = getApiBaseUrl();
 // Types
 export interface WhatsAppConnection {
     connected: boolean;
-    status: 'DISCONNECTED' | 'TEMP_STORED' | 'ACTIVE' | 'NO_PHONE' | 'NEEDS_VERIFICATION' | 'ERROR';
+    status: 'DISCONNECTED' | 'TEMP_STORED' | 'ACTIVE' | 'NO_PHONE' | 'NEEDS_VERIFICATION' | 'SUSPENDED' | 'ERROR';
     phoneNumber?: string;
     phoneNumberId?: string;
     businessVerified?: boolean;
     businessName?: string;
     lastWebhookAt?: string;
+    qualityRating?: 'green' | 'yellow' | 'red' | string;
+    dailySendCap?: number;
+    messagingLimitTier?: string;
 }
 
 export interface Conversation {
