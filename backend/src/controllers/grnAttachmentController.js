@@ -7,8 +7,10 @@ const ApiResponse = require('../utils/ApiResponse');
  */
 const requestUpload = asyncHandler(async (req, res) => {
     const { grnId, fileName } = req.body;
+    console.log('[GRN Attachment] Request upload:', { grnId, fileName });
 
     const result = await attachmentService.requestGRNUpload(grnId, fileName);
+    console.log('[GRN Attachment] Upload URL generated:', result);
 
     const response = ApiResponse.success(result, 'Upload URL generated');
     res.status(response.statusCode).json(response);

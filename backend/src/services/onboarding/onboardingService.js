@@ -738,7 +738,7 @@ class OnboardingService {
                     state: item['State'] || 'Unknown',
                     pinCode: item['Pincode'] || '000000',
                     category: 'DISTRIBUTOR',
-                    status: 'ACTIVE',
+                    status: 'Active',
                     storeId: storeId
                 };
 
@@ -862,7 +862,7 @@ class OnboardingService {
                             state: 'Unknown',
                             pinCode: '000000',
                             category: 'DISTRIBUTOR',
-                            status: 'ACTIVE',
+                            status: 'Active',
                             storeId: storeId
                         });
                         supplierId = newSupplier.id;

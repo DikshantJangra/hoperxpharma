@@ -135,7 +135,7 @@ async function deleteAttachment(attachmentId, userId) {
 // ========== GRN ATTACHMENT FUNCTIONS ==========
 
 async function requestGRNUpload(grnId, fileName) {
-    const grn = await prisma.gRN.findUnique({
+    const grn = await prisma.goodsReceivedNote.findUnique({
         where: { id: grnId },
         select: { storeId: true }
     });
@@ -146,7 +146,7 @@ async function requestGRNUpload(grnId, fileName) {
 
 async function processGRNUpload(grnId, tempKey, userId, originalFileName) {
     try {
-        const grn = await prisma.gRN.findUnique({
+        const grn = await prisma.goodsReceivedNote.findUnique({
             where: { id: grnId }
         });
         const tenantId = grn ? grn.storeId : 'global';

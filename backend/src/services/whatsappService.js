@@ -153,6 +153,7 @@ async function getPhoneNumbers(wabaId, accessToken) {
  */
 async function sendTextMessage(phoneNumberId, to, text, accessToken) {
     const url = `${GRAPH_BASE_URL}/${phoneNumberId}/messages`;
+    const cleanTo = to.replace(/\D/g, ''); // Strip non-digits (E.164 digits only)
 
     const response = await fetch(url, {
         method: 'POST',
@@ -162,18 +163,18 @@ async function sendTextMessage(phoneNumberId, to, text, accessToken) {
         },
         body: JSON.stringify({
             messaging_product: 'whatsapp',
-            to,
+            to: cleanTo,
             type: 'text',
             text: { body: text },
         }),
     });
 
+    const data = await response.json();
     if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`Failed to send message: ${error.error?.message || response.statusText}`);
+        throw new Error(`Failed to send message: ${data.error?.message || response.statusText}`);
     }
 
-    return await response.json();
+    return data;
 }
 
 /**
@@ -186,6 +187,7 @@ async function sendTextMessage(phoneNumberId, to, text, accessToken) {
  */
 async function sendTemplateMessage(phoneNumberId, to, templateData, accessToken) {
     const url = `${GRAPH_BASE_URL}/${phoneNumberId}/messages`;
+    const cleanTo = to.replace(/\D/g, '');
 
     const response = await fetch(url, {
         method: 'POST',
@@ -195,7 +197,7 @@ async function sendTemplateMessage(phoneNumberId, to, templateData, accessToken)
         },
         body: JSON.stringify({
             messaging_product: 'whatsapp',
-            to,
+            to: cleanTo,
             type: 'template',
             template: {
                 name: templateData.name,
@@ -205,12 +207,12 @@ async function sendTemplateMessage(phoneNumberId, to, templateData, accessToken)
         }),
     });
 
+    const data = await response.json();
     if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`Failed to send template: ${error.error?.message || response.statusText}`);
+        throw new Error(`Failed to send template: ${data.error?.message || response.statusText}`);
     }
 
-    return await response.json();
+    return data;
 }
 
 /**

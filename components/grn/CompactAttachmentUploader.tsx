@@ -53,13 +53,17 @@ export default function CompactAttachmentUploader({
 
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
-    if (!files || files.length === 0 || !poId) return;
+    if (!files || files.length === 0 || !poId) {
+      console.error('[Uploader] No files or poId missing:', { files: files?.length, poId });
+      return;
+    }
 
     setUploading(true);
 
     for (const file of Array.from(files)) {
       try {
         const idParam = apiEndpoint === 'grn-attachments' ? 'grnId' : 'poId';
+        console.log('[Uploader] Requesting upload:', { apiEndpoint, idParam, poId, fileName: file.name });
         
         // Request upload URL
         const requestResponse = await apiClient.post(`/${apiEndpoint}/request-upload`, {
@@ -67,7 +71,8 @@ export default function CompactAttachmentUploader({
           fileName: file.name
         });
 
-        const { uploadUrl, tempKey } = requestResponse.data;
+        console.log('[Uploader] Upload URL received:', requestResponse);
+        const { uploadUrl, tempKey } = requestResponse.data || requestResponse;
 
         // Upload to R2
         const uploadResponse = await fetch(uploadUrl, {
@@ -90,8 +95,9 @@ export default function CompactAttachmentUploader({
           setLoadedAttachments(prev => [...prev, attachment]);
           if (onUpload) onUpload(attachment);
         }
-      } catch (error) {
-        console.error('Upload failed:', error);
+      } catch (error: any) {
+        console.error('[Uploader] Upload failed:', error);
+        alert(`Upload failed: ${error.message || 'Unknown error'}`);
       }
     }
 

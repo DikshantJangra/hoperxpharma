@@ -194,8 +194,11 @@ class WhatsAppAPI {
         return response.data;
     }
 
-    async sendTestMessage(storeId: string, phoneNumber: string) {
-        const response = await apiClient.post(`/whatsapp/test-message/${storeId}`, { phoneNumber });
+    async sendTestMessage(storeId: string, phoneNumber: string, type: 'text' | 'template' = 'text') {
+        const response = await apiClient.post(`/whatsapp/test-message/${storeId}`, {
+            phoneNumber,
+            type
+        });
         return response.data;
     }
 

@@ -26,7 +26,7 @@ class SupplierRepository {
                 ],
             }),
             ...(category && { category }),
-            ...(status && { status }),
+            ...(status && { status: { equals: status, mode: 'insensitive' } }),
         };
 
         // Build dynamic orderBy

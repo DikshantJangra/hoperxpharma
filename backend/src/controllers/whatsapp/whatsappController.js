@@ -5,6 +5,8 @@
  */
 
 const whatsappAccountRepo = require('../../repositories/whatsappAccountRepository');
+const conversationRepo = require('../../repositories/conversationRepository');
+const messageRepo = require('../../repositories/messageRepository');
 const logger = require('../../config/logger');
 const whatsappService = require('../../services/whatsappService');
 const ApiResponse = require('../../utils/ApiResponse');
@@ -230,6 +232,13 @@ async function requestCode(req, res) {
             return res.status(401).json({ error: 'WhatsApp authentication token is missing. Please reconnect.' });
         }
 
+        // Sandbox Bypass: Meta Test Numbers don't receive SMS
+        const isTestNumber = account.phoneNumber?.startsWith('1555') || account.phoneNumberId === '967773033081568';
+        if (isTestNumber) {
+            logger.info(`[WhatsApp] Bypassing requestCode for test number: ${account.phoneNumber}`);
+            return res.json(ApiResponse.success({ success: true, isTestMode: true }, 'Test mode: No SMS sent, proceed with any code (e.g. 000000)'));
+        }
+
         // Request OTP from Meta
         await whatsappService.requestCode(account.phoneNumberId, token, method);
 
@@ -271,8 +280,15 @@ async function verifyPhone(req, res) {
             return res.status(401).json({ error: 'WhatsApp authentication token is missing. Please reconnect.' });
         }
 
-        // Verify OTP with Meta
-        await whatsappService.verifyPhoneOTP(account.phoneNumberId, code, token);
+        // Sandbox Bypass: Meta Test Numbers don't receive SMS
+        const isTestNumber = account.phoneNumber?.startsWith('1555') || account.phoneNumberId === '967773033081568';
+
+        if (!isTestNumber) {
+            // Verify OTP with Meta
+            await whatsappService.verifyPhoneOTP(account.phoneNumberId, code, token);
+        } else {
+            logger.info(`[WhatsApp] Bypassing OTP verification for test number: ${account.phoneNumber}`);
+        }
 
         // Update status to active
         await whatsappAccountRepo.updateStatus(storeId, 'ACTIVE');
@@ -308,7 +324,7 @@ async function disconnect(req, res) {
 async function sendTestMessage(req, res) {
     try {
         const { storeId } = req.params;
-        const { phoneNumber } = req.body;
+        const { phoneNumber, type = 'text' } = req.body;
 
         if (!phoneNumber) {
             return res.status(400).json({ error: 'Phone number is required' });
@@ -320,19 +336,73 @@ async function sendTestMessage(req, res) {
             return res.status(400).json({ error: 'WhatsApp not connected or not active' });
         }
 
-        // Send test message via WhatsApp Service
-        const message = 'HopeRx WhatsApp setup successful! Your connection is working.';
+        let result;
+        let messageBody;
+        logger.info(`[WhatsApp] Sending test message to ${phoneNumber} (Type: ${type}) for store ${storeId}`);
 
-        await whatsappService.sendTextMessage(
-            account.phoneNumberId,
-            phoneNumber,
-            message,
-            account.accessToken
-        );
+        if (type === 'template') {
+            messageBody = '[Test Template: hello_world]';
+            // Send standard Meta hello_world template
+            result = await whatsappService.sendTemplateMessage(
+                account.phoneNumberId,
+                phoneNumber,
+                { name: 'hello_world', language: 'en_US' },
+                account.accessToken
+            );
+        } else {
+            messageBody = 'HopeRx WhatsApp setup successful! Your connection is working.';
+            // Send custom text message
+            result = await whatsappService.sendTextMessage(
+                account.phoneNumberId,
+                phoneNumber,
+                messageBody,
+                account.accessToken
+            );
+        }
+
+        // --- NEW: Record in DB so it shows up in Inbox ---
+        try {
+            const providerMessageId = result?.messages?.[0]?.id;
+            if (providerMessageId) {
+                // Upsert conversation
+                const conversation = await conversationRepo.upsertByPhone(
+                    storeId,
+                    account.id,
+                    phoneNumber,
+                    {
+                        lastMessageBody: messageBody,
+                        sessionActive: true, // Test message often opens/re-opens windows in sandbox
+                    }
+                );
+
+                // Save message
+                await messageRepo.createOutbound({
+                    conversationId: conversation.id,
+                    storeId,
+                    providerMessageId,
+                    wabaPhoneNumberId: account.phoneNumberId,
+                    type,
+                    body: messageBody,
+                    from: account.phoneNumber || 'TEST-SENDER',
+                    to: phoneNumber,
+                    status: 'sent',
+                    sentAt: new Date(),
+                });
+
+                logger.info(`[WhatsApp] Recorded test message in DB for conversation ${conversation.id}`);
+            }
+        } catch (dbError) {
+            logger.error('[WhatsApp] Failed to record test message in DB:', dbError);
+            // Don't fail the response if just DB recording failed
+        }
+
+        logger.info(`[WhatsApp] Test message sent successfully. Meta Response ID: ${result?.messages?.[0]?.id || 'N/A'}`);
 
         res.json(ApiResponse.success({
             success: true,
-            to: phoneNumber
+            to: phoneNumber,
+            type,
+            whatsappResponse: result
         }, 'Test message sent successfully'));
     } catch (error) {
         logger.error('[WhatsApp] Test message error:', error);

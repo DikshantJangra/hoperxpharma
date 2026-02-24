@@ -117,24 +117,32 @@ async function sendMessage(req, res) {
             return res.json(ApiResponse.success({ success: true, message, isInternalNote: true }));
         }
 
-        // --- ENFORCEMENT: 24-hour window ---
-        const windowExpired = is24HourWindowExpired(conversation.lastCustomerMessageAt);
-        if (windowExpired) {
-            return res.status(422).json({
-                error: 'WINDOW_EXPIRED',
-                message: '24-hour messaging window has expired. Use a template to re-engage this patient.',
-                requiresTemplate: true,
-            });
-        }
+        // --- SANDBOX BYPASS: 24-hour window & Consent ---
+        // Only active in non-production environments for Meta test numbers (prefix 1555)
+        const isTestNumber = account.phoneNumber?.startsWith('1555') || account.phoneNumberId === '967773033081568';
+        const isDevelopment = process.env.NODE_ENV !== 'production';
 
-        // --- ENFORCEMENT: Opt-in consent ---
-        // Note: We use phoneNumber as patientId for opt-in lookup
-        const hasConsent = await consentRepo.hasActiveConsent(conversation.storeId, conversation.phoneNumber);
-        if (!hasConsent) {
-            return res.status(422).json({
-                error: 'NO_OPT_IN',
-                message: 'Patient has not opted in to WhatsApp messaging. Record consent before sending.',
-            });
+        if (isDevelopment && isTestNumber) {
+            logger.info(`[Messaging] Sandbox Bypass active for ${conversation.phoneNumber}. Skipping window/consent checks.`);
+        } else {
+            // --- ENFORCEMENT: 24-hour window ---
+            const windowExpired = is24HourWindowExpired(conversation.lastCustomerMessageAt);
+            if (windowExpired) {
+                return res.status(422).json({
+                    error: 'WINDOW_EXPIRED',
+                    message: '24-hour messaging window has expired. Use a template to re-engage this patient.',
+                    requiresTemplate: true,
+                });
+            }
+
+            // --- ENFORCEMENT: Opt-in consent ---
+            const hasConsent = await consentRepo.hasActiveConsent(conversation.storeId, conversation.phoneNumber);
+            if (!hasConsent) {
+                return res.status(422).json({
+                    error: 'NO_OPT_IN',
+                    message: 'Patient has not opted in to WhatsApp messaging. Record consent before sending.',
+                });
+            }
         }
 
         // --- ENFORCEMENT: Daily send cap ---

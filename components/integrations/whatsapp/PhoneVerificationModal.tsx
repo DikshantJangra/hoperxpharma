@@ -23,6 +23,7 @@ export default function PhoneVerificationModal({
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const isTestNumber = phoneNumber?.includes('1555') || phoneNumber === '15551778030';
 
     const handleDisconnect = async () => {
         if (!confirm('Are you sure you want to disconnect and start over? This will remove the current connection attempt.')) {
@@ -116,6 +117,14 @@ export default function PhoneVerificationModal({
                                     {phoneNumber}
                                 </p>
                             </div>
+
+                            {isTestNumber && (
+                                <div className="p-4 bg-emerald-50 border border-emerald-100 rounded-2xl">
+                                    <p className="text-[11px] font-black text-emerald-700 text-center uppercase tracking-widest">
+                                        Developer Mode: Test number detected. You can use any 6-digit code (e.g. 000000).
+                                    </p>
+                                </div>
+                            )}
 
                             <div className="space-y-3">
                                 <label className="block text-center text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">

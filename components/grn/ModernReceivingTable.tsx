@@ -1,9 +1,19 @@
-import React, { useState, useEffect } from 'react';
+'use client';
+
+import React, { useState, useEffect, useMemo } from 'react';
 import ReceivingCard from './ReceivingCard';
-import BatchSplitModal from './BatchSplitModal';
 import { inventoryApi } from '@/lib/api/inventory';
+import { motion, AnimatePresence } from 'framer-motion';
 import dynamic from 'next/dynamic';
-import { HiOutlineCog } from 'react-icons/hi2';
+import {
+    HiOutlineCog,
+    HiOutlineMagnifyingGlass,
+    HiOutlineFunnel,
+    HiCheckCircle,
+    HiOutlineXMark
+} from 'react-icons/hi2';
+import { toast } from 'sonner';
+import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
 
 const BarcodeScannerModal = dynamic(() => import('@/components/pos/BarcodeScannerModal'), { ssr: false });
 
@@ -19,33 +29,33 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
     const [completedItems, setCompletedItems] = useState<Set<string>>(new Set());
     const [inventoryStatus, setInventoryStatus] = useState<Record<string, any>>({});
     const [scanningItem, setScanningItem] = useState<string | null>(null);
-    const [splitItem, setSplitItem] = useState<any | null>(null);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [showSearchResults, setShowSearchResults] = useState(false);
 
     // Auto-expand first incomplete item on mount
     useEffect(() => {
-        const firstIncomplete = items.find(item => 
-            !item.isSplit && 
+        const firstIncomplete = items.find(item =>
+            !item.isSplit &&
             (!item.receivedQty || !item.batchNumber || item.batchNumber === 'TBD')
         );
         if (firstIncomplete) {
             setExpandedItem(firstIncomplete.id);
         }
-    }, []);
+    }, [items.length === 0]); // Only on initial load or if items empty
 
     // Load batch history and check inventory status
     useEffect(() => {
         const loadInventoryStatus = async () => {
-            // Include both parent and child items in the check
             const allItemsToCheck = items.flatMap(item => {
                 if (item.isSplit && item.children) {
-                    return item.children.filter((child: any) => 
-                        child.batchNumber && 
-                        child.batchNumber !== 'TBD' && 
+                    return item.children.filter((child: any) =>
+                        child.batchNumber &&
+                        child.batchNumber !== 'TBD' &&
                         child.batchNumber.length > 1
-                    ).map((child: any) => ({ 
-                        drugId: child.drugId, 
+                    ).map((child: any) => ({
+                        drugId: child.drugId,
                         batchNumber: child.batchNumber,
-                        itemId: child.id 
+                        itemId: child.id
                     }));
                 }
                 if (item.batchNumber && item.batchNumber !== 'TBD' && item.batchNumber.length > 1) {
@@ -59,7 +69,7 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
                     const result = await inventoryApi.checkBatchesBulk(
                         allItemsToCheck.map(({ drugId, batchNumber }) => ({ drugId, batchNumber }))
                     );
-                    
+
                     if (result.success) {
                         const bulkStatus = result.data;
                         const newStatusMap: Record<string, any> = {};
@@ -90,13 +100,15 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
 
     const handleExpand = (itemId: string) => {
         if (expandedItem === itemId) {
-            // Collapsing - mark as complete if valid
             const item = items.find(i => i.id === itemId);
             if (item && isItemComplete(item)) {
-                setCompletedItems(prev => new Set([...prev, itemId]));
-                // Auto-expand next incomplete item
+                setCompletedItems(prev => {
+                    const nextSet = new Set(prev);
+                    nextSet.add(itemId);
+                    return nextSet;
+                });
                 const currentIndex = items.findIndex(i => i.id === itemId);
-                const nextIncomplete = items.slice(currentIndex + 1).find(i => 
+                const nextIncomplete = items.slice(currentIndex + 1).find(i =>
                     !i.isSplit && !completedItems.has(i.id)
                 );
                 setExpandedItem(nextIncomplete?.id || null);
@@ -109,17 +121,15 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
     };
 
     const isItemComplete = (item: any) => {
-        return item.receivedQty > 0 && 
-               item.batchNumber && 
-               item.batchNumber !== 'TBD' && 
-               item.expiryDate &&
-               item.mrp > 0;
+        return (item.receivedQty || 0) > 0 &&
+            item.batchNumber &&
+            item.batchNumber !== 'TBD' &&
+            item.expiryDate &&
+            (item.mrp || 0) > 0;
     };
 
     const handleUpdate = (itemId: string, updates: any) => {
         onItemUpdate(itemId, updates);
-        
-        // Check batch in inventory when batch number changes
         if (updates.batchNumber) {
             const item = items.find(i => i.id === itemId);
             if (item) {
@@ -162,27 +172,30 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
         }
     };
 
-    const handleSplit = (itemId: string) => {
-        const item = items.find(i => i.id === itemId);
-        if (item) {
-            setSplitItem(item);
+    const handleBatchSplit = async (itemId: string, splitData: any[]) => {
+        if (onBatchSplit) {
+            await onBatchSplit(itemId, splitData);
         }
     };
 
-    const handleBatchSplit = async (splitData: any[]) => {
-        if (splitItem && onBatchSplit) {
-            await onBatchSplit(splitItem.id, splitData);
-            setTimeout(() => {
-                setSplitItem(null);
-            }, 500);
-        }
-    };
+    // Filtered Items
+    const filteredItems = useMemo(() => {
+        const query = searchQuery.toLowerCase().trim();
+        if (!query) return items.filter(item => !item.parentItemId);
 
-    // Calculate progress - include all items (parent + children)
+        return items.filter(item => {
+            if (item.parentItemId) return false;
+            const drugName = getDrugName(item.drugId).toLowerCase();
+            const genericName = item.drug?.genericName?.toLowerCase() || '';
+            const batchNum = item.batchNumber?.toLowerCase() || '';
+            const manufacturerBarcode = item.manufacturerBarcode?.toLowerCase() || '';
+            return drugName.includes(query) || genericName.includes(query) || batchNum.includes(query) || manufacturerBarcode.includes(query);
+        });
+    }, [items, searchQuery]);
+
+    // Calculate progress
     const allItems = items.flatMap(item => {
-        if (item.isSplit && item.children) {
-            return item.children;
-        }
+        if (item.isSplit && item.children) return item.children;
         return item.parentItemId ? [] : [item];
     });
     const totalItems = allItems.length;
@@ -190,101 +203,216 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
     const progressPercent = totalItems > 0 ? Math.round((completedCount / totalItems) * 100) : 0;
 
     return (
-        <div className="space-y-4">
-            {/* Progress Bar */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-                <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-gray-700">
-                        Progress: {completedCount} of {totalItems} items verified
-                    </span>
-                    <span className="text-sm font-semibold text-blue-600">{progressPercent}%</span>
+        <div className="space-y-6">
+            {/* Header Area with Search & Progress */}
+            <div className="sticky top-[104px] z-30 space-y-4 bg-gray-50/95 backdrop-blur-sm pt-2 pb-4 -mx-4 px-4 border-b border-gray-200 shadow-sm">
+
+                {/* Visual Progress Bar */}
+                <div className="flex items-center gap-4">
+                    <div className="flex-1 bg-gray-200 rounded-full h-2.5 overflow-hidden shadow-inner">
+                        <motion.div
+                            initial={{ width: 0 }}
+                            animate={{ width: `${progressPercent}%` }}
+                            className={`h-full transition-all duration-700 ease-out flex items-center justify-end pr-2 bg-gradient-to-r ${progressPercent === 100 ? 'from-emerald-400 to-emerald-600' : 'from-blue-400 to-blue-600'}`}
+                        >
+                            {progressPercent > 5 && (
+                                <div className="h-1 w-1 bg-white/40 rounded-full animate-pulse" />
+                            )}
+                        </motion.div>
+                    </div>
+                    <div className="flex flex-col items-end min-w-[100px]">
+                        <div className="flex items-center gap-1.5 font-bold text-gray-900 leading-none">
+                            <span className="text-xl">{progressPercent}</span>
+                            <span className="text-sm opacity-60">%</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-tighter">
+                            {completedCount} / {totalItems} VERIFIED
+                        </span>
+                    </div>
                 </div>
-                <div className="w-full bg-gray-200 rounded-full h-2">
-                    <div 
-                        className="bg-emerald-500 h-2 rounded-full transition-all duration-500"
-                        style={{ width: `${progressPercent}%` }}
-                    />
+
+                {/* Hero Search Field - From IngestModal style */}
+                <div className="flex items-center gap-3">
+                    <div className="relative flex-1 group">
+                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-500 transition-colors">
+                            <HiOutlineMagnifyingGlass size={22} />
+                        </div>
+                        <input
+                            type="text"
+                            placeholder="Search medicine or scan barcode to verify..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onFocus={() => setShowSearchResults(true)}
+                            onBlur={() => setTimeout(() => setShowSearchResults(false), 200)}
+                            className="w-full h-14 pl-12 pr-4 bg-white border-2 border-transparent shadow-sm rounded-xl text-base font-medium focus:outline-none focus:border-blue-500 transition-all placeholder:text-gray-400 group-hover:border-gray-200"
+                        />
+                        {searchQuery && (
+                            <button
+                                onClick={() => setSearchQuery('')}
+                                className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-bold text-gray-400 hover:text-gray-600 uppercase"
+                            >
+                                Clear
+                            </button>
+                        )}
+
+                        {/* Search Results Dropdown */}
+                        <AnimatePresence>
+                            {showSearchResults && searchQuery && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: -10 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -10 }}
+                                    className="absolute top-full left-0 right-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden z-20"
+                                >
+                                    <div className="max-h-[400px] overflow-y-auto">
+                                        {filteredItems.length > 0 ? (
+                                            <div className="p-2 space-y-1">
+                                                {filteredItems.map((item) => (
+                                                    <button
+                                                        key={item.id}
+                                                        onClick={() => {
+                                                            setExpandedItem(item.id);
+                                                            setSearchQuery('');
+                                                            setShowSearchResults(false);
+                                                            document.getElementById(`item-${item.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                                        }}
+                                                        className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-blue-50 transition-all text-left group/result"
+                                                    >
+                                                        <div className="flex flex-col">
+                                                            <span className="font-bold text-gray-900 group-hover/result:text-blue-700">{getDrugName(item.drugId)}</span>
+                                                            <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Ordered: {item.orderedQty} units</span>
+                                                        </div>
+                                                        <div className="flex items-center gap-2">
+                                                            {isItemComplete(item) ? (
+                                                                <HiCheckCircle className="text-emerald-500 w-6 h-6" />
+                                                            ) : (
+                                                                <div className="px-3 py-1 bg-gray-100 text-gray-500 rounded-lg text-[10px] font-bold uppercase group-hover/result:bg-blue-100 group-hover/result:text-blue-600 transition-colors">
+                                                                    Pending
+                                                                </div>
+                                                            )}
+                                                        </div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="p-8 text-center text-gray-500 font-bold uppercase tracking-widest text-[10px]">
+                                                No matching medicines found
+                                            </div>
+                                        )}
+                                    </div>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </div>
+
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-gray-100">
+                        <button className="p-3 text-gray-400 hover:text-blue-600 transition-colors">
+                            <HiOutlineFunnel size={20} />
+                        </button>
+                    </div>
                 </div>
             </div>
 
-            {/* Item Cards */}
-            <div className="space-y-3">
-                {items.filter(item => !item.parentItemId).map((item) => {
-                    // For split items, show parent card + child cards
-                    if (item.isSplit && item.children) {
-                        return (
-                            <div key={item.id} className="space-y-2">
-                                {/* Parent Card */}
-                                <div className="bg-blue-50 border-l-4 border-blue-500 rounded-lg p-3">
-                                    <div className="flex items-center justify-between">
-                                        <div>
-                                            <h3 className="text-sm font-semibold text-gray-900">{getDrugName(item.drugId)}</h3>
-                                            <p className="text-xs text-blue-700 mt-1">
-                                                Split into {item.children.length} batches
-                                            </p>
+            {/* Item List Area */}
+            <div className="space-y-4">
+                {filteredItems.length > 0 ? (
+                    filteredItems.map((item) => (
+                        <div key={item.id} id={`item-${item.id}`} className="scroll-mt-24">
+                            {item.isSplit && item.children && expandedItem !== item.id ? (
+                                <div className="space-y-3">
+                                    {/* Parent Summary Card - Show only when NOT expanded */}
+                                    <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 flex items-center justify-between shadow-sm">
+                                        <div className="flex items-center gap-3">
+                                            <div className="p-2 bg-blue-100 rounded-lg text-blue-600">
+                                                <HiOutlineCog size={20} />
+                                            </div>
+                                            <div>
+                                                <h3 className="font-bold text-blue-900 leading-tight">{getDrugName(item.drugId)}</h3>
+                                                <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-widest mt-0.5">
+                                                    DISTRIBUTED INTO {item.children.length} BATCHES
+                                                </p>
+                                            </div>
                                         </div>
-                                        <button
-                                            onClick={() => handleSplit(item.id)}
-                                            className="p-2 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors"
-                                            title="Edit Split"
-                                        >
-                                            <HiOutlineCog className="w-5 h-5" />
-                                        </button>
+                                        <div className="flex gap-2">
+                                            <button
+                                                onClick={() => {
+                                                    setExpandedItem(item.id);
+                                                    setTimeout(() => {
+                                                        const el = document.getElementById(`item-${item.id}`);
+                                                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                                    }, 100);
+                                                }}
+                                                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200"
+                                            >
+                                                Modify
+                                            </button>
+                                            <button
+                                                onClick={() => handleExpand(item.id)}
+                                                className="px-3 py-1.5 bg-white border border-blue-200 text-blue-600 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-blue-50 transition-all"
+                                            >
+                                                Expand
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {/* Children List */}
+                                    <div className="flex flex-col gap-3 pl-6 border-l-2 border-dashed border-blue-100">
+                                        {item.children.map((child: any) => (
+                                            <div key={child.id} id={`item-${child.id}`} className="scroll-mt-24">
+                                                <ReceivingCard
+                                                    item={child}
+                                                    drugName={`↳ Batch Entry`}
+                                                    isExpanded={expandedItem === child.id}
+                                                    isComplete={isItemComplete(child)}
+                                                    inventoryStatus={inventoryStatus[child.id]}
+                                                    onExpand={() => handleExpand(child.id)}
+                                                    onUpdate={(updates) => handleUpdate(child.id, updates)}
+                                                    onScan={() => handleScan(child.id)}
+                                                />
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
-
-                                {/* Child Cards */}
-                                {item.children.map((child: any) => (
-                                    <div key={child.id} className="ml-4">
-                                        <ReceivingCard
-                                            item={child}
-                                            drugName={`↳ ${getDrugName(child.drugId)}`}
-                                            isExpanded={expandedItem === child.id}
-                                            isComplete={isItemComplete(child)}
-                                            inventoryStatus={inventoryStatus[child.id]}
-                                            onExpand={() => handleExpand(child.id)}
-                                            onUpdate={(updates) => handleUpdate(child.id, updates)}
-                                            onScan={() => handleScan(child.id)}
-                                        />
-                                    </div>
-                                ))}
+                            ) : (
+                                <ReceivingCard
+                                    item={item}
+                                    drugName={getDrugName(item.drugId)}
+                                    isExpanded={expandedItem === item.id}
+                                    isComplete={isItemComplete(item)}
+                                    inventoryStatus={inventoryStatus[item.id]}
+                                    onExpand={() => handleExpand(item.id)}
+                                    onUpdate={(updates) => handleUpdate(item.id, updates)}
+                                    onScan={() => handleScan(item.id)}
+                                    onSplit={(splitData) => splitData && handleBatchSplit(item.id, splitData)}
+                                />
+                            )}
+                        </div>
+                    ))
+                ) : (
+                    <div className="bg-white rounded-2xl border-2 border-dashed border-gray-200 p-12 text-center">
+                        <div className="flex flex-col items-center gap-3">
+                            <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center text-gray-300">
+                                <HiOutlineMagnifyingGlass size={32} />
                             </div>
-                        );
-                    }
-
-                    // Regular non-split item
-                    return (
-                        <ReceivingCard
-                            key={item.id}
-                            item={item}
-                            drugName={getDrugName(item.drugId)}
-                            isExpanded={expandedItem === item.id}
-                            isComplete={isItemComplete(item)}
-                            inventoryStatus={inventoryStatus[item.id]}
-                            onExpand={() => handleExpand(item.id)}
-                            onUpdate={(updates) => handleUpdate(item.id, updates)}
-                            onScan={() => handleScan(item.id)}
-                        />
-                    );
-                })}
+                            <div>
+                                <h3 className="text-lg font-bold text-gray-900">No matching medicines found</h3>
+                                <p className="text-sm text-gray-500">Try searching for a different name or batch number.</p>
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
 
-            {/* Batch Split Modal */}
-            {splitItem && (
-                <BatchSplitModal
-                    item={splitItem}
-                    drugName={getDrugName(splitItem.drugId)}
-                    onSplit={handleBatchSplit}
-                    onClose={() => setSplitItem(null)}
-                />
-            )}
-
-            {/* Barcode Scanner Modal */}
             {scanningItem && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                    <div className="bg-white rounded-lg shadow-xl max-w-lg w-full overflow-hidden">
-                        <div className="p-4">
-                            <h3 className="text-lg font-semibold mb-4">Scan Barcode</h3>
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden animate-in zoom-in-95 duration-300">
+                        <div className="p-6">
+                            <div className="flex items-center justify-between mb-6">
+                                <h3 className="text-xl font-bold text-gray-900">Scan Barcode</h3>
+                                <button onClick={() => setScanningItem(null)} className="text-gray-400 hover:text-gray-600 p-2">
+                                    <HiOutlineXMark size={24} />
+                                </button>
+                            </div>
                             <BarcodeScannerModal
                                 onClose={() => setScanningItem(null)}
                                 onScan={handleBarcodeScanned}

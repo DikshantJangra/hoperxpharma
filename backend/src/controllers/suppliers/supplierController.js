@@ -8,8 +8,8 @@ const ApiError = require('../../utils/ApiError');
  */
 const getSuppliers = asyncHandler(async (req, res) => {
     // Get storeId from authenticated user (use primary store)
-    const storeId = req.user.stores?.find(s => s.isPrimary)?.id || req.user.stores?.[0]?.id;
-    
+    const storeId = req.storeId;
+
     if (!storeId) {
         throw ApiError.badRequest('No store associated with user');
     }
@@ -37,7 +37,7 @@ const getSuppliers = asyncHandler(async (req, res) => {
  * Get supplier by ID
  */
 const getSupplierById = asyncHandler(async (req, res) => {
-    const storeId = req.user.stores?.find(s => s.isPrimary)?.id || req.user.stores?.[0]?.id;
+    const storeId = req.storeId;
     const supplier = await supplierService.getSupplierById(req.params.id, storeId);
 
     const response = ApiResponse.success(supplier);
@@ -48,8 +48,8 @@ const getSupplierById = asyncHandler(async (req, res) => {
  * Create supplier
  */
 const createSupplier = asyncHandler(async (req, res) => {
-    const storeId = req.user.stores?.find(s => s.isPrimary)?.id || req.user.stores?.[0]?.id;
-    
+    const storeId = req.storeId;
+
     if (!storeId) {
         throw ApiError.badRequest('No store associated with user');
     }
@@ -65,7 +65,7 @@ const createSupplier = asyncHandler(async (req, res) => {
  * Update supplier
  */
 const updateSupplier = asyncHandler(async (req, res) => {
-    const storeId = req.user.stores?.find(s => s.isPrimary)?.id || req.user.stores?.[0]?.id;
+    const storeId = req.storeId;
     const supplier = await supplierService.updateSupplier(req.params.id, req.body, storeId);
 
     const response = ApiResponse.success(supplier, 'Supplier updated successfully');
@@ -76,7 +76,7 @@ const updateSupplier = asyncHandler(async (req, res) => {
  * Delete supplier
  */
 const deleteSupplier = asyncHandler(async (req, res) => {
-    const storeId = req.user.stores?.find(s => s.isPrimary)?.id || req.user.stores?.[0]?.id;
+    const storeId = req.storeId;
     const result = await supplierService.deleteSupplier(req.params.id, storeId);
 
     const response = ApiResponse.success(result);
@@ -87,8 +87,8 @@ const deleteSupplier = asyncHandler(async (req, res) => {
  * Get supplier statistics
  */
 const getSupplierStats = asyncHandler(async (req, res) => {
-    const storeId = req.user.stores?.find(s => s.isPrimary)?.id || req.user.stores?.[0]?.id;
-    
+    const storeId = req.storeId;
+
     if (!storeId) {
         throw ApiError.badRequest('No store associated with user');
     }

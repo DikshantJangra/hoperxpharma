@@ -1,11 +1,10 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
 import { Supplier } from '@/types/po';
 import { Supplier as ApiSupplier, supplierApi } from '@/lib/api/supplier';
 import { HiOutlineChevronDown, HiOutlineMagnifyingGlass } from 'react-icons/hi2';
-import SupplierForm from '@/components/suppliers/SupplierForm';
+import SupplierDrawer from '@/components/suppliers/SupplierDrawer';
 import { FiPlus, FiAlertCircle } from 'react-icons/fi';
 import { toast } from "sonner";
 
@@ -34,18 +33,21 @@ export default function SupplierSelect({ value, onChange }: SupplierSelectProps)
 
       const response = await supplierApi.getSuppliers({
         page: 1,
-        limit: 50,
-        status: 'Active',
+        limit: 100, // Matching IngestModal's higher limit
       });
 
       console.log('📦 [SupplierSelect] API Response:', response);
 
       let apiSuppliers: ApiSupplier[] = [];
 
-      // Handle direct array response or wrapped response
+      // Handle different response formats (direct array, .data array, or .data.suppliers array)
       if (Array.isArray(response)) {
         apiSuppliers = response;
-      } else if (response.success && response.data) {
+      } else if (response.data && Array.isArray(response.data)) {
+        apiSuppliers = response.data;
+      } else if (response.data?.suppliers && Array.isArray(response.data.suppliers)) {
+        apiSuppliers = response.data.suppliers;
+      } else if (response.success && response.data && Array.isArray(response.data)) {
         apiSuppliers = response.data;
       } else {
         console.warn('⚠️ [SupplierSelect] Unexpected response format:', response);
@@ -88,56 +90,35 @@ export default function SupplierSelect({ value, onChange }: SupplierSelectProps)
     setSearch('');
   };
 
-  const handleAddNew = async (newSupplierData: any) => {
-    try {
-      console.log('💾 [SupplierSelect] Creating new supplier:', newSupplierData);
+  const handleAddNewSuccess = (newApiSupplier: ApiSupplier) => {
+    // Map to PO supplier format
+    const newSupplier = mapApiSupplierToPOSupplier(newApiSupplier);
 
-      // Create supplier via API
-      const response = await supplierApi.createSupplier(newSupplierData);
+    // Add to local list
+    setSuppliers(prev => [newSupplier, ...prev]);
 
-      console.log('✅ [SupplierSelect] Supplier created:', response);
+    // Set as selected supplier
+    onChange(newSupplier);
 
-      let createdSupplier: ApiSupplier;
-      if (response.success && response.data) {
-        createdSupplier = response.data;
-      } else if (response.id) {
-        createdSupplier = response as ApiSupplier;
-      } else {
-        throw new Error('Invalid response from create supplier API');
-      }
+    // Close modals
+    setIsAddModalOpen(false);
+    setIsOpen(false);
 
-      // Map to PO supplier format
-      const newSupplier: Supplier = {
-        id: createdSupplier.id,
-        name: createdSupplier.name,
-        gstin: createdSupplier.gstin,
-        defaultLeadTimeDays: 7,
-        contact: {
-          email: createdSupplier.email,
-          phone: createdSupplier.phoneNumber,
-          whatsapp: createdSupplier.whatsapp,
-        },
-        paymentTerms: createdSupplier.paymentTerms || 'Net 30',
-      };
-
-      // Add to local list
-      setSuppliers(prev => [newSupplier, ...prev]);
-
-      // Set as selected supplier
-      onChange(newSupplier);
-
-      // Close modals
-      setIsAddModalOpen(false);
-      setIsOpen(false);
-
-      console.log('[SupplierSelect] Supplier created and selected:', newSupplier);
-    } catch (err: any) {
-      console.error('❌ [SupplierSelect] Failed to create supplier:', err);
-      toast.error(err.message || 'Failed to create supplier. Please try again.', {
-        icon: <FiAlertCircle className="text-red-500" size={20} />
-      });
-    }
+    console.log('[SupplierSelect] Supplier created and selected:', newSupplier);
   };
+
+  const mapApiSupplierToPOSupplier = (apiSupplier: ApiSupplier): Supplier => ({
+    id: apiSupplier.id,
+    name: apiSupplier.name,
+    gstin: apiSupplier.gstin,
+    defaultLeadTimeDays: 7,
+    contact: {
+      email: apiSupplier.email,
+      phone: apiSupplier.phoneNumber,
+      whatsapp: apiSupplier.whatsapp,
+    },
+    paymentTerms: apiSupplier.paymentTerms || 'Net 30',
+  });
 
   return (
     <div className="relative">
@@ -214,17 +195,13 @@ export default function SupplierSelect({ value, onChange }: SupplierSelectProps)
         </div>
       )}
 
-      {/* Add Supplier Modal Overlay */}
-      {isAddModalOpen && typeof window !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-white rounded-lg">
-            <SupplierForm
-              onSave={handleAddNew}
-              onCancel={() => setIsAddModalOpen(false)}
-            />
-          </div>
-        </div>,
-        document.body
+      {/* Add Supplier Drawer */}
+      {isAddModalOpen && (
+        <SupplierDrawer
+          isOpen={isAddModalOpen}
+          onClose={() => setIsAddModalOpen(false)}
+          onSuccess={handleAddNewSuccess}
+        />
       )}
     </div>
   );

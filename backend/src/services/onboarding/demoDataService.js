@@ -70,6 +70,9 @@ class DemoDataService {
             // 8. Seed Sales/Invoices (30 Days History)
             await this._seedSales(tx, store.id, patients, inventoryItems, userId);
 
+            // 9. Seed Suppliers
+            await this._seedSuppliers(tx, store.id);
+
             return store;
         }, {
             timeout: 60000 // Increase timeout significantly for heavy seeding
@@ -309,6 +312,62 @@ class DemoDataService {
 
                 invoiceCounter++;
             }
+        }
+    }
+
+    /**
+     * Seed Demo Suppliers
+     */
+    async _seedSuppliers(tx, storeId) {
+        const suppliers = [
+            {
+                name: 'Generic Pharma Distributors',
+                contactName: 'Vijay Kumar',
+                phoneNumber: '9820012345',
+                email: 'orders@genericpharma.com',
+                category: 'Distributor',
+                status: 'Active',
+                addressLine1: 'G-12, Pharma Hub, Andheri East',
+                city: 'Mumbai',
+                state: 'Maharashtra',
+                pinCode: '400069',
+                paymentTerms: 'Net 30'
+            },
+            {
+                name: 'Wellness Medical Agencies',
+                contactName: 'Sanjay Gupta',
+                phoneNumber: '9810054321',
+                email: 'sales@wellnessmedical.in',
+                category: 'Wholesaler',
+                status: 'Active',
+                addressLine1: 'B-Block, Gandhi Market',
+                city: 'Mumbai',
+                state: 'Maharashtra',
+                pinCode: '400002',
+                paymentTerms: 'Net 15'
+            },
+            {
+                name: 'LifeCare Pharmaceuticals',
+                contactName: 'Anil Mehra',
+                phoneNumber: '9920098765',
+                email: 'anil@lifecarepharma.com',
+                category: 'Manufacturer',
+                status: 'Active',
+                addressLine1: 'Plot 45, MIDC Industrial Area',
+                city: 'Pune',
+                state: 'Maharashtra',
+                pinCode: '411018',
+                paymentTerms: 'Net 45'
+            }
+        ];
+
+        for (const supplierData of suppliers) {
+            await tx.supplier.create({
+                data: {
+                    storeId,
+                    ...supplierData
+                }
+            });
         }
     }
 }

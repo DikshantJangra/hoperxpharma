@@ -8,9 +8,11 @@ import {
   FaTimes
 } from 'react-icons/fa';
 import { whatsappApi, Conversation, Message } from '@/lib/api/whatsapp';
+import { apiClient } from '@/lib/api/client';
 import { useAuthStore } from '@/lib/store/auth-store';
 import TemplateSelector from '@/components/integrations/whatsapp/TemplateSelector';
 import SessionExpiryTimer from '@/components/messages/whatsapp/SessionExpiryTimer';
+import StartChatModal from '@/components/messages/whatsapp/StartChatModal';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export default function WhatsAppMessagesPage() {
@@ -24,6 +26,7 @@ export default function WhatsAppMessagesPage() {
   const [showTemplateSelector, setShowTemplateSelector] = useState(false);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [showPatientInfo, setShowPatientInfo] = useState(false);
+  const [showStartChat, setShowStartChat] = useState(false);
   const [isInternalMode, setIsInternalMode] = useState(false);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -39,6 +42,7 @@ export default function WhatsAppMessagesPage() {
   const { primaryStore } = useAuthStore();
   const storeId = primaryStore?.id;
   const [connectionStatus, setConnectionStatus] = useState<'checking' | 'connected' | 'disconnected'>('checking');
+  const [isSandboxAccount, setIsSandboxAccount] = useState(false);
   const [apiError, setApiError] = useState(false);
 
   // Initial load and connection check
@@ -58,6 +62,8 @@ export default function WhatsAppMessagesPage() {
         if (status && status.status === 'ACTIVE') {
           setConnectionStatus('connected');
           setApiError(false);
+          // Standard Meta Sandbox numbers start with 1555
+          setIsSandboxAccount(status.phoneNumber?.startsWith('1555') || false);
           const response = await whatsappApi.getConversations(storeId);
           setConversations(response.conversations);
         } else {
@@ -118,6 +124,16 @@ export default function WhatsAppMessagesPage() {
     }
   };
 
+  const refreshConversations = async () => {
+    if (!storeId) return;
+    try {
+      const response = await whatsappApi.getConversations(storeId, { search: searchQuery });
+      setConversations(response.conversations);
+    } catch (e) {
+      console.error('Refresh error:', e);
+    }
+  };
+
   const [msgSearchQuery, setMsgSearchQuery] = useState('');
   const [isMsgSearching, setIsMsgSearching] = useState(false);
 
@@ -151,6 +167,14 @@ export default function WhatsAppMessagesPage() {
         isInternalNote: isInternalMode,
       });
       setIsInternalMode(false); // Reset after sending
+
+      // Update local conversation state to re-activate session window
+      setConversations(prev => prev.map(c =>
+        c.id === selectedConversation.id
+          ? { ...c, sessionActive: true, lastMessageAt: new Date().toISOString(), lastMessageBody: messageInput }
+          : c
+      ));
+
       await loadMessages(selectedConversation.id);
     } catch (error: any) {
       alert(`Failed: ${error.message}`);
@@ -283,7 +307,10 @@ export default function WhatsAppMessagesPage() {
               >
                 <FaFilter className="w-3.5 h-3.5" />
               </button>
-              <button className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center hover:bg-emerald-100 transition-all border border-emerald-100">
+              <button
+                onClick={() => setShowStartChat(true)}
+                className="w-10 h-10 bg-emerald-50 text-emerald-600 rounded-xl flex items-center justify-center hover:bg-emerald-100 transition-all border border-emerald-100 shadow-sm"
+              >
                 <FaPlus className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -310,48 +337,50 @@ export default function WhatsAppMessagesPage() {
               <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">No matching chats</p>
             </div>
           ) : (
-            filteredConversations.map(conv => (
-              <button
-                key={conv.id}
-                onClick={() => setSelectedConversation(conv)}
-                className={`w-full group p-4 rounded-3xl transition-all relative ${selectedConversation?.id === conv.id ? 'bg-emerald-600 shadow-xl shadow-emerald-600/20' : 'hover:bg-slate-50'}`}
-              >
-                <div className="flex gap-4">
-                  <div className="relative shrink-0">
-                    <div className={`w-14 h-14 rounded-2xl flex items-center justify-center font-black text-lg ${selectedConversation?.id === conv.id ? 'bg-white/20 text-white shadow-inner' : 'bg-slate-100 text-slate-600'}`}>
-                      {conv.patient ? (
-                        <div className="relative">
-                          {conv.patient.firstName[0]}{conv.patient.lastName[0]}
-                          {conv.patient.riskLevel === 'HIGH' && (
-                            <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
-                          )}
-                        </div>
-                      ) : (
-                        conv.displayName?.[0] || <FaUser size={20} />
+            <>
+              {filteredConversations.map(conv => (
+                <button
+                  key={conv.id}
+                  onClick={() => setSelectedConversation(conv)}
+                  className={`w-full group p-4 rounded-3xl transition-all relative ${selectedConversation?.id === conv.id ? 'bg-emerald-600 shadow-xl shadow-emerald-600/20' : 'hover:bg-slate-50'}`}
+                >
+                  <div className="flex gap-4">
+                    <div className="relative shrink-0">
+                      <div className={`w-14 h-14 rounded-2xl flex items-center justify-center font-black text-lg ${selectedConversation?.id === conv.id ? 'bg-white/20 text-white shadow-inner' : 'bg-slate-100 text-slate-600'}`}>
+                        {conv.patient ? (
+                          <div className="relative">
+                            {conv.patient.firstName[0]}{conv.patient.lastName[0]}
+                            {conv.patient.riskLevel === 'HIGH' && (
+                              <span className="absolute -bottom-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
+                            )}
+                          </div>
+                        ) : (
+                          conv.displayName?.[0] || <FaUser size={20} />
+                        )}
+                      </div>
+                      {conv.unreadCount > 0 && (
+                        <span className="absolute -top-1 -right-1 w-6 h-6 bg-red-500 text-white text-[10px] font-black border-4 border-white rounded-full flex items-center justify-center">
+                          {conv.unreadCount}
+                        </span>
                       )}
                     </div>
-                    {conv.unreadCount > 0 && (
-                      <span className="absolute -top-1 -right-1 w-6 h-6 bg-red-500 text-white text-[10px] font-black border-4 border-white rounded-full flex items-center justify-center">
-                        {conv.unreadCount}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0 text-left">
-                    <div className="flex justify-between items-baseline mb-1">
-                      <h3 className={`text-sm font-bold truncate ${selectedConversation?.id === conv.id ? 'text-white' : 'text-slate-900 font-heavy'}`}>
-                        {conv.patient ? `${conv.patient.firstName} ${conv.patient.lastName}` : (conv.displayName || conv.phoneNumber)}
-                      </h3>
-                      <span className={`text-[10px] font-bold shrink-0 ${selectedConversation?.id === conv.id ? 'text-emerald-100' : 'text-slate-400 opacity-60'}`}>
-                        {formatTime(conv.lastMessageAt)}
-                      </span>
+                    <div className="flex-1 min-w-0 text-left">
+                      <div className="flex justify-between items-baseline mb-1">
+                        <h3 className={`text-sm font-bold truncate ${selectedConversation?.id === conv.id ? 'text-white' : 'text-slate-900 font-heavy'}`}>
+                          {conv.patient ? `${conv.patient.firstName} ${conv.patient.lastName}` : (conv.displayName || conv.phoneNumber)}
+                        </h3>
+                        <span className={`text-[10px] font-bold shrink-0 ${selectedConversation?.id === conv.id ? 'text-emerald-100' : 'text-slate-400 opacity-60'}`}>
+                          {formatTime(conv.lastMessageAt)}
+                        </span>
+                      </div>
+                      <p className={`text-xs truncate leading-relaxed ${selectedConversation?.id === conv.id ? 'text-emerald-50/80' : 'text-slate-500 font-medium'}`}>
+                        {conv.lastMessageBody || 'Start a new conversation'}
+                      </p>
                     </div>
-                    <p className={`text-xs truncate leading-relaxed ${selectedConversation?.id === conv.id ? 'text-emerald-50/80' : 'text-slate-500 font-medium'}`}>
-                      {conv.lastMessageBody || 'Start a new conversation'}
-                    </p>
                   </div>
-                </div>
-              </button>
-            ))
+                </button>
+              ))}
+            </>
           )}
         </div>
       </div>
@@ -523,7 +552,7 @@ export default function WhatsAppMessagesPage() {
 
               {/* Input Area */}
               <div className="p-6 bg-white/80 backdrop-blur-xl border-t border-slate-100">
-                {selectedConversation.sessionActive ? (
+                {(selectedConversation.sessionActive || (process.env.NODE_ENV !== 'production' && isSandboxAccount)) ? (
                   <div className="max-w-4xl mx-auto flex items-end gap-3">
                     <div className="flex shrink-0 mb-1">
                       <button className="w-12 h-12 flex items-center justify-center text-slate-400 hover:bg-slate-50 rounded-2xl transition-all">
@@ -782,6 +811,18 @@ export default function WhatsAppMessagesPage() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Start Chat Modal */}
+      {showStartChat && storeId && (
+        <StartChatModal
+          storeId={storeId}
+          onClose={() => setShowStartChat(false)}
+          onSuccess={() => {
+            refreshConversations();
+            setShowStartChat(false);
+          }}
+        />
+      )}
 
       {/* Template Selector Modal */}
       {showTemplateSelector && storeId && (

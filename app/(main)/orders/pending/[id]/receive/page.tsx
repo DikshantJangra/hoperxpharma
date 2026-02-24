@@ -109,6 +109,7 @@ export default function ReceiveShipmentPage() {
     */
 
     const grnRef = React.useRef<any>(null);
+    const isSplitUpdatingRef = React.useRef(false);
 
     // Keep ref in sync with state for initialization/reloads
     useEffect(() => {
@@ -194,6 +195,12 @@ export default function ReceiveShipmentPage() {
     const pendingUpdatesRef = React.useRef<Set<string>>(new Set());
 
     const handleItemUpdate = async (itemId: string, updates: any) => {
+        // CRITICAL: Block updates if a split operation is currently in flight
+        if (isSplitUpdatingRef.current) {
+            console.warn('[AutoSave] Blocked: Split operation in progress.');
+            return;
+        }
+
         // Define fields that should propagate from parent to children
         const PROPAGATABLE_FIELDS = ['batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode'];
         const isPropagatingUpdate = Object.keys(updates).some(key => PROPAGATABLE_FIELDS.includes(key));
@@ -318,7 +325,19 @@ export default function ReceiveShipmentPage() {
                         }
                     }
 
-                    await grnApi.updateItem(currentGrn.id, id, sanitizedUpdates);
+                    // PRE-REQUEST CHECK: Ensure the item still exists in the latest state
+                    // This prevents 404 errors if a re-split happened during the debounce delay
+                    const currentSnapshot = grnRef.current || grn;
+                    const exists = currentSnapshot.items?.some((i: any) => i.id === id) ||
+                        currentSnapshot.items?.flatMap((i: any) => i.children || []).some((i: any) => i.id === id);
+
+                    if (!exists) {
+                        console.warn(`[AutoSave] Item ${id} no longer exists in state. Aborting API call.`);
+                        pendingUpdatesRef.current.delete(id);
+                        return false;
+                    }
+
+                    await grnApi.updateItem((grnRef.current || grn).id, id, sanitizedUpdates);
 
                     // We don't need to consume the response data here because we already did optimistic updates.
                     // The only risk is if server transforms data differently, but we'll fetch fresh on save/complete.
@@ -344,20 +363,41 @@ export default function ReceiveShipmentPage() {
 
             };
 
-            // 1. Update the parent item first
-            await updateSingleItem(itemId, updates);
+            // 1. Identify the item in the LATEST state to see if it still exists
+            const freshGrn = grnRef.current || grn;
+            const currentItems = freshGrn?.items || [];
+            const targetItem = currentItems.find((i: any) => i.id === itemId) ||
+                currentItems.flatMap((i: any) => i.children || []).find((i: any) => i.id === itemId);
 
-            // 2. If propagating, update all children with the SAME updates (filtered by propagatable fields)
-            if (childIds.length > 0) {
-                const childUpdates: any = {};
-                PROPAGATABLE_FIELDS.forEach(field => {
-                    if (updates[field] !== undefined) {
-                        childUpdates[field] = updates[field];
-                    }
-                });
+            if (!targetItem) {
+                console.warn(`[AutoSave] Item ${itemId} was likely deleted or re-split. Skipping update.`);
+                // Clean up pending tracking just in case
+                pendingUpdatesRef.current.delete(itemId);
+                return;
+            }
 
-                // Update all children concurrently
-                await Promise.all(childIds.map(childId => updateSingleItem(childId, childUpdates)));
+            // 2. Update the item itself (skip if it's a split parent header)
+            if (!targetItem.isSplit) {
+                await updateSingleItem(itemId, updates);
+            }
+
+            // 3. Handle propagation if this is a parent item and propagation is enabled
+            if (targetItem.isSplit && isPropagatingUpdate) {
+                const freshChildIds = currentItems
+                    .filter((i: any) => i.parentItemId === itemId)
+                    .map((i: any) => i.id);
+
+                if (freshChildIds.length > 0) {
+                    const childUpdates: any = {};
+                    PROPAGATABLE_FIELDS.forEach(field => {
+                        if (updates[field] !== undefined) {
+                            childUpdates[field] = updates[field];
+                        }
+                    });
+
+                    // Update all children currently registered in the state
+                    await Promise.all(freshChildIds.map((childId: string) => updateSingleItem(childId, childUpdates)));
+                }
             }
 
         }, 800); // Reduced from 1500ms for better UX
@@ -595,20 +635,80 @@ export default function ReceiveShipmentPage() {
         };
     }, [grn]);
 
+    const isReadyForCompletion = useMemo(() => {
+        if (!invoiceNo || !invoiceDate) return false;
+        if (!grn || !grn.items || grn.items.length === 0) return false;
+
+        return grn.items.every((item: any) => {
+            if (item.isSplit) {
+                if (!item.children || item.children.length === 0) return false;
+                return item.children.every((c: any) =>
+                    (c.receivedQty || 0) > 0 &&
+                    c.batchNumber &&
+                    c.batchNumber !== 'TBD' &&
+                    c.expiryDate &&
+                    (c.mrp || 0) > 0
+                );
+            }
+            return (item.receivedQty || 0) > 0 &&
+                item.batchNumber &&
+                item.batchNumber !== 'TBD' &&
+                item.expiryDate &&
+                (item.mrp || 0) > 0;
+        });
+    }, [grn?.items, invoiceNo, invoiceDate]);
+
 
     const handleBatchSplit = async (itemId: string, splitData: any[]) => {
         try {
+            isSplitUpdatingRef.current = true; // LOCK state updates
+            const currentItems = (grnRef.current || grn)?.items || [];
+            const item = currentItems.find((i: any) => i.id === itemId);
+
+            // CRITICAL: If the item is already split, clear all pending update timeouts for its children
+            // to prevent "GRN item not found" 404 errors when an old child ID is sent to the API.
+            if (item && item.isSplit && item.children) {
+                item.children.forEach((child: any) => {
+                    const timeout = updateTimeoutsRef.current.get(child.id);
+                    if (timeout) {
+                        clearTimeout(timeout);
+                        updateTimeoutsRef.current.delete(child.id);
+                        pendingUpdatesRef.current.delete(child.id);
+                    }
+                });
+
+                toast.info('Adjusting existing split...');
+                // Delete existing batches sequentially to avoid race conditions
+                for (const child of item.children) {
+                    try {
+                        await grnApi.deleteBatch(grn.id, child.id);
+                    } catch (e) {
+                        console.warn(`Failed to delete child batch ${child.id}, might already be gone.`);
+                    }
+                }
+            }
+
+            // Clear parent timeout too
+            const parentTimeout = updateTimeoutsRef.current.get(itemId);
+            if (parentTimeout) {
+                clearTimeout(parentTimeout);
+                updateTimeoutsRef.current.delete(itemId);
+                pendingUpdatesRef.current.delete(itemId);
+            }
+
             await grnApi.splitBatch(grn.id, itemId, splitData);
 
-            toast.success(`Batch split into ${splitData.length} batches successfully!`);
+            toast.success(`Batch distribution updated successfully!`);
 
             // Refresh GRN data
             const grnData = await grnApi.getGRN(grn.id);
             setGrn(grnData);
             grnRef.current = grnData; // Sync ref
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error splitting batch:', error);
-            toast.error('Failed to split batch');
+            toast.error(error.message || 'Failed to split batch');
+        } finally {
+            isSplitUpdatingRef.current = false; // UNLOCK state updates
         }
     };
 
@@ -874,99 +974,85 @@ export default function ReceiveShipmentPage() {
     return (
         <div className="min-h-screen bg-gray-50">
             <div className="max-w-[1920px] mx-auto">
-                {/* Header */}
-                <div className="bg-white border-b border-gray-200 px-4 py-3 sticky top-0 z-10 shadow-sm">
-                    <button
-                        onClick={() => {
-                            if (confirm('Do you want to discard this draft? Click OK to Discard (Delete), Cancel to Keep Draft.')) {
-                                handleCancel(true);
-                            } else {
-                                router.push('/orders/pending');
-                            }
-                        }}
-                        className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-2 text-sm"
-                    >
-                        <HiOutlineArrowLeft className="h-4 w-4" />
-                        Back to Pending Orders
-                    </button>
+                {/* Header Section */}
+                <div className="bg-white/95 backdrop-blur-md border-b border-gray-200 px-6 py-5 sticky top-0 z-50 shadow-sm">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                        <div className="flex items-center gap-5">
+                            <button
+                                onClick={() => {
+                                    if (confirm('Do you want to discard this draft? Click OK to Discard (Delete), Cancel to Keep Draft.')) {
+                                        handleCancel(true);
+                                    } else {
+                                        router.push('/orders/pending');
+                                    }
+                                }}
+                                className="w-10 h-10 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-gray-400 hover:text-gray-900 hover:border-gray-300 hover:shadow-md transition-all group"
+                            >
+                                <HiOutlineArrowLeft className="h-5 w-5 transform group-hover:-translate-x-1 transition-transform" />
+                            </button>
 
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h1 className="text-xl font-bold text-gray-900">Receive Shipment</h1>
-                            <p className="text-xs text-gray-500 mt-0.5">
-                                PO: {po.poNumber} | Supplier: {po.supplier.name}
-                            </p>
-                        </div>
-                        
-                        {/* Auto-Save Status */}
-                        <div className={`transition-all duration-300 px-3 py-1.5 rounded-full flex items-center gap-2 text-sm ${
-                            isAutoSaving
-                                ? 'bg-blue-100 text-blue-700'
-                                : lastSaved
-                                    ? 'bg-emerald-100 text-emerald-700'
-                                    : 'opacity-0'
-                        }`}>
-                            {isAutoSaving ? (
-                                <>
-                                    <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                                    <span className="text-xs font-medium">Saving...</span>
-                                </>
-                            ) : (
-                                <>
-                                    <HiOutlineCheck className="w-4 h-4" />
-                                    <span className="text-xs font-medium">Saved</span>
-                                </>
-                            )}
+                            <div>
+                                <h1 className="text-2xl font-bold text-gray-900 tracking-tight leading-none">Receive Shipment</h1>
+                                <div className="flex items-center gap-2 mt-1.5">
+                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 text-[10px] font-semibold uppercase rounded-md tracking-wider">PO #{po.poNumber}</span>
+                                    <span className="text-gray-400">•</span>
+                                    <span className="text-sm font-medium text-gray-600">{po.supplier.name}</span>
+                                </div>
+                            </div>
                         </div>
 
-                        {/* Action Buttons */}
-                        <div className="flex items-center gap-2">
-                            <button
-                                onClick={() => handleCancel(false)}
-                                disabled={completing || canceling || saving}
-                                className="px-3 py-1.5 border border-gray-300 rounded text-red-600 hover:bg-red-50 flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-                            >
-                                {canceling ? (
-                                    <>
-                                        <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                                        Discarding...
-                                    </>
+                        <div className="flex items-center gap-3">
+                            {/* Auto-Save & Sync Status */}
+                            <div className={`flex items-center gap-2 pr-4 border-r border-gray-200 mr-2 ${isAutoSaving || lastSaved ? 'opacity-100' : 'opacity-0'} transition-opacity`}>
+                                {isAutoSaving ? (
+                                    <div className="flex items-center gap-2 text-blue-600">
+                                        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
+                                        <span className="text-xs font-semibold uppercase tracking-widest">Syncing</span>
+                                    </div>
                                 ) : (
-                                    <>
-                                        <HiOutlineXMark className="h-4 w-4" />
-                                        Discard
-                                    </>
+                                    <div className="flex items-center gap-2 text-emerald-600">
+                                        <HiOutlineCheck className="w-5 h-5" />
+                                        <span className="text-xs font-semibold uppercase tracking-widest">Saved</span>
+                                    </div>
                                 )}
-                            </button>
-                            <button
-                                onClick={() => handleSaveDraft(false)}
-                                disabled={saving || autoSaving || completing}
-                                className="px-3 py-1.5 border border-emerald-600 text-emerald-600 rounded hover:bg-emerald-50 flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-                            >
-                                {saving ? 'Saving...' : 'Save Draft'}
-                            </button>
-                            <button
-                                onClick={handleCompleteClick}
-                                disabled={saving || completing || isFlushing || isAutoSaving}
-                                className="px-3 py-1.5 bg-emerald-600 text-white rounded hover:bg-emerald-700 flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed text-sm"
-                            >
-                                {isFlushing ? (
-                                    <>
-                                        <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                                        Saving changes...
-                                    </>
-                                ) : saving || completing ? (
-                                    <>
-                                        <div className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                                        Completing...
-                                    </>
-                                ) : (
-                                    <>
-                                        <HiOutlineCheck className="h-4 w-4" />
-                                        Complete Receiving
-                                    </>
-                                )}
-                            </button>
+                            </div>
+
+                            {/* Action Buttons */}
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => handleCancel(false)}
+                                    disabled={completing || canceling || saving}
+                                    className="h-11 px-5 border-2 border-transparent text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl font-semibold text-sm transition-all disabled:opacity-50"
+                                >
+                                    {canceling ? 'Discarding...' : 'Discard'}
+                                </button>
+
+                                <button
+                                    onClick={() => handleSaveDraft(false)}
+                                    disabled={saving || autoSaving || completing}
+                                    className="h-11 px-6 border-2 border-gray-200 text-gray-700 hover:border-gray-900 rounded-xl font-semibold text-sm transition-all disabled:opacity-50"
+                                >
+                                    {saving ? 'Saving...' : 'Save Draft'}
+                                </button>
+
+                                <button
+                                    onClick={handleCompleteClick}
+                                    disabled={saving || completing || isFlushing || isAutoSaving || !isReadyForCompletion}
+                                    className={`h-11 px-8 shadow-lg rounded-xl font-semibold text-sm transition-all flex items-center gap-2 ${isReadyForCompletion ? 'bg-emerald-600 text-white shadow-emerald-500/20 hover:bg-emerald-700 active:scale-95' : 'bg-gray-100 text-gray-400 cursor-not-allowed shadow-none border border-gray-200'}`}
+                                >
+                                    {isFlushing || completing || saving ? (
+                                        <>
+                                            <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                            Processing...
+                                        </>
+                                    ) : (
+                                        <>
+                                            <HiOutlineCheck className="h-5 w-5" />
+                                            Complete Order
+                                        </>
+                                    )}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -975,56 +1061,64 @@ export default function ReceiveShipmentPage() {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
                     {/* Main Content - Full Width */}
                     <div className="lg:col-span-9 space-y-4">
-                        {/* Compact Invoice Details & Documents */}
-                        <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-                            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                                {/* Invoice Details - 2/3 width */}
-                                <div className="lg:col-span-2">
-                                    <h2 className="text-base font-semibold text-gray-900 mb-3">Invoice Details</h2>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        <div>
-                                            <label className="block text-xs font-medium text-gray-700 mb-1">
-                                                Supplier Invoice Number *
+                        {/* Invoice Metadata Section */}
+                        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                            <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-gray-100">
+                                {/* Invoice Form */}
+                                <div className="lg:col-span-2 p-6">
+                                    <div className="flex items-center gap-2 mb-4">
+                                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                                            <HiOutlineCheck className="w-5 h-5" />
+                                        </div>
+                                        <h2 className="text-lg font-semibold text-gray-900">Purchase Invoice Details</h2>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
+                                                Invoice Number *
                                             </label>
                                             <input
                                                 type="text"
                                                 value={invoiceNo}
                                                 onChange={(e) => setInvoiceNo(e.target.value)}
-                                                onKeyDown={(e) => {
-                                                    if (e.key === '/') e.stopPropagation();
-                                                }}
-                                                className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                                                placeholder="INV/2024/001"
+                                                className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all font-medium text-gray-900"
+                                                placeholder="e.g. INV/24/1001"
                                             />
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-gray-700 mb-1">
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
                                                 Invoice Date *
                                             </label>
                                             <input
                                                 type="date"
                                                 value={invoiceDate}
                                                 onChange={(e) => setInvoiceDate(e.target.value)}
-                                                className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                                className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all font-medium text-gray-900 shadow-inner"
                                             />
                                         </div>
                                     </div>
-                                    <div className="mt-3">
-                                        <label className="block text-xs font-medium text-gray-700 mb-1">
-                                            Notes
+
+                                    <div className="mt-4 space-y-1.5">
+                                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
+                                            Receiving Notes
                                         </label>
                                         <textarea
                                             value={notes}
                                             onChange={(e) => setNotes(e.target.value)}
                                             rows={2}
-                                            className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
-                                            placeholder="Any additional notes..."
+                                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all font-medium text-gray-900"
+                                            placeholder="Mention any damage, shortages or instructions..."
                                         />
                                     </div>
                                 </div>
 
-                                {/* Documents - 1/3 width */}
-                                <div className="lg:col-span-1">
+                                {/* Documents Section */}
+                                <div className="lg:col-span-1 p-6 bg-gray-50/50">
+                                    <h3 className="text-sm font-semibold text-gray-900 mb-4 uppercase tracking-wider flex items-center gap-2">
+                                        <span className="w-1.5 h-6 bg-blue-500 rounded-full" />
+                                        Attachments
+                                    </h3>
                                     <CompactAttachmentUploader
                                         poId={grn?.id}
                                         attachments={grn?.attachments || []}
@@ -1055,21 +1149,19 @@ export default function ReceiveShipmentPage() {
                                 <div className="flex items-center gap-1 bg-gray-100 rounded p-0.5">
                                     <button
                                         onClick={() => setUseModernUI(true)}
-                                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
-                                            useModernUI 
-                                                ? 'bg-white text-blue-600 shadow-sm' 
-                                                : 'text-gray-600 hover:text-gray-900'
-                                        }`}
+                                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${useModernUI
+                                            ? 'bg-white text-blue-600 shadow-sm'
+                                            : 'text-gray-600 hover:text-gray-900'
+                                            }`}
                                     >
                                         Cards
                                     </button>
                                     <button
                                         onClick={() => setUseModernUI(false)}
-                                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${
-                                            !useModernUI 
-                                                ? 'bg-white text-blue-600 shadow-sm' 
-                                                : 'text-gray-600 hover:text-gray-900'
-                                        }`}
+                                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${!useModernUI
+                                            ? 'bg-white text-blue-600 shadow-sm'
+                                            : 'text-gray-600 hover:text-gray-900'
+                                            }`}
                                     >
                                         Table
                                     </button>
@@ -1124,135 +1216,135 @@ export default function ReceiveShipmentPage() {
                             <div>
                                 <h3 className="text-sm font-medium text-gray-700 mb-3 uppercase tracking-wider">GST Breakdown</h3>
                                 <div className="overflow-hidden border border-gray-200 rounded-lg">
-                            <table className="min-w-full divide-y divide-gray-200">
-                                <thead className="bg-gray-50">
-                                    <tr>
-                                        <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GST Rate</th>
-                                        <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Taxable Value</th>
-                                        <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">CGST</th>
-                                        <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">SGST</th>
-                                        <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total Tax</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="bg-white divide-y divide-gray-200">
-                                    {Object.entries(calculatedTotals.breakdown).sort((a, b) => Number(a[0]) - Number(b[0])).map(([rate, data]: [string, any]) => (
-                                        <tr key={rate}>
-                                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">{rate}%</td>
-                                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">₹{formatCurrency(data.taxable)}</td>
-                                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">
-                                                <span className="text-xs text-gray-400 mr-1">({Number(rate) / 2}%)</span>
-                                                ₹{formatCurrency(data.tax / 2)}
-                                            </td>
-                                            <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">
-                                                <span className="text-xs text-gray-400 mr-1">({Number(rate) / 2}%)</span>
-                                                ₹{formatCurrency(data.tax / 2)}
-                                            </td>
-                                            <td className="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 text-right">₹{formatCurrency(data.tax)}</td>
-                                        </tr>
-                                    ))}
-                                    {Object.keys(calculatedTotals.breakdown).length === 0 && (
-                                        <tr>
-                                            <td colSpan={5} className="px-4 py-4 text-center text-sm text-gray-500">No taxable items in this order</td>
-                                        </tr>
-                                    )}
-                                </tbody>
-                                <tfoot className="bg-gray-50">
-                                    <tr>
-                                        <td className="px-4 py-2 text-sm font-bold text-gray-900">Total</td>
-                                        <td className="px-4 py-2 text-right text-sm font-bold text-gray-900">₹{formatCurrency(calculatedTotals.taxableAmount)}</td>
-                                        <td className="px-4 py-2 text-right text-sm font-bold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount / 2)}</td>
-                                        <td className="px-4 py-2 text-right text-sm font-bold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount / 2)}</td>
-                                        <td className="px-4 py-2 text-right text-sm font-bold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount)}</td>
-                                    </tr>
-                                </tfoot>
-                            </table>
-                        </div>
-                    </div>
-
-                    {/* Right Side: Final Summary Statement */}
-                    <div className="flex flex-col justify-center">
-                        <div className="bg-emerald-50/50 p-6 rounded-lg border border-emerald-100">
-                            <h3 className="text-sm font-medium text-emerald-800 mb-4 uppercase tracking-wider border-b border-emerald-200 pb-2">Final Settlement</h3>
-
-                            <div className="space-y-3">
-                                <div className="flex justify-between items-center">
-                                    <span className="text-gray-600 text-sm">Total Gross Amount</span>
-                                    <span className="text-gray-900 font-medium">₹{formatCurrency(calculatedTotals.grossAmount)}</span>
+                                    <table className="min-w-full divide-y divide-gray-200">
+                                        <thead className="bg-gray-50">
+                                            <tr>
+                                                <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GST Rate</th>
+                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Taxable Value</th>
+                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">CGST</th>
+                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">SGST</th>
+                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total Tax</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="bg-white divide-y divide-gray-200">
+                                            {Object.entries(calculatedTotals.breakdown).sort((a, b) => Number(a[0]) - Number(b[0])).map(([rate, data]: [string, any]) => (
+                                                <tr key={rate}>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">{rate}%</td>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">₹{formatCurrency(data.taxable)}</td>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">
+                                                        <span className="text-xs text-gray-400 mr-1">({Number(rate) / 2}%)</span>
+                                                        ₹{formatCurrency(data.tax / 2)}
+                                                    </td>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">
+                                                        <span className="text-xs text-gray-400 mr-1">({Number(rate) / 2}%)</span>
+                                                        ₹{formatCurrency(data.tax / 2)}
+                                                    </td>
+                                                    <td className="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 text-right">₹{formatCurrency(data.tax)}</td>
+                                                </tr>
+                                            ))}
+                                            {Object.keys(calculatedTotals.breakdown).length === 0 && (
+                                                <tr>
+                                                    <td colSpan={5} className="px-4 py-4 text-center text-sm text-gray-500">No taxable items in this order</td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                        <tfoot className="bg-gray-50">
+                                            <tr>
+                                                <td className="px-4 py-2 text-sm font-semibold text-gray-900">Total</td>
+                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxableAmount)}</td>
+                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount / 2)}</td>
+                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount / 2)}</td>
+                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount)}</td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
                                 </div>
+                            </div>
 
-                                <div className="flex justify-between items-center">
-                                    <span className="text-gray-600 text-sm">Total Discount Applied</span>
-                                    <span className="text-red-600 font-medium">- ₹{formatCurrency(calculatedTotals.discountAmount)}</span>
-                                </div>
+                            {/* Right Side: Final Summary Statement */}
+                            <div className="flex flex-col justify-center">
+                                <div className="bg-emerald-50/50 p-6 rounded-lg border border-emerald-100">
+                                    <h3 className="text-sm font-medium text-emerald-800 mb-4 uppercase tracking-wider border-b border-emerald-200 pb-2">Final Settlement</h3>
 
-                                <div className="flex justify-between items-center py-2 border-t border-dashed border-emerald-200">
-                                    <span className="text-gray-700 font-medium text-sm">Net Taxable Value</span>
-                                    <span className="text-gray-900 font-medium">₹{formatCurrency(calculatedTotals.taxableAmount)}</span>
-                                </div>
+                                    <div className="space-y-3">
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-gray-600 text-sm">Total Gross Amount</span>
+                                            <span className="text-gray-900 font-medium">₹{formatCurrency(calculatedTotals.grossAmount)}</span>
+                                        </div>
 
-                                <div className="flex justify-between items-center">
-                                    <span className="text-gray-600 text-sm">Total GST (CGST + SGST)</span>
-                                    <span className="text-gray-900 font-medium">+ ₹{formatCurrency(calculatedTotals.taxAmount)}</span>
-                                </div>
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-gray-600 text-sm">Total Discount Applied</span>
+                                            <span className="text-red-600 font-medium">- ₹{formatCurrency(calculatedTotals.discountAmount)}</span>
+                                        </div>
 
-                                <div className="flex justify-between items-center pt-4 border-t-2 border-white">
-                                    <span className="text-emerald-900 font-bold text-lg">Grand Total Payable</span>
-                                    <span className="text-2xl font-bold text-emerald-700">₹{formatCurrency(calculatedTotals.totalAmount)}</span>
+                                        <div className="flex justify-between items-center py-2 border-t border-dashed border-emerald-200">
+                                            <span className="text-gray-700 font-medium text-sm">Net Taxable Value</span>
+                                            <span className="text-gray-900 font-medium">₹{formatCurrency(calculatedTotals.taxableAmount)}</span>
+                                        </div>
+
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-gray-600 text-sm">Total GST (CGST + SGST)</span>
+                                            <span className="text-gray-900 font-medium">+ ₹{formatCurrency(calculatedTotals.taxAmount)}</span>
+                                        </div>
+
+                                        <div className="flex justify-between items-center pt-4 border-t-2 border-white">
+                                            <span className="text-emerald-900 font-semibold text-lg">Grand Total Payable</span>
+                                            <span className="text-2xl font-semibold text-emerald-700">₹{formatCurrency(calculatedTotals.totalAmount)}</span>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                        </div>
-                    </div>
                 </div>
 
-            {showSummary && (
-                <CompletionSummary
-                    grn={{
-                        ...grn,
-                        totals: {
-                            subtotal: calculatedTotals.taxableAmount,
-                            taxAmount: calculatedTotals.taxAmount,
-                            total: calculatedTotals.totalAmount
-                        }
-                    }}
-                    po={po}
-                    onConfirm={handleComplete}
-                    onCancel={() => setShowSummary(false)}
-                    saving={saving}
-                />
-            )}
-
-            {/* Validation Modal */}
-            {showValidationModal && (
-                <ValidationModal
-                    errors={validationErrors}
-                    onClose={() => setShowValidationModal(false)}
-                />
-            )}
-
-            {/* Status Confirmation Modal */}
-            {showStatusModal && (() => {
-                const { totalOrdered, totalReceived } = calculateTotals();
-                const recommendedStatus = calculateRecommendedStatus();
-                const hasShortages = totalReceived !== totalOrdered;
-
-                return (
-                    <StatusConfirmationModal
-                        isOpen={showStatusModal}
-                        onClose={() => setShowStatusModal(false)}
+                {showSummary && (
+                    <CompletionSummary
+                        grn={{
+                            ...grn,
+                            totals: {
+                                subtotal: calculatedTotals.taxableAmount,
+                                taxAmount: calculatedTotals.taxAmount,
+                                total: calculatedTotals.totalAmount
+                            }
+                        }}
+                        po={po}
                         onConfirm={handleComplete}
-                        currentStatus={grn?.status || 'DRAFT'}
-                        recommendedStatus={recommendedStatus}
-                        invoiceNo={invoiceNo}
-                        invoiceDate={invoiceDate}
-                        totalOrdered={totalOrdered}
-                        totalReceived={totalReceived}
-                        hasShortages={hasShortages}
-                        isSubmitting={saving}
+                        onCancel={() => setShowSummary(false)}
+                        saving={saving}
                     />
-                );
-            })()}
+                )}
+
+                {/* Validation Modal */}
+                {showValidationModal && (
+                    <ValidationModal
+                        errors={validationErrors}
+                        onClose={() => setShowValidationModal(false)}
+                    />
+                )}
+
+                {/* Status Confirmation Modal */}
+                {showStatusModal && (() => {
+                    const { totalOrdered, totalReceived } = calculateTotals();
+                    const recommendedStatus = calculateRecommendedStatus();
+                    const hasShortages = totalReceived !== totalOrdered;
+
+                    return (
+                        <StatusConfirmationModal
+                            isOpen={showStatusModal}
+                            onClose={() => setShowStatusModal(false)}
+                            onConfirm={handleComplete}
+                            currentStatus={grn?.status || 'DRAFT'}
+                            recommendedStatus={recommendedStatus}
+                            invoiceNo={invoiceNo}
+                            invoiceDate={invoiceDate}
+                            totalOrdered={totalOrdered}
+                            totalReceived={totalReceived}
+                            hasShortages={hasShortages}
+                            isSubmitting={saving}
+                        />
+                    );
+                })()}
             </div>
         </div>
     );

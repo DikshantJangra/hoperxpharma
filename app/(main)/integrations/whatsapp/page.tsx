@@ -13,6 +13,7 @@ import PhoneVerificationModal from '@/components/integrations/whatsapp/PhoneVeri
 import ManualSetupModal from '@/components/integrations/whatsapp/ManualSetupModal';
 import PreConnectionEducationModal from '@/components/integrations/whatsapp/PreConnectionEducationModal';
 import TemplateManager from '@/components/integrations/whatsapp/TemplateManager';
+import SendTestMessageModal from '@/components/integrations/whatsapp/SendTestMessageModal';
 
 const StatCard = ({ icon, label, value, color = 'blue' }: any) => {
   const colors: any = {
@@ -45,6 +46,7 @@ export default function WhatsAppIntegrationPage() {
   const [showManualSetup, setShowManualSetup] = useState(false);
   const [showPhoneVerification, setShowPhoneVerification] = useState(false);
   const [sendingTestMessage, setSendingTestMessage] = useState(false);
+  const [showSendTestModal, setShowSendTestModal] = useState(false);
 
   const { storeId, loading: storeLoading } = useCurrentStore();
 
@@ -95,30 +97,8 @@ export default function WhatsAppIntegrationPage() {
     }
   };
 
-  const handleSendTestMessage = async () => {
-    if (!storeId || !connection?.phoneNumber) return;
-
-    const phoneNumber = prompt(
-      'Enter phone number to send test message (E.164 format, e.g., +919876543210):'
-    );
-
-    if (!phoneNumber) return;
-
-    // Basic validation
-    if (!/^\+\d{10,15}$/.test(phoneNumber)) {
-      alert('Invalid phone number format. Use E.164 format (e.g., +919876543210)');
-      return;
-    }
-
-    try {
-      setSendingTestMessage(true);
-      await whatsappApi.sendTestMessage(storeId, phoneNumber);
-      alert(`✅ Test message sent successfully to ${phoneNumber}!\n\nCheck the phone for delivery.`);
-    } catch (error: any) {
-      alert(`❌ Failed to send test message:\n${error.message}`);
-    } finally {
-      setSendingTestMessage(false);
-    }
+  const handleSendTestMessage = () => {
+    setShowSendTestModal(true);
   };
 
   if (loading || storeLoading || !storeId) {
@@ -462,6 +442,13 @@ export default function WhatsAppIntegrationPage() {
             setShowPhoneVerification(false);
             loadConnection();
           }}
+        />
+      )}
+
+      {showSendTestModal && storeId && (
+        <SendTestMessageModal
+          storeId={storeId}
+          onClose={() => setShowSendTestModal(false)}
         />
       )}
     </div>

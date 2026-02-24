@@ -11,7 +11,10 @@ router.use(authenticate);
  * @desc    Request presigned URL for GRN attachment upload
  * @access  Private
  */
-router.post('/request-upload', grnAttachmentController.requestUpload);
+router.post('/request-upload', (req, res, next) => {
+    console.log('[GRN Route] Request received:', req.body);
+    grnAttachmentController.requestUpload(req, res, next);
+});
 
 /**
  * @route   POST /api/v1/grn-attachments/complete-upload

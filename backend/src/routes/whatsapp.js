@@ -68,17 +68,32 @@ router.delete('/templates/:id', authenticate, requireWhatsAppPermission('templat
  */
 router.post('/consent', authenticate, requireWhatsAppPermission('whatsapp:send'), async (req, res) => {
     try {
-        const { storeId, patientId, method, source, scope } = req.body;
+        const { storeId, patientId, phoneNumber, method, source, scope, status } = req.body;
 
-        if (!storeId || !patientId || !method || !source) {
-            return res.status(400).json({ error: 'Missing required fields: storeId, patientId, method, source' });
+        if (!storeId || (!patientId && !phoneNumber)) {
+            return res.status(400).json({ error: 'Missing required fields: storeId and (patientId or phoneNumber)' });
+        }
+
+        let targetPatientId = patientId;
+
+        // If no patientId but we have phoneNumber, try to find patient
+        if (!targetPatientId && phoneNumber) {
+            const pRepo = require('../repositories/patientRepository');
+            const patient = await pRepo.findByPhoneNumber(storeId, phoneNumber);
+            targetPatientId = patient ? patient.id : phoneNumber; // Fallback to phone number as ID
+        }
+
+        // Handle REVOKED status from some frontend calls
+        if (status === 'REVOKED') {
+            await consentRepo.revokeConsent(storeId, targetPatientId);
+            return res.json({ success: true, message: 'Consent revoked' });
         }
 
         const consent = await consentRepo.grantConsent({
             storeId,
-            patientId,
-            method,
-            source,
+            patientId: targetPatientId,
+            method: method || 'digital',
+            source: source || 'whatsapp_inbox',
             scope: scope || 'all',
             ipAddress: req.ip,
         });

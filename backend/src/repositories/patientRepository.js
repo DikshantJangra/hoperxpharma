@@ -245,12 +245,29 @@ class PatientRepository {
 
     /**
      * Find patient by phone number
+     * Handles matching even if stored with/without country codes
      */
     async findByPhoneNumber(storeId, phoneNumber) {
+        const cleanNumber = phoneNumber.replace(/\D/g, '');
+
+        // Always try to match the last 10 digits if we have at least 10
+        if (cleanNumber.length >= 10) {
+            const last10 = cleanNumber.slice(-10);
+            return await prisma.patient.findFirst({
+                where: {
+                    storeId,
+                    phoneNumber: {
+                        endsWith: last10
+                    },
+                    deletedAt: null,
+                },
+            });
+        }
+
         return await prisma.patient.findFirst({
             where: {
                 storeId,
-                phoneNumber,
+                phoneNumber: phoneNumber,
                 deletedAt: null,
             },
         });

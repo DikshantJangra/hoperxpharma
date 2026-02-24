@@ -9,13 +9,24 @@ const prisma = require('../db/prisma');
 
 /**
  * Upsert conversation by phone number
- * @param {string} storeId - Store ID
- * @param {string} whatsappAccountId - WhatsApp account ID
- * @param {string} phoneNumber - Customer phone (E.164)
- * @param {Object} data - Additional conversation data
- * @returns {Promise<Object>} Conversation record
+ * Auto-links to a patient if phone number matches
  */
 async function upsertByPhone(storeId, whatsappAccountId, phoneNumber, data = {}) {
+    let patientId = data.patientId || null;
+
+    // Try to auto-link patient if not provided
+    if (!patientId) {
+        try {
+            const passengerRepo = require('./patientRepository');
+            const patient = await passengerRepo.findByPhoneNumber(storeId, phoneNumber);
+            if (patient) {
+                patientId = patient.id;
+            }
+        } catch (e) {
+            console.warn('[ConversationRepo] Patient link error:', e.message);
+        }
+    }
+
     return await prisma.conversation.upsert({
         where: {
             storeId_phoneNumber: {
@@ -26,13 +37,14 @@ async function upsertByPhone(storeId, whatsappAccountId, phoneNumber, data = {})
         update: {
             lastMessageAt: new Date(),
             ...data,
+            patientId: patientId || undefined, // Only update if we found one
             updatedAt: new Date(),
         },
         create: {
             storeId,
             whatsappAccountId,
             phoneNumber,
-            patientId: data.patientId || null,
+            patientId,
             lastMessageAt: new Date(),
             ...data,
         },
@@ -92,6 +104,8 @@ async function findByStore(storeId, filters = {}, skip = 0, take = 50) {
         where.OR = [
             { phoneNumber: { contains: filters.search } },
             { displayName: { contains: filters.search, mode: 'insensitive' } },
+            { patient: { firstName: { contains: filters.search, mode: 'insensitive' } } },
+            { patient: { lastName: { contains: filters.search, mode: 'insensitive' } } },
         ];
     }
 
