@@ -40,9 +40,12 @@ class EmailRepository {
     async getAllEmailAccounts(storeId) {
         if (!prisma.emailAccount) return [];
         return await prisma.emailAccount.findMany({
-            where: { storeId },
+            where: { 
+                storeId,
+                store: { isNot: null } // Filter out orphaned records
+            },
             orderBy: [
-                { isPrimary: 'desc' }, // Primary accounts first
+                { isPrimary: 'desc' },
                 { createdAt: 'asc' },
             ],
             include: {

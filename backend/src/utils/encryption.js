@@ -20,11 +20,13 @@ const SALT_LENGTH = 64;
  * In production, this should use AWS KMS, Azure Key Vault, or similar
  */
 function getEncryptionKey() {
-  const key = process.env.ENCRYPTION_KEY || process.env.SMTP_ENCRYPTION_KEY;
+  const key = process.env.ENCRYPTION_KEY ||
+    process.env.WHATSAPP_ENCRYPTION_KEY ||
+    process.env.SMTP_ENCRYPTION_KEY;
   if (!key) {
     throw new Error('ENCRYPTION_KEY or SMTP_ENCRYPTION_KEY environment variable is not set');
   }
-  
+
   // Ensure key is 32 bytes (256 bits)
   return crypto.createHash('sha256').update(key).digest();
 }
@@ -38,24 +40,24 @@ function encrypt(plaintext) {
   if (!plaintext) {
     return null;
   }
-  
+
   try {
     const key = getEncryptionKey();
     const iv = crypto.randomBytes(IV_LENGTH);
     const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
-    
+
     let encrypted = cipher.update(plaintext, 'utf8', 'base64');
     encrypted += cipher.final('base64');
-    
+
     const authTag = cipher.getAuthTag();
-    
+
     // Combine IV + encrypted data + auth tag
     const combined = Buffer.concat([
       iv,
       Buffer.from(encrypted, 'base64'),
       authTag
     ]);
-    
+
     return combined.toString('base64');
   } catch (error) {
     console.error('Encryption error:', error);
@@ -72,27 +74,38 @@ function decrypt(encryptedData) {
   if (!encryptedData) {
     return null;
   }
-  
-  try {
-    const key = getEncryptionKey();
-    const combined = Buffer.from(encryptedData, 'base64');
-    
-    // Extract IV, encrypted data, and auth tag
-    const iv = combined.slice(0, IV_LENGTH);
-    const authTag = combined.slice(-AUTH_TAG_LENGTH);
-    const encrypted = combined.slice(IV_LENGTH, -AUTH_TAG_LENGTH);
-    
-    const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
-    decipher.setAuthTag(authTag);
-    
-    let decrypted = decipher.update(encrypted, undefined, 'utf8');
-    decrypted += decipher.final('utf8');
-    
-    return decrypted;
-  } catch (error) {
-    console.error('Decryption error:', error);
-    throw new Error('Failed to decrypt data');
+
+  // Try multiple keys if one fails (for compatibility during key rotation)
+  const keysToTry = [
+    process.env.ENCRYPTION_KEY,
+    process.env.WHATSAPP_ENCRYPTION_KEY,
+    process.env.SMTP_ENCRYPTION_KEY
+  ].filter(Boolean);
+
+  for (const rawKey of keysToTry) {
+    try {
+      const key = crypto.createHash('sha256').update(rawKey).digest();
+      const combined = Buffer.from(encryptedData, 'base64');
+
+      // Extract IV, encrypted data, and auth tag
+      const iv = combined.slice(0, IV_LENGTH);
+      const authTag = combined.slice(-AUTH_TAG_LENGTH);
+      const encrypted = combined.slice(IV_LENGTH, -AUTH_TAG_LENGTH);
+
+      const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
+      decipher.setAuthTag(authTag);
+
+      let decrypted = decipher.update(encrypted, undefined, 'utf8');
+      decrypted += decipher.final('utf8');
+
+      return decrypted;
+    } catch (error) {
+      // Continue to next key
+    }
   }
+
+  console.error('Decryption failed with all available keys');
+  return null;
 }
 
 /**
@@ -103,13 +116,13 @@ function decrypt(encryptedData) {
  */
 function encryptFields(data, fields) {
   const encrypted = { ...data };
-  
+
   for (const field of fields) {
     if (data[field]) {
       encrypted[field] = encrypt(data[field]);
     }
   }
-  
+
   return encrypted;
 }
 
@@ -121,7 +134,7 @@ function encryptFields(data, fields) {
  */
 function decryptFields(data, fields) {
   const decrypted = { ...data };
-  
+
   for (const field of fields) {
     if (data[field]) {
       try {
@@ -132,7 +145,7 @@ function decryptFields(data, fields) {
       }
     }
   }
-  
+
   return decrypted;
 }
 
@@ -146,9 +159,9 @@ function hashValue(value, salt = null) {
   if (!salt) {
     salt = crypto.randomBytes(SALT_LENGTH).toString('hex');
   }
-  
+
   const hash = crypto.pbkdf2Sync(value, salt, 100000, 64, 'sha512').toString('hex');
-  
+
   return { hash, salt };
 }
 
@@ -173,17 +186,17 @@ function verifyHash(value, hash, salt) {
  */
 function encryptPatientPHI(patient) {
   const encrypted = { ...patient };
-  
+
   // Encrypt allergies array
   if (patient.allergies && Array.isArray(patient.allergies)) {
     encrypted.allergies = patient.allergies.map(allergy => encrypt(allergy));
   }
-  
+
   // Encrypt chronic conditions array
   if (patient.chronicConditions && Array.isArray(patient.chronicConditions)) {
     encrypted.chronicConditions = patient.chronicConditions.map(condition => encrypt(condition));
   }
-  
+
   return encrypted;
 }
 
@@ -192,7 +205,7 @@ function encryptPatientPHI(patient) {
  */
 function decryptPatientPHI(patient) {
   const decrypted = { ...patient };
-  
+
   // Decrypt allergies array
   if (patient.allergies && Array.isArray(patient.allergies)) {
     decrypted.allergies = patient.allergies.map(allergy => {
@@ -204,7 +217,7 @@ function decryptPatientPHI(patient) {
       }
     }).filter(Boolean);
   }
-  
+
   // Decrypt chronic conditions array
   if (patient.chronicConditions && Array.isArray(patient.chronicConditions)) {
     decrypted.chronicConditions = patient.chronicConditions.map(condition => {
@@ -216,7 +229,7 @@ function decryptPatientPHI(patient) {
       }
     }).filter(Boolean);
   }
-  
+
   return decrypted;
 }
 

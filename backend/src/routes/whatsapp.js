@@ -36,6 +36,7 @@ router.post('/finalize', authenticate, requireWhatsAppPermission('whatsapp:conne
 router.post('/manual-token', authenticate, requireWhatsAppPermission('whatsapp:connect'), whatsappController.manualTokenSetup);
 router.get('/status/:storeId', authenticate, requireWhatsAppPermission('whatsapp:read'), whatsappController.getStatus);
 router.post('/verify-phone', authenticate, requireWhatsAppPermission('whatsapp:connect'), whatsappController.verifyPhone);
+router.post('/request-code', authenticate, requireWhatsAppPermission('whatsapp:connect'), whatsappController.requestCode);
 router.delete('/disconnect/:storeId', authenticate, requireWhatsAppPermission('whatsapp:connect'), whatsappController.disconnect);
 router.post('/test-message/:storeId', authenticate, requireWhatsAppPermission('whatsapp:send'), whatsappController.sendTestMessage);
 

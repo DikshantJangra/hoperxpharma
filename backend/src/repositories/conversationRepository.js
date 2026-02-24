@@ -32,6 +32,7 @@ async function upsertByPhone(storeId, whatsappAccountId, phoneNumber, data = {})
             storeId,
             whatsappAccountId,
             phoneNumber,
+            patientId: data.patientId || null,
             lastMessageAt: new Date(),
             ...data,
         },
@@ -51,6 +52,17 @@ async function findById(id) {
                 select: {
                     phoneNumber: true,
                     phoneNumberId: true,
+                },
+            },
+            patient: {
+                select: {
+                    id: true,
+                    firstName: true,
+                    lastName: true,
+                    dateOfBirth: true,
+                    gender: true,
+                    photoUrl: true,
+                    riskLevel: true,
                 },
             },
         },
@@ -95,6 +107,13 @@ async function findByStore(storeId, filters = {}, skip = 0, take = 50) {
                     type: true,
                     createdAt: true,
                     direction: true,
+                },
+            },
+            patient: {
+                select: {
+                    firstName: true,
+                    lastName: true,
+                    riskLevel: true,
                 },
             },
         },

@@ -1,4 +1,8 @@
 const logger = require('../config/logger');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const pipeline = require('util').promisify(require('stream').pipeline);
 
 /**
  * WhatsApp Service - Meta Graph API Integration
@@ -8,7 +12,7 @@ const logger = require('../config/logger');
 
 
 
-const GRAPH_API_VERSION = 'v17.0';
+const GRAPH_API_VERSION = process.env.WHATSAPP_API_VERSION || 'v21.0';
 const GRAPH_BASE_URL = `https://graph.facebook.com/${GRAPH_API_VERSION}`;
 
 /**
@@ -41,6 +45,7 @@ async function subscribeWebhook(wabaId, accessToken) {
 
 /**
  * Get WABA information
+ * Resilient discovery using multiple Graph API edges
  * @param {string} accessToken - Temporary or long-lived token
  * @returns {Promise<Object>} WABA info including phone numbers
  */
@@ -48,31 +53,74 @@ async function getWABAInfo(accessToken) {
     if (!accessToken) throw new Error('Access token is missing');
     const cleanToken = accessToken.trim();
 
-    // First, get the user's business accounts
-    const url = `${GRAPH_BASE_URL}/me?fields=businesses{whatsapp_business_accounts}&access_token=${cleanToken}`;
+    logger.info(`[WhatsApp] Starting Brute-Force Discovery. Token: ${cleanToken.substring(0, 10)}...`);
 
-    const response = await fetch(url);
+    // 1. Permission Audit
+    try {
+        const permsRes = await fetch(`${GRAPH_BASE_URL}/me/permissions?access_token=${cleanToken}`);
+        const permsData = await permsRes.json();
+        const scopes = (permsData.data || []).filter(p => p.status === 'granted').map(p => p.permission);
+        logger.info(`[WhatsApp] Token Scopes: ${scopes.join(', ')}`);
 
-    if (!response.ok) {
-        const error = await response.json();
-        throw new Error(`Failed to fetch WABA: ${error.error?.message || response.statusText}`);
+        if (!scopes.includes('whatsapp_business_management')) {
+            logger.error('[WhatsApp] CRITICAL: "whatsapp_business_management" permission is MISSING from token.');
+        }
+    } catch (err) {
+        logger.warn('[WhatsApp] Could not audit permissions:', err.message);
     }
 
-    const data = await response.json();
-    const businesses = data.businesses?.data || [];
+    // 2. Identity
+    const meRes = await fetch(`${GRAPH_BASE_URL}/me?fields=id,name&access_token=${cleanToken}`);
+    const meData = await meRes.json();
+    logger.info(`[WhatsApp] Authenticated as: ${meData.name}`);
 
-    if (!businesses.length) {
-        throw new Error('No business accounts found');
+    // 3. Discovery Chain (Try every known Meta edge)
+    // Edge A: Direct User Accounts
+    try {
+        logger.info('[WhatsApp] [Edge A] Probing /me/whatsapp_business_accounts...');
+        const res = await fetch(`${GRAPH_BASE_URL}/me/whatsapp_business_accounts?access_token=${cleanToken}`);
+        const data = await res.json();
+        if (res.ok && data.data?.length > 0) return data.data[0];
+    } catch (e) { }
+
+    // Edge B: Business Node Traversal
+    const bizRes = await fetch(`${GRAPH_BASE_URL}/me/businesses?access_token=${cleanToken}`);
+    const bizData = await bizRes.json();
+    const businesses = bizData.data || [];
+
+    for (const biz of businesses) {
+        logger.info(`[WhatsApp] Probing Business Account: ${biz.name} (${biz.id})`);
+
+        // Edge B1: Standard Edge
+        try {
+            const r1 = await fetch(`${GRAPH_BASE_URL}/${biz.id}/whatsapp_business_accounts?access_token=${cleanToken}`);
+            const d1 = await r1.json();
+            if (r1.ok && d1.data?.length > 0) return d1.data[0];
+        } catch (e) { }
+
+        // Edge B2: Owned Accounts (Common for Meta Partners)
+        try {
+            const r2 = await fetch(`${GRAPH_BASE_URL}/${biz.id}/owned_whatsapp_business_accounts?access_token=${cleanToken}`);
+            const d2 = await r2.json();
+            if (r2.ok && d2.data?.length > 0) return d2.data[0];
+        } catch (e) { }
+
+        // Edge B3: Client Accounts (For agencies)
+        try {
+            const r3 = await fetch(`${GRAPH_BASE_URL}/${biz.id}/client_whatsapp_business_accounts?access_token=${cleanToken}`);
+            const d3 = await r3.json();
+            if (r3.ok && d3.data?.length > 0) return d3.data[0];
+        } catch (e) { }
+
+        // Edge B4: Property-based Fetch
+        try {
+            const r4 = await fetch(`${GRAPH_BASE_URL}/${biz.id}?fields=whatsapp_business_accounts&access_token=${cleanToken}`);
+            const d4 = await r4.json();
+            if (r4.ok && d4.whatsapp_business_accounts?.data?.length > 0) return d4.whatsapp_business_accounts.data[0];
+        } catch (e) { }
     }
 
-    // Get first WABA (todo: let user choose if multiple)
-    const wabaList = businesses[0].whatsapp_business_accounts?.data || [];
-
-    if (!wabaList.length) {
-        throw new Error('No WhatsApp Business Accounts found');
-    }
-
-    return wabaList[0];
+    throw new Error('Could not locate a WhatsApp Business Account. Please check your Meta Events Manager to ensure the WhatsApp number is fully registered and verified.');
 }
 
 /**
@@ -285,6 +333,7 @@ async function verifyPhoneOTP(phoneNumberId, code, accessToken) {
 
     if (!response.ok) {
         const error = await response.json();
+        logger.error('[WhatsApp] Meta OTP Verification Error:', JSON.stringify(error, null, 2));
         throw new Error(`OTP verification failed: ${error.error?.message || response.statusText}`);
     }
 
@@ -310,6 +359,87 @@ async function getQualityRating(phoneNumberId, accessToken) {
     return await response.json();
 }
 
+/**
+ * Download media from Meta and store it locally
+ * @param {string} mediaId - Meta media ID
+ * @param {string} accessToken - Store's access token
+ * @returns {Promise<string>} Local relative URL of the stored file
+ */
+async function downloadAndStoreMedia(mediaId, accessToken) {
+    try {
+        // 1. Get media URL
+        const mediaInfo = await getMediaUrl(mediaId, accessToken);
+        const downloadUrl = mediaInfo.url;
+        const mimeType = mediaInfo.mime_type;
+
+        // Determine extension
+        let ext = '.bin';
+        if (mimeType.includes('jpeg') || mimeType.includes('jpg')) ext = '.jpg';
+        else if (mimeType.includes('png')) ext = '.png';
+        else if (mimeType.includes('pdf')) ext = '.pdf';
+        else if (mimeType.includes('webp')) ext = '.webp';
+
+        // 2. Setup storage path
+        const fileName = `${crypto.randomBytes(16).toString('hex')}${ext}`;
+        const relativePath = `uploads/whatsapp/${fileName}`;
+        const absolutePath = path.join(process.cwd(), 'public', relativePath);
+
+        // Ensure directory exists
+        const dir = path.dirname(absolutePath);
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+
+        // 3. Download and stream to file
+        const response = await fetch(downloadUrl, {
+            headers: { 'Authorization': `Bearer ${accessToken}` }
+        });
+
+        if (!response.ok) {
+            throw new Error(`Failed to download media: ${response.statusText}`);
+        }
+
+        await pipeline(response.body, fs.createWriteStream(absolutePath));
+
+        logger.info(`[WhatsApp] Media downloaded and stored at: ${relativePath}`);
+        return `/${relativePath}`;
+    } catch (error) {
+        logger.error('[WhatsApp] downloadAndStoreMedia error:', error);
+        throw error;
+    }
+}
+
+/**
+ * Request verification code (OTP) for a phone number
+ * @param {string} phoneNumberId - Phone number ID
+ * @param {string} accessToken - Access token
+ * @param {string} method - 'SMS' or 'VOICE'
+ * @returns {Promise<Object>} Request result
+ */
+async function requestCode(phoneNumberId, accessToken, method = 'SMS') {
+    const url = `${GRAPH_BASE_URL}/${phoneNumberId}/request_code`;
+
+    const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            code_method: method,
+            language: 'en_US', // Standard
+        }),
+    });
+
+    if (!response.ok) {
+        const error = await response.json();
+        logger.error('[WhatsApp] Meta Request Code Error:', JSON.stringify(error, null, 2));
+        throw new Error(`Failed to request code: ${error.error?.message || response.statusText}`);
+    }
+
+    return await response.json();
+}
+
 module.exports = {
     subscribeWebhook,
     getWABAInfo,
@@ -317,10 +447,12 @@ module.exports = {
     sendTextMessage,
     sendTemplateMessage,
     getMediaUrl,
+    downloadAndStoreMedia,
     markMessageRead,
     getTemplates,
     createTemplate,
     verifyPhoneOTP,
+    requestCode,
     getQualityRating,
 };
 

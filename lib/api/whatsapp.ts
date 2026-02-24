@@ -35,6 +35,16 @@ export interface Conversation {
     lastCustomerMessageAt?: string;
     unreadCount: number;
     sessionActive: boolean;
+    patientId?: string;
+    patient?: {
+        id: string;
+        firstName: string;
+        lastName: string;
+        dateOfBirth?: string;
+        gender?: string;
+        photoUrl?: string;
+        riskLevel?: string;
+    };
     messages?: Message[];
 }
 
@@ -52,6 +62,7 @@ export interface Message {
     status?: 'sent' | 'delivered' | 'read' | 'failed';
     statusReason?: string;
     templateName?: string;
+    isInternalNote?: boolean;
     createdAt: string;
     sentAt?: string;
     deliveredAt?: string;
@@ -80,6 +91,7 @@ export interface SendMessageRequest {
     patientId?: string; // Added for consent checking
     body: string;
     type?: 'text';
+    isInternalNote?: boolean;
 }
 
 export interface SendTemplateRequest {
@@ -129,6 +141,11 @@ class WhatsAppAPI {
 
     async verifyPhone(storeId: string, code: string): Promise<{ success: boolean }> {
         const response = await apiClient.post('/whatsapp/verify-phone', { storeId, code });
+        return response.data;
+    }
+
+    async requestCode(storeId: string, method: 'SMS' | 'VOICE' = 'SMS'): Promise<{ success: boolean }> {
+        const response = await apiClient.post('/whatsapp/request-code', { storeId, method });
         return response.data;
     }
 
@@ -231,6 +248,11 @@ class WhatsAppAPI {
 
     async deleteTemplate(templateId: string): Promise<{ success: boolean }> {
         const response = await apiClient.delete(`/whatsapp/templates/${templateId}`);
+        return response.data;
+    }
+
+    async registerConsent(data: { storeId: string; phoneNumber: string; status: 'GRANTED' | 'REVOKED' }): Promise<{ success: boolean }> {
+        const response = await apiClient.post('/whatsapp/consent', data);
         return response.data;
     }
 }

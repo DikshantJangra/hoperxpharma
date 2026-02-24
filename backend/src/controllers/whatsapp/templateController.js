@@ -167,6 +167,9 @@ async function syncTemplates(req, res) {
             } else {
                 // Create new
                 const bodyComponent = metaTemplate.components.find(c => c.type === 'BODY');
+                const headerComponent = metaTemplate.components.find(c => c.type === 'HEADER');
+                const footerComponent = metaTemplate.components.find(c => c.type === 'FOOTER');
+                const buttonsComponent = metaTemplate.components.find(c => c.type === 'BUTTONS');
 
                 await templateRepo.create({
                     storeId,
@@ -174,7 +177,11 @@ async function syncTemplates(req, res) {
                     name: metaTemplate.name,
                     language: metaTemplate.language,
                     category: metaTemplate.category,
+                    headerType: headerComponent?.format || null,
+                    headerText: headerComponent?.text || null,
                     body: bodyComponent?.text || '',
+                    footer: footerComponent?.text || null,
+                    buttons: buttonsComponent?.buttons || [],
                     status: metaTemplate.status,
                     templateId: metaTemplate.id,
                 });

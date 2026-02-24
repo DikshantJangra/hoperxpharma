@@ -29,7 +29,7 @@ class StoreGmailOAuthService {
         const clientId = process.env.GMAIL_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
         const clientSecret = process.env.GMAIL_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
         const redirectUri = process.env.GMAIL_STORE_REDIRECT_URI || process.env.GMAIL_REDIRECT_URI ||
-            `${process.env.API_BASE_URL || 'http://localhost:8000'}/api/v1/gmail/callback`;
+            `${process.env.API_BASE_URL || 'http://localhost:8000'}/api/v1/email/gmail/callback`;
 
         if (!clientId || !clientSecret) {
             logger.warn('Gmail OAuth not configured. Set GMAIL_CLIENT_ID and GMAIL_CLIENT_SECRET (or GOOGLE_CLIENT_ID/SECRET).');
@@ -37,7 +37,7 @@ class StoreGmailOAuthService {
         }
 
         this.oauth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
-        logger.info('Store Gmail OAuth service initialized');
+        logger.info('Store Gmail OAuth service initialized with redirect URI:', redirectUri);
     }
 
     /**
@@ -61,6 +61,7 @@ class StoreGmailOAuthService {
 
         // Include storeId, userId and returnPath in state to identify context on callback
         const state = Buffer.from(JSON.stringify({ storeId, userId, returnPath })).toString('base64');
+        logger.info('[Gmail OAuth Service] Generating auth URL', { storeId, userId, returnPath });
 
         return this.oauth2Client.generateAuthUrl({
             access_type: 'offline',
@@ -83,14 +84,18 @@ class StoreGmailOAuthService {
         }
 
         try {
+            logger.info('[Gmail OAuth Service] Starting handleCallback', { storeId, userId });
+            
             // Exchange code for tokens
             const { tokens } = await this.oauth2Client.getToken(code);
             this.oauth2Client.setCredentials(tokens);
+            logger.info('[Gmail OAuth Service] Tokens received', { hasRefreshToken: !!tokens.refresh_token });
 
             // Get user's email address from token info
             const oauth2 = google.oauth2({ version: 'v2', auth: this.oauth2Client });
             const userInfo = await oauth2.userinfo.get();
             const email = userInfo.data.email;
+            logger.info('[Gmail OAuth Service] User email retrieved:', email);
 
             if (!email) {
                 throw new Error('Could not retrieve email from Google account');
@@ -105,7 +110,7 @@ class StoreGmailOAuthService {
 
             // Handle Onboarding Flow (No Store created yet)
             if (!storeId && userId) {
-                logger.info(`Gmail OAuth handled via userId for onboarding: ${userId}`, { email });
+                logger.info(`[Gmail OAuth Service] Onboarding flow for userId: ${userId}`, { email });
 
                 // Update OnboardingProgress data directly 
                 const progress = await prisma.onboardingProgress.findUnique({
@@ -136,18 +141,22 @@ class StoreGmailOAuthService {
                         where: { userId },
                         data: { data: updatedData }
                     });
+                    logger.info('[Gmail OAuth Service] Onboarding progress updated');
                 }
 
                 return { success: true, email };
             }
 
             // Normal Flow (Store exists)
+            logger.info('[Gmail OAuth Service] Store flow for storeId:', storeId);
+            
             // Check if this email already exists for this store
             const existingAccount = await prisma.emailAccount.findFirst({
                 where: { storeId, email }
             });
 
             if (existingAccount) {
+                logger.info('[Gmail OAuth Service] Updating existing account:', existingAccount.id);
                 // Update existing account with OAuth
                 await prisma.emailAccount.update({
                     where: { id: existingAccount.id },
@@ -162,10 +171,11 @@ class StoreGmailOAuthService {
                     }
                 });
 
-                logger.info(`Gmail OAuth updated for store ${storeId}`, { email });
+                logger.info(`[Gmail OAuth Service] Updated account for store ${storeId}`, { email });
             } else {
                 // Check if this is first account for store (make it primary)
                 const accountCount = await prisma.emailAccount.count({ where: { storeId } });
+                logger.info('[Gmail OAuth Service] Creating new account, existing count:', accountCount);
 
                 // Create new OAuth email account
                 await prisma.emailAccount.create({
@@ -184,12 +194,12 @@ class StoreGmailOAuthService {
                     }
                 });
 
-                logger.info(`Gmail OAuth connected for store ${storeId}`, { email });
+                logger.info(`[Gmail OAuth Service] Created new account for store ${storeId}`, { email, isPrimary: accountCount === 0 });
             }
 
             return { success: true, email };
         } catch (error) {
-            logger.error('Gmail OAuth callback failed:', error);
+            logger.error('[Gmail OAuth Service] handleCallback failed:', error);
             throw new Error(`OAuth failed: ${error.message}`);
         }
     }

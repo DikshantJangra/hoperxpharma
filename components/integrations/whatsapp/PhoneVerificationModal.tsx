@@ -9,6 +9,7 @@ interface PhoneVerificationModalProps {
     phoneNumber: string;
     onClose: () => void;
     onSuccess: () => void;
+    onDisconnect?: () => void;
 }
 
 export default function PhoneVerificationModal({
@@ -16,11 +17,32 @@ export default function PhoneVerificationModal({
     phoneNumber,
     onClose,
     onSuccess,
+    onDisconnect,
 }: PhoneVerificationModalProps) {
     const [code, setCode] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+
+    const handleDisconnect = async () => {
+        if (!confirm('Are you sure you want to disconnect and start over? This will remove the current connection attempt.')) {
+            return;
+        }
+
+        setLoading(true);
+        try {
+            await whatsappApi.disconnect(storeId);
+            if (onDisconnect) {
+                onDisconnect();
+            } else {
+                onClose();
+            }
+        } catch (err: any) {
+            setError(err.message || 'Failed to disconnect');
+        } finally {
+            setLoading(false);
+        }
+    };
 
     const handleVerify = async () => {
         if (code.length !== 6) {
@@ -49,35 +71,54 @@ export default function PhoneVerificationModal({
         setError('');
     };
 
+    const handleResend = async () => {
+        setLoading(true);
+        setError('');
+        try {
+            await whatsappApi.requestCode(storeId, 'SMS');
+            setError('New code sent via Meta SMS!');
+        } catch (err: any) {
+            setError(err.message || 'Failed to resend code');
+        } finally {
+            setLoading(false);
+        }
+    };
+
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-md w-full">
-                <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                        Verify Phone Number
-                    </h2>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <div onClick={onClose} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" />
+
+            <div className="relative bg-white rounded-3xl shadow-2xl overflow-hidden max-w-md w-full border border-slate-100 animate-in fade-in zoom-in duration-200">
+                {/* Header */}
+                <div className="bg-slate-50 px-8 py-6 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                            Verify Phone Number
+                        </h2>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600 mt-1">META BUSINESS VERIFICATION</p>
+                    </div>
                     <button
                         onClick={onClose}
-                        className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                        className="p-2 hover:bg-slate-200/50 rounded-xl transition-colors text-slate-400"
                     >
-                        <FaTimes className="w-5 h-5" />
+                        <FaTimes className="w-4 h-4" />
                     </button>
                 </div>
 
-                <div className="p-6">
+                <div className="p-8">
                     {!success ? (
-                        <div className="space-y-4">
-                            <div>
-                                <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-                                    We sent a 6-digit code to:
+                        <div className="space-y-6">
+                            <div className="text-center">
+                                <p className="text-sm font-bold text-slate-500 mb-2">
+                                    Meta sent a 6-digit code to:
                                 </p>
-                                <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                                <p className="text-2xl font-black text-slate-900 tracking-tight">
                                     {phoneNumber}
                                 </p>
                             </div>
 
-                            <div>
-                                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            <div className="space-y-3">
+                                <label className="block text-center text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
                                     Verification Code
                                 </label>
                                 <input
@@ -85,57 +126,73 @@ export default function PhoneVerificationModal({
                                     value={code}
                                     onChange={(e) => handleCodeChange(e.target.value)}
                                     placeholder="000000"
-                                    className="w-full px-4 py-3 text-center text-2xl font-mono tracking-widest border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white dark:bg-gray-900 text-gray-900 dark:text-white"
+                                    className="w-full h-16 text-center text-3xl font-black tracking-[0.5em] border-2 border-slate-100 rounded-2xl focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none transition-all bg-slate-50 placeholder:text-slate-200 text-slate-900"
                                     maxLength={6}
                                     autoFocus
                                 />
                             </div>
 
                             {error && (
-                                <div className="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-                                    <p className="text-sm text-red-800 dark:text-red-300">{error}</p>
+                                <div className={`p-4 border rounded-2xl ${error.includes('Sent') || error.includes('sent') ? 'bg-emerald-50 border-emerald-100' : 'bg-red-50 border-red-100'}`}>
+                                    <p className={`text-xs font-bold text-center ${error.includes('Sent') || error.includes('sent') ? 'text-emerald-600' : 'text-red-600'}`}>{error}</p>
                                 </div>
                             )}
 
-                            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
-                                <p className="text-xs text-yellow-800 dark:text-yellow-300">
-                                    <strong>Note:</strong> If this number is currently used on a personal WhatsApp account,
+                            <div className="px-5 py-4 bg-amber-50 rounded-2xl border border-amber-100">
+                                <p className="text-[11px] font-bold text-amber-800 leading-relaxed text-center">
+                                    <span className="text-amber-600 font-black">Note:</span> If this number is currently used on a personal WhatsApp account,
                                     you'll need to remove that account from the phone or use a different number.
                                 </p>
                             </div>
 
-                            <div className="flex gap-3 pt-2">
-                                <button
-                                    onClick={onClose}
-                                    className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                                >
-                                    Cancel
-                                </button>
+                            <div className="flex flex-col gap-3 pt-2">
                                 <button
                                     onClick={handleVerify}
                                     disabled={loading || code.length !== 6}
-                                    className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors font-medium"
+                                    className="w-full h-14 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-300 text-white rounded-2xl transition-all font-black text-xs uppercase tracking-widest shadow-xl shadow-emerald-600/20 active:scale-[0.98]"
                                 >
-                                    {loading ? 'Verifying...' : 'Verify Code'}
+                                    {loading ? (
+                                        <div className="flex items-center justify-center gap-2">
+                                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                            <span>Verifying...</span>
+                                        </div>
+                                    ) : 'Verify Code'}
                                 </button>
-                            </div>
 
-                            <button
-                                onClick={() => {/* TODO: Implement resend */ }}
-                                disabled={loading}
-                                className="w-full text-sm text-blue-600 dark:text-blue-400 hover:underline disabled:text-gray-400"
-                            >
-                                Resend code
-                            </button>
+                                <div className="flex items-center justify-between px-2">
+                                    <button
+                                        onClick={onClose}
+                                        className="text-[11px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        onClick={handleDisconnect}
+                                        disabled={loading}
+                                        className="text-[11px] font-black uppercase tracking-widest text-red-500 hover:text-red-600 disabled:text-slate-300 transition-colors"
+                                    >
+                                        Disconnect & Start Over
+                                    </button>
+                                    <button
+                                        onClick={handleResend}
+                                        disabled={loading}
+                                        className="text-[11px] font-black uppercase tracking-widest text-emerald-600 hover:text-emerald-700 disabled:text-slate-300 transition-colors"
+                                    >
+                                        Resend via SMS
+                                    </button>
+                                </div>
+                            </div>
                         </div>
                     ) : (
-                        <div className="text-center py-8">
-                            <FaCheckCircle className="w-16 h-16 text-green-600 mx-auto mb-4" />
-                            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+                        <div className="text-center py-10 space-y-4">
+                            <div className="w-20 h-20 bg-emerald-50 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-emerald-100">
+                                <FaCheckCircle className="w-10 h-10 text-emerald-600" />
+                            </div>
+                            <h3 className="text-xl font-black text-slate-900 tracking-tight">
                                 Phone Verified!
                             </h3>
-                            <p className="text-sm text-gray-600 dark:text-gray-400">
-                                Your WhatsApp is now active.
+                            <p className="text-sm font-bold text-slate-500">
+                                Your WhatsApp Business account is now active and ready for messaging.
                             </p>
                         </div>
                     )}

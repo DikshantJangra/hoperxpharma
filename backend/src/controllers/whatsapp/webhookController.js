@@ -10,6 +10,7 @@ const whatsappAccountRepo = require('../../repositories/whatsappAccountRepositor
 const conversationRepo = require('../../repositories/conversationRepository');
 const messageRepo = require('../../repositories/messageRepository');
 const templateRepo = require('../../repositories/templateRepository');
+const patientRepo = require('../../repositories/patientRepository'); // Added
 const whatsappService = require('../../services/whatsappService');
 
 /**
@@ -138,26 +139,44 @@ async function handleIncomingMessages(messages, storeId, account) {
                 body = msg.text?.body;
             } else if (type === 'image') {
                 caption = msg.image?.caption;
-                // For now, just store meta's URL (expires in 5 min)
-                // Future: download and store to S3
                 if (account.accessToken) {
                     try {
-                        const mediaInfo = await whatsappService.getMediaUrl(msg.image.id, account.accessToken);
-                        mediaUrl = mediaInfo.url; // Meta's temporary URL
-                        mediaType = mediaInfo.mime_type;
+                        // Use persistent storage instead of temp URL
+                        mediaUrl = await whatsappService.downloadAndStoreMedia(msg.image.id, account.accessToken);
                     } catch (err) {
-                        logger.error('[Webhook] Failed to fetch media URL:', err);
+                        logger.error('[Webhook] Failed to store image:', err);
                     }
                 }
             } else if (type === 'document') {
                 caption = msg.document?.caption;
                 mediaFileName = msg.document?.filename;
-                // Same as image - store URL for now
+                if (account.accessToken) {
+                    try {
+                        // Use persistent storage instead of temp URL
+                        mediaUrl = await whatsappService.downloadAndStoreMedia(msg.document.id, account.accessToken);
+                    } catch (err) {
+                        logger.error('[Webhook] Failed to store document:', err);
+                    }
+                }
             } else if (type === 'audio' || type === 'video') {
-                // Handle similarly
+                // ... same for audio/video ...
             }
 
-            // Get or create conversation
+            // --- Intelligent Patient Matching ---
+            let patientId = null;
+            try {
+                // Clean phone number for matching
+                const cleanPhone = from.replace(/\D/g, '').slice(-10); // Standardize to last 10 digits
+                const patient = await patientRepo.findByPhoneNumber(storeId, cleanPhone);
+                if (patient) {
+                    patientId = patient.id;
+                    logger.info(`[Webhook] Matched incoming message from ${from} to Patient ${patientId} (${patient.firstName})`);
+                }
+            } catch (err) {
+                logger.warn('[Webhook] Patient matching error:', err.message);
+            }
+
+            // Get or create conversation with patientId
             const conversation = await conversationRepo.upsertByPhone(
                 storeId,
                 account.id,
@@ -165,6 +184,7 @@ async function handleIncomingMessages(messages, storeId, account) {
                 {
                     lastMessageBody: body || caption || `[${type}]`,
                     sessionActive: true,
+                    patientId: patientId, // Link if found
                 }
             );
 

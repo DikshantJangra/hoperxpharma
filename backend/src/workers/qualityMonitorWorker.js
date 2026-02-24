@@ -52,28 +52,45 @@ async function checkAccountQuality(account) {
 
     const token = decryptToken(account.accessToken);
 
-    // Fetch quality from Meta
-    const qualityData = await whatsappService.getQualityRating(account.phoneNumberId, token);
-    const newRating = (qualityData.quality_rating || 'unknown').toLowerCase();
-    const newTier = qualityData.messaging_limit_tier || null;
+    try {
+        // Fetch quality from Meta
+        const qualityData = await whatsappService.getQualityRating(account.phoneNumberId, token);
+        const newRating = (qualityData.quality_rating || 'unknown').toLowerCase();
+        const newTier = qualityData.messaging_limit_tier || null;
 
-    // Only update if changed
-    if (newRating !== account.qualityRating || newTier !== account.messagingLimitTier) {
-        await prisma.whatsAppAccount.update({
-            where: { id: account.id },
-            data: {
-                qualityRating: newRating,
-                messagingLimitTier: newTier,
-            },
-        });
+        // Only update if changed
+        if (newRating !== account.qualityRating || newTier !== account.messagingLimitTier) {
+            await prisma.whatsAppAccount.update({
+                where: { id: account.id },
+                data: {
+                    qualityRating: newRating,
+                    messagingLimitTier: newTier,
+                },
+            });
 
-        logger.info(`[QualityMonitor] Store ${account.storeId}: ${account.qualityRating} → ${newRating}`);
+            logger.info(`[QualityMonitor] Store ${account.storeId}: ${account.qualityRating} → ${newRating}`);
 
-        // Alert on degradation
-        if (newRating === 'yellow') {
-            await handleYellowRating(account);
-        } else if (newRating === 'red') {
-            await handleRedRating(account);
+            // Alert on degradation
+            if (newRating === 'yellow') {
+                await handleYellowRating(account);
+            } else if (newRating === 'red') {
+                await handleRedRating(account);
+            }
+        }
+    } catch (error) {
+        // Handle token expiration
+        if (error.message && (error.message.includes('Session has expired') || error.message.includes('access token') || error.message.includes('OAuthException'))) {
+            logger.warn(`[QualityMonitor] Token expired for store ${account.storeId} - marking as DISCONNECTED`);
+            
+            await prisma.whatsAppAccount.update({
+                where: { id: account.id },
+                data: {
+                    status: 'DISCONNECTED',
+                },
+            });
+        } else {
+            // Re-throw other errors
+            throw error;
         }
     }
 }

@@ -25,10 +25,10 @@ router.get('/gmail/callback', async (req, res) => {
     const { code, error, state } = req.query;
     const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:3000';
 
-    logger.info('Gmail OAuth callback received', { hasCode: !!code, hasError: !!error, hasState: !!state });
+    logger.info('[Gmail OAuth Callback] Received', { hasCode: !!code, hasError: !!error, hasState: !!state });
 
     if (error) {
-        logger.error('Gmail OAuth error from Google:', error);
+        logger.error('[Gmail OAuth Callback] Error from Google:', error);
         return res.redirect(`${frontendUrl}/messages/email?error=${encodeURIComponent(error)}`);
     }
 
@@ -40,18 +40,19 @@ router.get('/gmail/callback', async (req, res) => {
         // Decode state to get context (storeId OR userId for onboarding)
         const stateBuffer = Buffer.from(state, 'base64');
         const stateString = stateBuffer.toString();
-        logger.info('Gmail OAuth decoding state', { stateString });
+        logger.info('[Gmail OAuth Callback] Decoded state:', { stateString });
 
         const stateData = JSON.parse(stateString);
         const { storeId, userId, returnPath } = stateData;
 
-        logger.info('Gmail OAuth state context:', { storeId, userId, returnPath });
+        logger.info('[Gmail OAuth Callback] State context:', { storeId, userId, returnPath });
 
         if (!storeId && !userId) {
             throw new Error('Missing identification context (storeId or userId)');
         }
 
         const result = await storeGmailOAuthService.handleCallback(code, storeId, userId);
+        logger.info('[Gmail OAuth Callback] handleCallback result:', result);
 
         // Determine final redirect URL
         let finalRedirect;
@@ -63,10 +64,10 @@ router.get('/gmail/callback', async (req, res) => {
             finalRedirect = `${frontendUrl}/messages/email?success=gmail_connected&email=${encodeURIComponent(result.email)}`;
         }
 
-        logger.info('Gmail OAuth successful redirecting to:', finalRedirect);
+        logger.info('[Gmail OAuth Callback] Redirecting to:', finalRedirect);
         return res.redirect(finalRedirect);
     } catch (err) {
-        logger.error('Gmail OAuth callback failed:', { error: err.message, stack: err.stack });
+        logger.error('[Gmail OAuth Callback] Failed:', { error: err.message, stack: err.stack });
 
         // Try to recover returnPath from state to redirect back to origin
         let redirectUrl = `${frontendUrl}/messages/email`;
@@ -83,7 +84,9 @@ router.get('/gmail/callback', async (req, res) => {
         }
 
         const separator = redirectUrl.includes('?') ? '&' : '?';
-        return res.redirect(`${redirectUrl}${separator}error=${encodeURIComponent(err.message || 'Unknown error')}`);
+        const errorRedirect = `${redirectUrl}${separator}error=${encodeURIComponent(err.message || 'Unknown error')}`;
+        logger.info('[Gmail OAuth Callback] Error redirect:', errorRedirect);
+        return res.redirect(errorRedirect);
     }
 });
 

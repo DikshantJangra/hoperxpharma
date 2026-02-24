@@ -334,8 +334,8 @@ export default function WhatsAppIntegrationPage() {
 
             {/* Quality Rating — per Playbook: display prominently */}
             <div className={`p-4 rounded-lg border ${connection.qualityRating === 'red' ? 'bg-red-50 border-red-200' :
-                connection.qualityRating === 'yellow' ? 'bg-yellow-50 border-yellow-200' :
-                  'bg-green-50 border-green-200'
+              connection.qualityRating === 'yellow' ? 'bg-yellow-50 border-yellow-200' :
+                'bg-green-50 border-green-200'
               }`}>
               <p className="text-xs font-medium text-gray-500 mb-1 uppercase tracking-wider">Quality Rating</p>
               <p className="text-base font-semibold">
@@ -458,6 +458,10 @@ export default function WhatsAppIntegrationPage() {
           phoneNumber={connection.phoneNumber}
           onClose={() => setShowPhoneVerification(false)}
           onSuccess={handleVerificationSuccess}
+          onDisconnect={() => {
+            setShowPhoneVerification(false);
+            loadConnection();
+          }}
         />
       )}
     </div>

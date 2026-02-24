@@ -76,7 +76,7 @@ async function getMessages(req, res) {
  */
 async function sendMessage(req, res) {
     try {
-        const { conversationId, body, type = 'text' } = req.body;
+        const { conversationId, body, type = 'text', isInternalNote = false } = req.body;
 
         if (!conversationId || !body) {
             return res.status(400).json({ error: 'Missing conversationId or body' });
@@ -94,6 +94,27 @@ async function sendMessage(req, res) {
 
         if (!account || account.status !== 'ACTIVE') {
             return res.status(400).json({ error: 'WhatsApp not connected or suspended' });
+        }
+
+        // --- INTERNAL NOTE LOGIC ---
+        if (isInternalNote) {
+            // Internal notes bypass all WhatsApp enforcements and delivery
+            const message = await messageRepo.createOutbound({
+                conversationId,
+                storeId: conversation.storeId,
+                type: 'text',
+                body,
+                direction: 'outbound',
+                isInternalNote: true,
+                status: 'read', // Mark read immediately since it's an internal note
+            });
+
+            // Update conversation
+            await conversationRepo.upsertByPhone(conversation.storeId, account.id, conversation.phoneNumber, {
+                lastMessageBody: `[Note] ${body}`,
+            });
+
+            return res.json(ApiResponse.success({ success: true, message, isInternalNote: true }));
         }
 
         // --- ENFORCEMENT: 24-hour window ---

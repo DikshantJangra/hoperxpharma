@@ -37,62 +37,60 @@ export default function ManualSetupModal({ storeId, onClose, onSuccess }: Manual
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-                <div className="p-6 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
-                    <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-                        Manual Setup (Advanced)
-                    </h2>
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+            <div onClick={onClose} className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" />
+
+            <div className="relative bg-white rounded-3xl shadow-2xl overflow-hidden max-w-2xl w-full border border-slate-100 animate-in fade-in zoom-in duration-200">
+                {/* Header */}
+                <div className="bg-slate-50 px-8 py-6 border-b border-slate-100 flex items-center justify-between">
+                    <div>
+                        <h2 className="text-xl font-black text-slate-900 tracking-tight">
+                            Manual Setup
+                        </h2>
+                        <p className="text-[10px] font-black uppercase tracking-widest text-amber-600 mt-1">Advanced Administrative Access</p>
+                    </div>
                     <button
                         onClick={onClose}
-                        className="text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                        className="p-2 hover:bg-slate-200/50 rounded-xl transition-colors text-slate-400"
                     >
-                        <FaTimes className="w-5 h-5" />
+                        <FaTimes className="w-4 h-4" />
                     </button>
                 </div>
 
-                <div className="p-6">
+                <div className="p-8 max-h-[80vh] overflow-y-auto custom-scrollbar">
                     {!success ? (
-                        <div className="space-y-4">
-                            <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-                                <p className="text-sm text-yellow-800 dark:text-yellow-300">
-                                    <strong>For advanced users only.</strong> Use this if you prefer to generate a System User token
-                                    in Facebook Business Manager and paste it here. This is a fallback for admins who manage tokens themselves.
+                        <div className="space-y-6">
+                            <div className="flex items-start gap-4 p-5 bg-amber-50 rounded-2xl border border-amber-100">
+                                <FaExclamationCircle className="w-5 h-5 text-amber-600 mt-0.5 flex-shrink-0" />
+                                <p className="text-[12px] font-bold text-amber-800 leading-relaxed">
+                                    <span className="text-amber-600 font-black">Admins Only:</span> Use this if you prefer to generate a System User token
+                                    in Facebook Business Manager manually. This bypasses the standard login flow.
                                 </p>
                             </div>
 
-                            <div className="space-y-3">
-                                <div className="bg-gray-50 dark:bg-gray-900/50 rounded-lg p-4">
-                                    <h3 className="font-medium text-gray-900 dark:text-white mb-3">Instructions:</h3>
-                                    <ol className="list-decimal list-inside space-y-2 text-sm text-gray-700 dark:text-gray-300">
-                                        <li>
-                                            Go to{' '}
-                                            <a
-                                                href="https://business.facebook.com"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="text-blue-600 dark:text-blue-400 hover:underline"
-                                            >
-                                                Facebook Business Manager
-                                            </a>
-                                        </li>
-                                        <li>Navigate to Business Settings → System Users</li>
-                                        <li>Create a new system user or select existing</li>
-                                        <li>
-                                            Assign permissions:
-                                            <ul className="list-disc list-inside ml-6 mt-1">
-                                                <li className="text-xs">manage_pages</li>
-                                                <li className="text-xs">whatsapp_business_management</li>
-                                                <li className="text-xs">whatsapp_business_messaging</li>
-                                            </ul>
-                                        </li>
-                                        <li>Generate a long-lived token and copy it below</li>
+                            <div className="space-y-4">
+                                <div className="bg-slate-50 rounded-2xl p-6 border border-slate-100">
+                                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-4">Step-by-Step Guide:</h3>
+                                    <ol className="space-y-3">
+                                        {[
+                                            { step: 1, text: "Go to Business Settings", link: "https://business.facebook.com" },
+                                            { step: 2, text: "Navigate to System Users and create an admin user." },
+                                            { step: 3, text: "Assign 'whatsapp_business_management' & 'whatsapp_business_messaging' permissions." },
+                                            { step: 4, text: "Generate a Long-Lived Token and paste it below." }
+                                        ].map((item, idx) => (
+                                            <li key={idx} className="flex gap-3 text-[13px] font-bold text-slate-600 leading-tight">
+                                                <span className="w-5 h-5 rounded-full bg-white border border-slate-200 flex items-center justify-center text-[10px] text-slate-400 font-black flex-shrink-0">{item.step}</span>
+                                                <span>
+                                                    {item.text} {item.link && <a href={item.link} target="_blank" className="text-emerald-600 underline">Meta Business</a>}
+                                                </span>
+                                            </li>
+                                        ))}
                                     </ol>
                                 </div>
 
-                                <div>
-                                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                                        System User Token
+                                <div className="space-y-3">
+                                    <label className="block text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 px-1">
+                                        System User Access Token
                                     </label>
                                     <textarea
                                         value={token}
@@ -100,62 +98,55 @@ export default function ManualSetupModal({ storeId, onClose, onSuccess }: Manual
                                             setToken(e.target.value);
                                             setError('');
                                         }}
-                                        placeholder="Paste your long-lived system user token here..."
+                                        placeholder="EAAW..."
                                         rows={4}
-                                        className="w-full px-4 py-3 font-mono text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white dark:bg-gray-900 text-gray-900 dark:text-white resize-none"
+                                        className="w-full px-5 py-4 font-mono text-sm border-2 border-slate-50 rounded-2xl focus:ring-4 focus:ring-emerald-500/10 focus:border-emerald-500 outline-none transition-all bg-slate-50 placeholder:text-slate-200 text-slate-900 resize-none"
                                     />
                                 </div>
                             </div>
 
                             {error && (
-                                <div className="flex items-start gap-3 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg">
-                                    <FaExclamationCircle className="w-5 h-5 text-red-600 mt-0.5" />
-                                    <div>
-                                        <h4 className="font-medium text-red-900 dark:text-red-200 mb-1">
-                                            Connection Failed
-                                        </h4>
-                                        <p className="text-sm text-red-800 dark:text-red-300">{error}</p>
-                                    </div>
+                                <div className="p-4 bg-red-50 border border-red-100 rounded-2xl">
+                                    <p className="text-xs font-bold text-red-600 text-center">{error}</p>
                                 </div>
                             )}
 
-                            <div className="flex gap-3 pt-2">
-                                <button
-                                    onClick={onClose}
-                                    className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                                >
-                                    Cancel
-                                </button>
+                            <div className="flex flex-col gap-3 pt-2">
                                 <button
                                     onClick={handleConnect}
                                     disabled={loading || !token.trim()}
-                                    className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors font-medium"
+                                    className="w-full h-14 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-100 disabled:text-slate-300 text-white rounded-2xl transition-all font-black text-xs uppercase tracking-widest shadow-xl shadow-emerald-600/20 active:scale-[0.98]"
                                 >
-                                    {loading ? 'Connecting...' : 'Connect Token'}
+                                    {loading ? 'Validating Token...' : 'Connect WhatsApp'}
                                 </button>
-                            </div>
 
-                            <p className="text-xs text-gray-500 dark:text-gray-400 text-center">
-                                We'll validate your token and subscribe the webhook automatically.
-                            </p>
-                            <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-700 text-center">
-                                <a
-                                    href="/privacy-policy/whatsapp"
-                                    target="_blank"
-                                    className="text-[10px] uppercase tracking-widest text-gray-400 hover:text-green-600 font-bold"
-                                >
-                                    🔗 WhatsApp Identity & Data Protection Policy
-                                </a>
+                                <div className="flex items-center justify-between px-2">
+                                    <button
+                                        onClick={onClose}
+                                        className="text-[11px] font-black uppercase tracking-widest text-slate-400 hover:text-slate-600 transition-colors"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <a
+                                        href="/privacy-policy/whatsapp"
+                                        target="_blank"
+                                        className="text-[10px] font-black uppercase tracking-widest text-slate-400 hover:text-emerald-600 transition-colors"
+                                    >
+                                        Privacy Policy
+                                    </a>
+                                </div>
                             </div>
                         </div>
                     ) : (
-                        <div className="text-center py-8">
-                            <FaCheckCircle className="w-16 h-16 text-green-600 mx-auto mb-4" />
-                            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
-                                Successfully Connected!
+                        <div className="text-center py-10 space-y-4">
+                            <div className="w-20 h-20 bg-emerald-50 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-emerald-100">
+                                <FaCheckCircle className="w-10 h-10 text-emerald-600" />
+                            </div>
+                            <h3 className="text-xl font-black text-slate-900 tracking-tight">
+                                Successfully Linked!
                             </h3>
-                            <p className="text-sm text-gray-600 dark:text-gray-400">
-                                Your WhatsApp is now configured.
+                            <p className="text-sm font-bold text-slate-500">
+                                The system user token has been validated and your connection is now active.
                             </p>
                         </div>
                     )}

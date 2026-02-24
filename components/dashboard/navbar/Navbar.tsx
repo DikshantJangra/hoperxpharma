@@ -361,36 +361,14 @@ function UserMenu({ show, setShow, isPremium, tokens }: any) {
         return '?';
     };
 
-    // Fetch user's avatar from API
+    // Use avatar from user profile
     useEffect(() => {
-        let mounted = true;
-        
-        const fetchAvatar = async () => {
-            if (!user) return;
-
-            try {
-                const response = await apiClient.get('/avatar/me');
-
-                if (mounted && response.success && response.avatarUrl) {
-                    setAvatarUrl(response.avatarUrl);
-                }
-            } catch (error: any) {
-                // Silently fail - avatar is optional, will show initials
-                // Don't log 404s as they're expected when no avatar is set
-                if (error?.status !== 404 && error?.statusCode !== 404) {
-                    console.debug('Avatar fetch failed:', error.message);
-                }
-            }
-        };
-
-        // Delay avatar fetch slightly to let critical requests go first
-        const timer = setTimeout(fetchAvatar, 500);
-        
-        return () => {
-            mounted = false;
-            clearTimeout(timer);
-        };
-    }, [user]);
+        if (user?.avatarUrl) {
+            setAvatarUrl(user.avatarUrl);
+        } else {
+            setAvatarUrl(null);
+        }
+    }, [user?.avatarUrl]);
 
     // Logout handler
     const handleLogout = async () => {

@@ -46,15 +46,34 @@ export default function EmailPage() {
   useEffect(() => {
     // Small delay to ensure auth is ready
     const timer = setTimeout(() => {
+      console.log('[EmailPage] Fetching email accounts...');
       fetchEmailAccounts();
     }, 500);
     return () => clearTimeout(timer);
   }, []);
 
+  // Check for OAuth callback params on mount
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const success = params.get('success');
+    const email = params.get('email');
+    const errorParam = params.get('error');
+
+    console.log('[EmailPage] Checking OAuth callback params:', { success, email, errorParam });
+
+    if (success === 'gmail_connected' || errorParam) {
+      // OAuth callback detected - open modal to show result
+      console.log('[EmailPage] OAuth callback detected, opening modal');
+      setShowConfigModal(true);
+    }
+  }, []);
+
   const fetchEmailAccounts = async () => {
     setIsLoading(true);
+    console.log('[EmailPage] Starting fetchEmailAccounts...');
     try {
       const response = await apiClient.get('/email/accounts');
+      console.log('[EmailPage] Email accounts response:', response);
       const accounts = response.data?.accounts || [];
       setEmailAccounts(accounts);
 
@@ -62,14 +81,16 @@ export default function EmailPage() {
       const primaryAccount = accounts.find((acc: any) => acc.isPrimary);
       if (primaryAccount) {
         setSelectedAccountId(primaryAccount.id);
+        console.log('[EmailPage] Primary account set:', primaryAccount.email);
       }
     } catch (error: any) {
       // Silently handle errors - email is optional feature
       if (error?.status !== 401) {
-        console.error('Failed to fetch email accounts:', error);
+        console.error('[EmailPage] Failed to fetch email accounts:', error);
       }
     } finally {
       setIsLoading(false);
+      console.log('[EmailPage] fetchEmailAccounts completed');
     }
   };
 
@@ -179,17 +200,28 @@ export default function EmailPage() {
 
 
   if (isLoading) {
+    console.log('[EmailPage] Rendering shimmer (loading)...');
     return <EmailShimmer />;
   }
 
   if (emailAccounts.length === 0) {
+    console.log('[EmailPage] No accounts, showConfigModal:', showConfigModal);
+    
+    // Check if we're coming back from OAuth
+    const params = new URLSearchParams(window.location.search);
+    const hasOAuthCallback = params.get('success') === 'gmail_connected' || params.get('error');
+    
     // When no accounts: show config modal OR empty state, not both
-    if (showConfigModal) {
+    if (showConfigModal || hasOAuthCallback) {
       return (
         <div className="h-full flex flex-col bg-white">
           <EmailConfigModal
-            isOpen={showConfigModal}
-            onClose={() => setShowConfigModal(false)}
+            isOpen={true}
+            onClose={() => {
+              setShowConfigModal(false);
+              // Clean URL when closing
+              window.history.replaceState({}, '', window.location.pathname);
+            }}
             onSuccess={fetchEmailAccounts}
           />
         </div>

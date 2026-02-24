@@ -36,24 +36,26 @@ export default function EmailConfigModal({ isOpen, onClose, onSuccess }: EmailCo
 
     // Check URL params for OAuth callback result
     useEffect(() => {
-        if (isOpen) {
-            const params = new URLSearchParams(window.location.search);
-            const success = params.get('success');
-            const email = params.get('email');
-            const errorParam = params.get('error');
+        const params = new URLSearchParams(window.location.search);
+        const success = params.get('success');
+        const email = params.get('email');
+        const errorParam = params.get('error');
 
-            if (success === 'gmail_connected' && email) {
-                setConnectedEmail(decodeURIComponent(email));
-                setStep('success');
-                // Clean URL
-                window.history.replaceState({}, '', window.location.pathname);
-            } else if (errorParam) {
-                setError(decodeURIComponent(errorParam));
-                setStep('error');
-                window.history.replaceState({}, '', window.location.pathname);
-            }
+        console.log('[EmailConfigModal] Checking URL params:', { success, email, errorParam, isOpen });
+
+        if (success === 'gmail_connected' && email) {
+            console.log('[EmailConfigModal] Gmail connected successfully:', email);
+            setConnectedEmail(decodeURIComponent(email));
+            setStep('success');
+            // Clean URL
+            window.history.replaceState({}, '', window.location.pathname);
+        } else if (errorParam) {
+            console.log('[EmailConfigModal] OAuth error:', errorParam);
+            setError(decodeURIComponent(errorParam));
+            setStep('error');
+            window.history.replaceState({}, '', window.location.pathname);
         }
-    }, [isOpen]);
+    }, [isOpen]); // Check whenever modal opens OR on mount
 
     const handleSelectProvider = async (provider: Provider) => {
         setSelectedProvider(provider);
@@ -65,15 +67,22 @@ export default function EmailConfigModal({ isOpen, onClose, onSuccess }: EmailCo
             setIsLoading(true);
 
             try {
+                console.log('[EmailConfigModal] Requesting Gmail auth URL...');
                 const response = await apiClient.get('/email/gmail/auth-url');
+                console.log('[EmailConfigModal] Auth URL response:', response);
 
-                if (response.success && response.authUrl) {
+                // Backend returns: { success: true, data: { authUrl: "..." } }
+                const authUrl = response?.data?.authUrl || response?.authUrl;
+                
+                if (response.success && authUrl) {
+                    console.log('[EmailConfigModal] Redirecting to:', authUrl);
                     // Redirect to Google OAuth
-                    window.location.href = response.authUrl;
+                    window.location.href = authUrl;
                 } else {
                     throw new Error(response.message || 'No auth URL received');
                 }
             } catch (err: any) {
+                console.error('[EmailConfigModal] Failed to get auth URL:', err);
                 setError(err.message || 'Failed to connect Gmail');
                 setStep('error');
                 setIsLoading(false);
@@ -218,7 +227,7 @@ export default function EmailConfigModal({ isOpen, onClose, onSuccess }: EmailCo
                                 </button>
                                 <button
                                     onClick={handleRetry}
-                                    className="flex-1 px-6 py-3.5 bg-[#111827] text-white font-medium rounded-xl hover:bg-[#1f2937] transition-colors"
+                                    className="flex-1 px-6 py-3.5 bg-[#10b981] text-white font-medium rounded-xl hover:bg-[#059669] transition-colors"
                                 >
                                     Try Again
                                 </button>

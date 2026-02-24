@@ -83,10 +83,11 @@ async function finalizeSetup(req, res) {
                 wabaId,
                 phoneNumberId,
                 phoneNumber,
+                accessToken: account.tempToken,
                 status: 'NEEDS_VERIFICATION',
             });
 
-            res.json(ApiResponse.success({
+            return res.json(ApiResponse.success({
                 status: 'NEEDS_VERIFICATION',
                 phoneNumber,
                 phoneNumberId,
@@ -207,6 +208,47 @@ const getStatus = asyncHandler(async (req, res) => {
 });
 
 /**
+ * Request/Resend phone OTP
+ * POST /api/whatsapp/request-code
+ */
+async function requestCode(req, res) {
+    try {
+        const { storeId, method = 'SMS' } = req.body;
+
+        if (!storeId) {
+            return res.status(400).json({ error: 'Missing storeId' });
+        }
+
+        const account = await whatsappAccountRepo.findByStoreId(storeId, true);
+
+        if (!account || !account.phoneNumberId) {
+            return res.status(404).json({ error: 'No phone number to verify' });
+        }
+
+        const token = account.accessToken || account.tempToken;
+        if (!token) {
+            return res.status(401).json({ error: 'WhatsApp authentication token is missing. Please reconnect.' });
+        }
+
+        // Request OTP from Meta
+        await whatsappService.requestCode(account.phoneNumberId, token, method);
+
+        res.json(ApiResponse.success({ success: true }, `Verification code sent via ${method}`));
+    } catch (error) {
+        logger.error('[WhatsApp] Request code error:', error);
+        res.status(400).json({
+            error: error.message,
+            debug: {
+                storeId,
+                hasAccount: !!account,
+                hasPhoneId: !!account?.phoneNumberId,
+                status: account?.status
+            }
+        });
+    }
+}
+
+/**
  * Verify phone OTP
  * POST /api/whatsapp/verify-phone
  */
@@ -224,8 +266,13 @@ async function verifyPhone(req, res) {
             return res.status(404).json({ error: 'No phone number to verify' });
         }
 
+        const token = account.accessToken || account.tempToken;
+        if (!token) {
+            return res.status(401).json({ error: 'WhatsApp authentication token is missing. Please reconnect.' });
+        }
+
         // Verify OTP with Meta
-        await whatsappService.verifyPhoneOTP(account.phoneNumberId, code, account.accessToken);
+        await whatsappService.verifyPhoneOTP(account.phoneNumberId, code, token);
 
         // Update status to active
         await whatsappAccountRepo.updateStatus(storeId, 'ACTIVE');
@@ -299,6 +346,7 @@ module.exports = {
     manualTokenSetup,
     getStatus,
     verifyPhone,
+    requestCode,
     disconnect,
     sendTestMessage,
 };
