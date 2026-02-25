@@ -2,8 +2,94 @@ const express = require('express');
 const drugService = require('../../services/drugService');
 const ApiError = require('../../utils/ApiError');
 const prisma = require('../../db/prisma');
+const { authenticate } = require('../../middlewares/auth');
 
 const router = express.Router();
+
+/**
+ * GET /api/v1/drugs/search
+ * Search both Store Drugs (custom items) AND MedicineMaster (global catalog)
+ */
+router.get('/search', authenticate, async (req, res, next) => {
+  try {
+    const { q, limit = 10 } = req.query;
+    // Extract storeId safely from token context (set by authenticate middleware)
+    const storeId = req.storeId || (req.user && req.user.storeId);
+
+    if (!q || q.length < 2) {
+      return res.json({ success: true, data: [] });
+    }
+
+    const takeLimit = parseInt(limit) || 10;
+
+    // 1. Search Store-specific custom items (Drug table)
+    const storeDrugs = storeId ? await prisma.drug.findMany({
+      where: {
+        storeId,
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { manufacturer: { contains: q, mode: 'insensitive' } },
+          { genericName: { contains: q, mode: 'insensitive' } },
+        ]
+      },
+      take: takeLimit,
+    }) : [];
+
+    // 2. Search Global Catalog (MedicineMaster)
+    const masterMedicines = await prisma.medicineMaster.findMany({
+      where: {
+        status: { not: 'DISCONTINUED' },
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { genericName: { contains: q, mode: 'insensitive' } },
+          { manufacturerName: { contains: q, mode: 'insensitive' } },
+        ]
+      },
+      take: takeLimit,
+    });
+
+    // 3. Unify results
+    const resultsMap = new Map();
+
+    // Add store drugs first (so custom items take precedence)
+    storeDrugs.forEach(d => {
+      const key = `${d.name.toLowerCase()}_${(d.manufacturer || '').toLowerCase()}`;
+      resultsMap.set(key, {
+        id: d.id,
+        name: d.name,
+        form: d.form,
+        strength: d.strength,
+        manufacturer: d.manufacturer,
+        isCustom: true,
+        gstRate: d.gstRate ? Number(d.gstRate) : 12,
+        requiresPrescription: d.requiresPrescription
+      });
+    });
+
+    // Add master medicines if they don't already exist in store catalog
+    masterMedicines.forEach(m => {
+      const key = `${m.name.toLowerCase()}_${(m.manufacturerName || '').toLowerCase()}`;
+      if (!resultsMap.has(key)) {
+        resultsMap.set(key, {
+          id: m.id,
+          name: m.name,
+          form: m.form,
+          strength: m.strength,
+          manufacturer: m.manufacturerName,
+          isCustom: false,
+          gstRate: m.defaultGstRate ? Number(m.defaultGstRate) : 12,
+          requiresPrescription: m.requiresPrescription
+        });
+      }
+    });
+
+    const unifiedResults = Array.from(resultsMap.values()).slice(0, takeLimit);
+
+    res.json({ success: true, data: unifiedResults });
+  } catch (error) {
+    next(error);
+  }
+});
 
 /**
  * GET /api/v1/drugs

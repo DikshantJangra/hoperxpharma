@@ -399,7 +399,7 @@ class GRNRepository {
      */
     async generateGRNNumber(storeId) {
     const today = new Date();
-    const prefix = `GRN${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')} `;
+    const prefix = `GRN${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
 
     // Try up to 5 times to generate a unique GRN number
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -419,7 +419,7 @@ class GRNRepository {
             sequence = lastSequence + 1;
         }
 
-        const grnNumber = `${prefix}${String(sequence).padStart(4, '0')} `;
+        const grnNumber = `${prefix}${String(sequence).padStart(4, '0')}`;
 
         // Check if this number already exists
         const existing = await prisma.goodsReceivedNote.findUnique({
@@ -431,13 +431,14 @@ class GRNRepository {
             return grnNumber;
         }
 
+        logger.warn(`GRN number collision, retrying... (attempt ${attempt + 1})`);
         // If it exists, add a small delay and retry
         await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
     }
 
     // Fallback: use timestamp-based unique number
     const timestamp = Date.now().toString().slice(-6);
-    return `${prefix}${timestamp} `;
+    return `${prefix}${timestamp}`;
 }
 }
 

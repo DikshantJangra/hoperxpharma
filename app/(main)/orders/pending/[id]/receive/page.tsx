@@ -309,16 +309,20 @@ export default function ReceiveShipmentPage() {
                     // Sanitize values - ONLY include fields explicitly being updated
                     const sanitizedUpdates: any = {};
                     const numericFields = ['receivedQty', 'freeQty', 'unitPrice', 'discountPercent', 'gstPercent', 'mrp'];
+                    const allowedFields = ['receivedQty', 'freeQty', 'rejectedQty', 'batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode'];
 
                     for (const [key, value] of Object.entries(itemUpdates)) {
+                        // Skip fields not in whitelist
+                        if (!allowedFields.includes(key)) continue;
+                        
                         if (numericFields.includes(key)) {
-                            // CRITICAL FIX: Skip undefined/null/empty values to preserve existing DB values
-                            // Don't default to 0 - that would overwrite previously set MRP!
+                            // Skip undefined/null/empty string, but allow 0
                             if (value === null || value === undefined || value === '') {
-                                continue;  // Don't include in update payload
-                            } else {
-                                const parsedValue = key.includes('Qty') ? parseInt(value as string) : parseFloat(value as string);
-                                sanitizedUpdates[key] = isNaN(parsedValue) ? 0 : parsedValue;
+                                continue;
+                            }
+                            const parsedValue = key.includes('Qty') ? parseInt(value as string) : parseFloat(value as string);
+                            if (!isNaN(parsedValue)) {
+                                sanitizedUpdates[key] = parsedValue;
                             }
                         } else {
                             sanitizedUpdates[key] = value;

@@ -54,163 +54,43 @@ export default function POSummary({ po }: POSummaryProps) {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 space-y-6">
-        <div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Order Summary</h3>
-          <div className="space-y-3 text-sm">
-            <div className="flex justify-between text-gray-600">
-              <span>Subtotal</span>
-              <span>{formatCurrency(po.subtotal)}</span>
-            </div>
-            {po.taxBreakdown.map((tax, index) => (
-              <div key={index} className="flex justify-between text-gray-600">
-                <span>GST ({tax.gstPercent}%)</span>
-                <span>{formatCurrency(tax.tax)}</span>
-              </div>
-            ))}
-            <div className="pt-3 border-t border-gray-100 flex justify-between font-semibold text-gray-900 text-base">
-              <span>Total</span>
-              <span>{formatCurrency(po.total)}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-3 pt-4 border-t border-gray-100">
-          <button
-            onClick={handleWhatsAppClick}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-sm"
-          >
-            <HiOutlinePaperAirplane className="h-4 w-4" />
-            Send via WhatsApp
-          </button>
-
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={handlePreviewPdf}
-              className="col-span-1 flex items-center justify-center gap-2 px-3 py-2 text-sm text-gray-600 bg-white hover:bg-gray-50 rounded-lg transition-colors border border-gray-200"
-            >
-              <HiOutlineDocumentText className="h-4 w-4" />
-              Preview PDF
-            </button>
-            <button
-              onClick={handlePrint}
-              className="col-span-1 flex items-center justify-center gap-2 px-3 py-2 text-sm text-gray-600 bg-white hover:bg-gray-50 rounded-lg transition-colors border border-gray-200"
-            >
-              <HiOutlinePrinter className="h-4 w-4" />
-              Print PO
-            </button>
-          </div>
-        </div>
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/50">
+        <h3 className="text-xs font-bold text-gray-900 uppercase tracking-wider flex items-center gap-2">
+          Order Summary
+        </h3>
       </div>
 
-      {/* Supplier Info */}
-      {po.supplier && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-          <div className="px-5 py-3 border-b border-gray-200 bg-gray-50">
-            <h3 className="text-sm font-semibold text-gray-900">Supplier Details</h3>
+      <div className="p-4 space-y-4">
+        <div className="space-y-2">
+          <div className="flex justify-between items-center text-xs text-gray-500">
+            <span>Subtotal</span>
+            <span className="font-medium text-gray-700">{formatCurrency(po.subtotal)}</span>
           </div>
-          <div className="p-5 space-y-2">
-            <div>
-              <div className="text-sm font-medium text-gray-900">{po.supplier.name}</div>
-              {po.supplier.gstin && (
-                <div className="text-xs text-gray-500">GSTIN: {po.supplier.gstin}</div>
-              )}
+
+          {po.taxBreakdown.map((tax, index) => (
+            <div key={index} className="flex justify-between items-center text-xs text-gray-500">
+              <span>GST ({tax.gstPercent}%)</span>
+              <span className="font-medium text-gray-700">{formatCurrency(tax.tax)}</span>
             </div>
+          ))}
 
-            {po.supplier.contact.email && (
-              <div className="text-xs text-gray-600">
-                Email: {po.supplier.contact.email}
-              </div>
-            )}
-
-            {po.supplier.contact.phone && (
-              <div className="text-xs text-gray-600">
-                Phone: {po.supplier.contact.phone}
-              </div>
-            )}
-
-            <div className="text-xs text-gray-500 mt-2">
-              Lead time: {po.supplier.defaultLeadTimeDays} days
-            </div>
-
-            {po.paymentTerms && (
-              <div className="text-xs text-gray-500">
-                Payment: {po.paymentTerms}
-              </div>
-            )}
+          <div className="pt-2 border-t border-gray-100 flex justify-between items-center">
+            <span className="text-sm font-bold text-gray-900">Total Amount</span>
+            <span className="text-lg font-black text-emerald-600 tracking-tight">
+              {formatCurrency(po.total)}
+            </span>
           </div>
         </div>
-      )}
 
-      {/* Delivery Info */}
-      {po.expectedDeliveryDate && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-          <div className="px-5 py-3 border-b border-gray-200 bg-gray-50">
-            <h3 className="text-sm font-semibold text-gray-900">Delivery</h3>
-          </div>
-          <div className="p-5">
-            <div className="text-sm text-gray-600">Expected Date</div>
-            <div className="text-sm font-medium text-gray-900">
-              {new Date(po.expectedDeliveryDate).toLocaleDateString()}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Quick Actions */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-        <div className="px-5 py-3 border-b border-gray-200 bg-gray-50">
-          <h3 className="text-sm font-semibold text-gray-900">Quick Actions</h3>
-        </div>
-        <div className="p-5 space-y-2">
-          <button
-            onClick={() => setShowPrintView(true)}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-md"
-          >
-            <HiOutlineDocumentText className="h-4 w-4" />
-            Preview PDF
-          </button>
-          <button
-            onClick={() => setShowPrintView(true)}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-md"
-          >
-            <HiOutlinePrinter className="h-4 w-4" />
-            Print PO
-          </button>
-          <button
-            onClick={handleWhatsAppClick}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 rounded-md"
-          >
-            <HiOutlinePaperAirplane className="h-4 w-4" />
-            Send via WhatsApp
-          </button>
-        </div>
+        <button
+          onClick={handleWhatsAppClick}
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-all shadow-sm hover:shadow-emerald-100 uppercase tracking-wide group"
+        >
+          <HiOutlinePaperAirplane className="h-3.5 w-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          Send via WhatsApp
+        </button>
       </div>
-
-      {/* Status */}
-      {po.status !== 'draft' && (
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-          <div className="px-5 py-3 border-b border-gray-200 bg-gray-50">
-            <h3 className="text-sm font-semibold text-gray-900">Status</h3>
-          </div>
-          <div className="p-5">
-            <div className={`inline-flex px-2 py-1 text-xs font-medium rounded-full ${po.status === 'sent' ? 'bg-green-100 text-green-800' :
-              po.status === 'approved' ? 'bg-blue-100 text-blue-800' :
-                po.status === 'pending_approval' ? 'bg-yellow-100 text-yellow-800' :
-                  'bg-gray-100 text-gray-800'
-              }`}>
-              {po.status.replace('_', ' ').toUpperCase()}
-            </div>
-
-            {po.poId && (
-              <div className="text-xs text-gray-500 mt-2">
-                PO ID: {po.poId}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Print View Modal */}
       {showPrintView && (

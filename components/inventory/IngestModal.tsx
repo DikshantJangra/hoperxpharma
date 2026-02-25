@@ -23,6 +23,7 @@ import DuplicateDetectedModal from './DuplicateDetectedModal';
 import SimilarMedicineWarning from './SimilarMedicineWarning';
 import SupplierDrawer from '@/components/suppliers/SupplierDrawer';
 import { useAuthStore } from '@/lib/store/auth-store';
+import ImageCropper from '@/components/camera/ImageCropper';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -55,6 +56,10 @@ interface MedicineFormData {
   hsnCode: string;
   gstRate: number;
   requiresPrescription: boolean;
+  defaultUnit?: string;
+  innerUnit?: string;
+  packSize?: number;
+  secondaryPackSize?: number;
 }
 
 interface BatchFormData {
@@ -105,6 +110,10 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
     hsnCode: '',
     gstRate: 5,
     requiresPrescription: false,
+    defaultUnit: 'Strip',
+    innerUnit: 'Tablet',
+    packSize: 10,
+    secondaryPackSize: 1,
   });
   const [errors, setErrors] = useState<string[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -140,6 +149,8 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [createNewBatch, setCreateNewBatch] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
+  const [showCropper, setShowCropper] = useState(false);
+  const [rawImage, setRawImage] = useState<string | null>(null);
   const [loadingDetection, setLoadingDetection] = useState(false);
 
   // Multi-medicine state
@@ -359,8 +370,19 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      handleImageUpload(file);
+      const reader = new FileReader();
+      reader.onload = (re) => {
+        setRawImage(re.target?.result as string);
+        setShowCropper(true);
+      };
+      reader.readAsDataURL(file);
     }
+  };
+
+  const handleCroppedImage = async (croppedBlob: Blob) => {
+    setShowCropper(false);
+    const file = new File([croppedBlob], 'scan.jpg', { type: 'image/jpeg' });
+    handleImageUpload(file);
   };
 
   const handleCameraCapture = () => {
@@ -369,20 +391,8 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
 
   const handleCameraPhoto = (photoDataUrl: string) => {
     setShowCamera(false);
-    setImage(photoDataUrl);
-    setProcessing(true);
-
-    fetch(photoDataUrl)
-      .then(res => res.blob())
-      .then(blob => {
-        const file = new File([blob], 'camera-photo.jpg', { type: 'image/jpeg' });
-        handleImageUpload(file);
-      })
-      .catch(err => {
-        console.error('Failed to process camera photo:', err);
-        setErrors(['Failed to process camera photo. Please try again.']);
-        setProcessing(false);
-      });
+    setRawImage(photoDataUrl);
+    setShowCropper(true);
   };
 
   const addSaltRow = () => {
@@ -398,7 +408,7 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
       },
     ]);
     setShowSuggestions(false);
-    setEditingSaltId(newId); // Immediately focus on the new salt
+    setEditingSaltId(newId);
   };
 
   const removeSaltRow = (id: string) => {
@@ -748,11 +758,11 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
     return null;
   };
 
-  const validateForm = (
+  function validateForm(
     currentFormData: MedicineFormData,
     currentSalts: SaltEntry[],
     currentBatches: BatchFormData[]
-  ): { isValid: boolean; validationErrors: string[]; newFieldErrors: Record<string, string> } => {
+  ): { isValid: boolean; validationErrors: string[]; newFieldErrors: Record<string, string> } {
     const validationErrors: string[] = [];
     const newFieldErrors: Record<string, string> = {};
 
@@ -1704,6 +1714,65 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
                 </div>
               )}
             </div>
+            {/* Catalog Packaging Defaults */}
+            <div className="bg-blue-50/50 p-4 rounded-lg border border-blue-100 space-y-4">
+              <h4 className="text-[10px] font-bold text-blue-800 uppercase tracking-widest flex items-center gap-1.5">
+                <FiPackage className="w-3 h-3" /> Master Catalog Packaging Defaults
+              </h4>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-[10px] font-bold text-gray-500 mb-1.5 block uppercase">Purchase Unit</Label>
+                  <select
+                    value={formData.defaultUnit}
+                    onChange={(e) => setFormData({ ...formData, defaultUnit: e.target.value })}
+                    className="w-full h-10 px-3 bg-white border border-gray-200 rounded-md text-sm font-medium focus:ring-2 focus:ring-blue-500"
+                  >
+                    {['Strip', 'Tablet', 'Capsule', 'Bottle', 'Box', 'Carton', 'Tube', 'Vial', 'Sachet', 'Unit', 'Piece'].map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label className="text-[10px] font-bold text-gray-500 mb-1.5 block uppercase">Inner/Base Unit</Label>
+                  <select
+                    value={formData.innerUnit}
+                    onChange={(e) => setFormData({ ...formData, innerUnit: e.target.value })}
+                    className="w-full h-10 px-3 bg-white border border-gray-200 rounded-md text-sm focus:ring-2 focus:ring-blue-500"
+                  >
+                    {['Tablet', 'Capsule', 'Strip', 'Bottle', 'Sachet', 'Piece', 'Unit'].map(u => (
+                      <option key={u} value={u}>{u}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-[10px] font-bold text-gray-500 mb-1.5 block uppercase">Pack Size</Label>
+                  <Input
+                    type="number"
+                    min="1"
+                    value={formData.packSize}
+                    onChange={(e) => setFormData({ ...formData, packSize: Math.max(1, parseInt(e.target.value) || 1) })}
+                    onKeyDown={(e) => { if (e.key === '-' || e.key === 'e' || e.key === '.') e.preventDefault(); }}
+                    className="h-10 font-bold"
+                  />
+                </div>
+                {['Box', 'Carton', 'Pack', 'Kit'].includes(formData.defaultUnit || '') && (
+                  <div>
+                    <Label className="text-[10px] font-bold text-gray-500 mb-1.5 block uppercase">Units per {formData.innerUnit}</Label>
+                    <Input
+                      type="number"
+                      min="1"
+                      value={formData.secondaryPackSize}
+                      onChange={(e) => setFormData({ ...formData, secondaryPackSize: Math.max(1, parseInt(e.target.value) || 1) })}
+                      onKeyDown={(e) => { if (e.key === '-' || e.key === 'e' || e.key === '.') e.preventDefault(); }}
+                      className="h-10 font-bold"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
 
             <div className="flex items-center gap-2">
               <input
@@ -2170,12 +2239,12 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
                       <Input
                         id="purchaseRate"
                         type="number"
-                        step="0.01"
-                        min="0.01"
+                        step="0.1"
+                        min="0"
                         value={batches[activeBatchIndex].purchaseRate}
                         onChange={(e) => updateCurrentBatch('purchaseRate', e.target.value)}
                         onKeyDown={(e) => { if (e.key === '-' || e.key === 'e') e.preventDefault(); }}
-                        placeholder="0.00"
+                        placeholder="0.0"
                         className={`mt-1.5 ${fieldErrors.purchaseRate ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
                       />
                       {fieldErrors.purchaseRate && (
@@ -2192,12 +2261,12 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
                       <Input
                         id="mrp"
                         type="number"
-                        step="0.01"
-                        min="0.01"
+                        step="0.1"
+                        min="0"
                         value={batches[activeBatchIndex].mrp}
                         onChange={(e) => updateCurrentBatch('mrp', e.target.value)}
                         onKeyDown={(e) => { if (e.key === '-' || e.key === 'e') e.preventDefault(); }}
-                        placeholder="0.00"
+                        placeholder="0.0"
                         className={`mt-1.5 ${fieldErrors.mrp ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
                       />
                       {fieldErrors.mrp && (
@@ -2757,7 +2826,16 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
             }}
           />
         )}
+
+        {showCropper && rawImage && (
+          <ImageCropper
+            imageSrc={rawImage}
+            onCancel={() => setShowCropper(false)}
+            onCropComplete={handleCroppedImage}
+            autoProcess={true}
+          />
+        )}
       </div>
     </div >
   );
-};
+}

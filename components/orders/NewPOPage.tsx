@@ -11,7 +11,8 @@ import LineItemTable from './LineItemTable';
 import POSummary from './POSummary';
 import DeliveryCard from './DeliveryCard';
 import AttachmentUploader from './AttachmentUploader';
-import { FiLayout, FiSave, FiSend, FiAlertCircle, FiTrash2 } from 'react-icons/fi';
+import QuickActionsModals from './QuickActionsModals';
+import { FiLayout, FiSave, FiSend, FiAlertCircle, FiTrash2, FiClock, FiSearch, FiUpload } from 'react-icons/fi';
 import { toast } from "sonner";
 import { useRouter } from 'next/navigation';
 
@@ -26,6 +27,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
   const { primaryStore } = useAuthStore();
   const [showSuggestions, setShowSuggestions] = useState(true);
   const [isLoadingPO, setIsLoadingPO] = useState(!!poId);
+  const [activeModal, setActiveModal] = useState<'recent' | 'catalog' | 'template' | null>(null);
   // Initialize loading to TRUE if we are creating a new PO (no poId), so we see skeleton immediately
   const [suggestionsLoading, setSuggestionsLoading] = useState(!poId);
 
@@ -235,10 +237,10 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
   const formatCurrency = (amount: number | string) => `₹${Number(amount || 0).toFixed(2)}`;
 
   return (
-    <div className={`flex flex-col min-h-screen transition-colors ${isPremium ? 'bg-slate-50' : 'bg-gray-50/50'}`}>
-      <div className="flex-1 p-6 max-w-[1800px] mx-auto w-full pb-24">
-        {/* Header */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+    <div className={`h-screen flex flex-col overflow-hidden transition-colors ${isPremium ? 'bg-slate-50' : 'bg-gray-50/50'}`}>
+      {/* Fixed Top Section: Header & Validation */}
+      <div className="w-full max-w-[1800px] mx-auto px-6 pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">New Purchase Order</h1>
             <p className="text-sm text-gray-500 mt-1">Create and send orders to suppliers</p>
@@ -267,7 +269,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
 
         {/* Validation Messages */}
         {validationResult.errors.length > 0 && (
-          <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl animate-in fade-in slide-in-from-top-2 flex items-start gap-3">
+          <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-xl animate-in fade-in slide-in-from-top-2 flex items-start gap-3">
             <FiAlertCircle className="text-red-600 mt-0.5 shrink-0" size={18} />
             <div>
               <h3 className="text-sm font-medium text-red-800">Please fix the following errors:</h3>
@@ -279,74 +281,103 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
             </div>
           </div>
         )}
+      </div>
 
-        <div className="grid grid-cols-12 gap-6 items-start">
-          {/* Main Content (Left) */}
-          <div className={`col-span-12 min-w-0 space-y-6 ${showSuggestions ? 'xl:col-span-9' : 'xl:col-span-12'}`}>
-            {/* Line Items Table - Primary Focus */}
-            <LineItemTable
-              lines={po.lines}
-              onAddLine={addLine}
-              onUpdateLine={updateLine}
-              onRemoveLine={removeLine}
-              supplier={po.supplier}
-            />
+      {/* Independently Scrollable Body Sections */}
+      <div className="flex-1 flex overflow-hidden min-h-0 w-full max-w-[1800px] mx-auto px-6 gap-6 py-2">
+        {/* Left Column - Main Table Area */}
+        <div className="flex-1 overflow-y-auto min-w-0 pr-2 scrollbar-thin scrollbar-thumb-gray-200 hover:scrollbar-thumb-gray-300">
+          <LineItemTable
+            lines={po.lines}
+            onAddLine={addLine}
+            onUpdateLine={updateLine}
+            onRemoveLine={removeLine}
+            supplier={po.supplier}
+          />
+        </div>
 
-            {/* Secondary Details Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="space-y-6">
-                <DeliveryCard
-                  storeAddress={storeAddress}
-                  deliveryDate={po.expectedDeliveryDate || ''}
-                  notes={po.notes || ''}
-                  onDeliveryDateChange={(date) => setPO(prev => ({ ...prev, expectedDeliveryDate: date }))}
-                  onNotesChange={(notes) => setPO(prev => ({ ...prev, notes }))}
-                />
-                <AttachmentUploader
-                  poId={po.poId}
-                  attachments={(po.attachments || []) as any}
-                  onUpload={(attachment) => {
-                    setPO(prev => ({
-                      ...prev,
-                      attachments: [...(prev.attachments || []), attachment as any]
-                    } as any));
-                  }}
-                  onRemove={(attachmentId) => {
-                    setPO(prev => ({
-                      ...prev,
-                      attachments: (prev.attachments || []).filter((att: any) => att.id !== attachmentId)
-                    } as any));
-                  }}
-                />
-              </div>
-              <div>
-                <POSummary po={po} />
-              </div>
+        {/* Right Column - Sidebar (Scrollable only if content overflows) */}
+        <div className="w-[400px] flex-shrink-0 overflow-y-auto space-y-6 pr-2 scrollbar-thin scrollbar-thumb-gray-200 hover:scrollbar-thumb-gray-300">
+          {/* Quick Actions Sidebar Card - AT TOP */}
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div className="px-4 py-3 border-b border-gray-100 bg-gray-50/50">
+              <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">
+                Quick Actions
+              </h3>
+            </div>
+            <div className="p-2 space-y-1">
+              <button
+                onClick={() => setActiveModal('recent')}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-emerald-600 rounded-lg transition-all group"
+              >
+                <FiClock className="h-4 w-4 text-gray-400 group-hover:text-emerald-500" />
+                Recent POs
+              </button>
+              <button
+                onClick={() => setActiveModal('catalog')}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-emerald-600 rounded-lg transition-all group"
+              >
+                <FiSearch className="h-4 w-4 text-gray-400 group-hover:text-emerald-500" />
+                Supplier Catalog
+              </button>
+              <button
+                onClick={() => setActiveModal('template')}
+                className="w-full flex items-center gap-3 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50 hover:text-emerald-600 rounded-lg transition-all group"
+              >
+                <FiUpload className="h-4 w-4 text-gray-400 group-hover:text-emerald-500" />
+                Bulk Import
+              </button>
             </div>
           </div>
 
-          {/* Suggestions Panel (Right) */}
+          {/* Suggestions Panel - AT TOP */}
           {showSuggestions && (
-            <div className="col-span-12 xl:col-span-3">
-              <div className="xl:sticky xl:top-6">
-                <SuggestionsPanel
-                  suggestions={suggestions}
-                  isLoading={suggestionsLoading}
-                  onAddItem={addLine}
-                  storeId={storeId}
-                  onRefresh={() => {
-                    setSuggestionsLoading(true);
-                    loadSuggestions().finally(() => setSuggestionsLoading(false));
-                  }}
-                />
-              </div>
-            </div>
+            <SuggestionsPanel
+              suggestions={suggestions}
+              isLoading={suggestionsLoading}
+              onAddItem={addLine}
+              storeId={storeId}
+              onRefresh={() => {
+                setSuggestionsLoading(true);
+                loadSuggestions().finally(() => setSuggestionsLoading(false));
+              }}
+            />
           )}
+
+          {/* Order Summary - Premium Card */}
+          <POSummary po={po} />
+
+          {/* Delivery Details */}
+          <DeliveryCard
+            storeAddress={storeAddress}
+            deliveryDate={po.expectedDeliveryDate || ''}
+            notes={po.notes || ''}
+            onDeliveryDateChange={(date) => setPO(prev => ({ ...prev, expectedDeliveryDate: date }))}
+            onNotesChange={(notes) => setPO(prev => ({ ...prev, notes }))}
+          />
+
+          {/* Attachments */}
+          <AttachmentUploader
+            poId={po.poId}
+            attachments={(po.attachments || []) as any}
+            onUpload={(attachment) => {
+              setPO(prev => ({
+                ...prev,
+                attachments: [...(prev.attachments || []), attachment as any]
+              } as any));
+            }}
+            onRemove={(attachmentId) => {
+              setPO(prev => ({
+                ...prev,
+                attachments: (prev.attachments || []).filter((att: any) => att.id !== attachmentId)
+              } as any));
+            }}
+          />
         </div>
       </div>
 
-      {/* Sticky Footer */}
-      <div className={`sticky bottom-0 left-0 right-0 border-t border-gray-200 transition-all z-30 ${isPremium
+      {/* Fixed Bottom Section: Footer */}
+      <div className={`mt-auto border-t border-gray-200 transition-all z-30 ${isPremium
         ? 'bg-white/80 backdrop-blur-xl shadow-[0_-4px_20px_-4px_rgba(0,0,0,0.05)]'
         : 'bg-white shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]'
         }`}>
@@ -394,7 +425,62 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
         </div>
       </div>
 
-      {/* Toast Notifications - Removed: Already handled by ToastProvider in root layout */}
+      {/* Modals outside main flow */}
+      <QuickActionsModals
+        storeId={storeId}
+        activeModal={activeModal}
+        onClose={() => setActiveModal(null)}
+        onDuplicatePO={(duplicatedPO) => {
+          if (duplicatedPO.items) {
+            duplicatedPO.items.forEach((item: any) => {
+              addLine({
+                drugId: item.drugId,
+                description: item.drug?.name || item.name,
+                qty: item.qty,
+                packUnit: item.packUnit,
+                packSize: item.packSize,
+                unit: item.unit,
+                pricePerUnit: item.pricePerUnit,
+                gstPercent: item.gstPercent,
+                discountPercent: item.discountPercent
+              });
+            });
+            toast.success('Items duplicated from previous PO');
+          }
+          setActiveModal(null);
+        }}
+        onAddCatalogItem={(item) => {
+          addLine({
+            drugId: item.id,
+            description: item.name,
+            qty: 1,
+            packUnit: item.packUnit || 'Strip',
+            packSize: item.packSize || 10,
+            unit: 'strip',
+            pricePerUnit: item.purchaseRate || 0,
+            gstPercent: item.gstRate || 12,
+            discountPercent: 0
+          });
+          setActiveModal(null);
+        }}
+        onImportItems={(items) => {
+          items.forEach(item => {
+            addLine({
+              drugId: '',
+              description: item.description,
+              qty: item.qty,
+              packUnit: 'Strip',
+              packSize: 10,
+              unit: 'strip',
+              pricePerUnit: item.pricePerUnit,
+              gstPercent: 12,
+              discountPercent: 0
+            });
+          });
+          setActiveModal(null);
+        }}
+        selectedSupplierId={po.supplier?.id}
+      />
     </div>
   );
 }

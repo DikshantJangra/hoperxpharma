@@ -288,20 +288,28 @@ export default function AttachmentUploader({
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-gray-200">
-      <div className="px-5 py-3 border-b border-gray-200 bg-gray-50">
-        <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-          <MdAttachFile className="h-4 w-4" />
+    <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="px-4 py-3 border-b border-gray-100 bg-gray-50 flex items-center justify-between">
+        <h3 className="text-xs font-semibold text-gray-900 flex items-center gap-2">
+          <div className="bg-blue-100 p-1 rounded-md text-blue-700">
+            <MdAttachFile className="h-3.5 w-3.5" />
+          </div>
           Attachments
         </h3>
+        {loadedAttachments.length > 0 && (
+          <span className="text-[10px] font-bold text-blue-700 bg-blue-100/50 px-2 py-0.5 rounded uppercase tracking-wider">
+            {loadedAttachments.length} Files
+          </span>
+        )}
       </div>
 
-      <div className="p-5">
-        {/* Upload Area */}
+      <div className="p-4 space-y-4">
+        {/* Compact Upload Area */}
         <div
           onDrop={handleDrop}
           onDragOver={handleDragOver}
-          className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-gray-400 transition-colors"
+          className="group relative border border-dashed border-gray-200 rounded-lg p-3 text-center hover:border-blue-400 hover:bg-blue-50/30 transition-all cursor-pointer"
+          onClick={() => fileInputRef.current?.click()}
         >
           <input
             ref={fileInputRef}
@@ -313,37 +321,37 @@ export default function AttachmentUploader({
             disabled={uploading}
           />
 
-          <MdDescription className="mx-auto h-8 w-8 text-gray-400" />
-          <div className="mt-2">
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="text-sm font-medium text-blue-600 hover:text-blue-800 disabled:opacity-50"
-            >
-              {uploading ? 'Uploading...' : 'Click to upload'}
-            </button>
-            <span className="text-sm text-gray-500"> or drag and drop</span>
+          <div className="flex items-center justify-center gap-3">
+            <div className="bg-gray-100 p-2 rounded-full group-hover:bg-blue-100 transition-colors">
+              {uploading ? (
+                <div className="h-4 w-4 border-2 border-blue-600 border-t-transparent animate-spin rounded-full"></div>
+              ) : (
+                <MdDescription className="h-4 w-4 text-gray-400 group-hover:text-blue-600" />
+              )}
+            </div>
+            <div className="text-left">
+              <div className="text-xs font-medium text-gray-700">
+                {uploading ? 'Uploading files...' : 'Click to upload or drag and drop'}
+              </div>
+              <div className="text-[10px] text-gray-400">
+                PDF, JPG, PNG up to 5MB
+              </div>
+            </div>
           </div>
-          <p className="text-xs text-gray-400 mt-1">
-            PDF, DOC, JPG, PNG up to 5MB
-          </p>
-          <p className="text-xs text-gray-500 mt-1">
-            Images will be compressed to WebP for efficiency
-          </p>
         </div>
 
         {/* Upload Progress */}
         {Object.keys(uploadProgress).length > 0 && (
-          <div className="mt-4 space-y-2">
+          <div className="space-y-2">
             {Object.entries(uploadProgress).map(([fileId, progress]) => (
-              <div key={fileId} className="bg-gray-50 rounded-md p-2">
-                <div className="flex items-center justify-between text-xs text-gray-600 mb-1">
-                  <span>Uploading...</span>
+              <div key={fileId} className="bg-blue-50/50 border border-blue-100 rounded-lg p-2">
+                <div className="flex items-center justify-between text-[10px] font-medium text-blue-700 mb-1">
+                  <span className="truncate flex-1 mr-2">Uploading file...</span>
                   <span>{progress}%</span>
                 </div>
-                <div className="w-full bg-gray-200 rounded-full h-1.5">
+                <div className="w-full bg-blue-100 rounded-full h-1">
                   <div
-                    className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                    className="bg-blue-600 h-1 rounded-full transition-all duration-300"
                     style={{ width: `${progress}%` }}
                   ></div>
                 </div>
@@ -352,62 +360,49 @@ export default function AttachmentUploader({
           </div>
         )}
 
-        {/* Attachments List */}
-        {loading && (
-          <div className="mt-4 text-center text-sm text-gray-500">
-            Loading attachments...
-          </div>
-        )}
-
+        {/* Attachments List - Gmail Style Bar */}
         {!loading && loadedAttachments.length > 0 && (
-          <div className="mt-4 space-y-2">
-            <h4 className="text-xs font-medium text-gray-700">Uploaded Files ({loadedAttachments.length})</h4>
+          <div className="flex flex-wrap gap-2">
             {loadedAttachments.map((attachment) => (
               <div
                 key={attachment.id}
-                className="flex items-center justify-between p-3 bg-gray-50 rounded-md hover:bg-gray-100 transition-colors"
+                className="group flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full hover:border-blue-200 hover:bg-blue-50 transition-all max-w-[240px]"
               >
-                <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="shrink-0">
                   {getFileIcon(attachment.fileType)}
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium text-gray-900 truncate">
-                      {attachment.fileName}
-                    </div>
-                    <div className="text-xs text-gray-500 flex items-center gap-2">
-                      <span>{formatFileSize(attachment.compressedSize)}</span>
-                      {attachment.compressedSize < attachment.originalSize && (
-                        <span className="text-green-600">
-                          (saved {Math.round((1 - attachment.compressedSize / attachment.originalSize) * 100)}%)
-                        </span>
-                      )}
-                    </div>
-                  </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <a
-                    href={attachment.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-blue-600 hover:text-blue-800 font-medium"
-                  >
-                    View
-                  </a>
-                  <button
-                    onClick={() => handleDelete(attachment.id)}
-                    className="text-gray-400 hover:text-red-600 transition-colors"
-                    title="Delete attachment"
-                  >
-                    <MdClose className="h-4 w-4" />
-                  </button>
-                </div>
+                <a
+                  href={attachment.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-medium text-gray-600 truncate flex-1 hover:text-blue-700 transition-colors"
+                  title={attachment.fileName}
+                >
+                  {attachment.fileName}
+                </a>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(attachment.id);
+                  }}
+                  className="p-0.5 rounded-full text-gray-400 hover:bg-red-100 hover:text-red-600 transition-colors"
+                  title="Remove"
+                >
+                  <MdClose className="h-3 w-3" />
+                </button>
               </div>
             ))}
           </div>
         )}
 
-        <div className="mt-3 text-xs text-gray-500">
-          Attach quotations, supplier terms, or other relevant documents
+        {loading && (
+          <div className="text-center py-2">
+            <div className="inline-block h-4 w-4 border-2 border-blue-600 border-t-transparent animate-spin rounded-full"></div>
+          </div>
+        )}
+
+        <div className="text-[10px] text-gray-400 italic px-1">
+          Attach quotations, supplier terms, or relevant docs.
         </div>
       </div>
     </div>

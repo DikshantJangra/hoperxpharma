@@ -101,17 +101,51 @@ class DrugService {
                 }
             }
 
+            // Deconstruct specifically what we need from otherData to ignore unrelated properties (e.g. packSize, mrp, price that belong elsewhere)
+            const {
+                rxcui, genericName, strength, hsnCode, requiresPrescription,
+                defaultUnit, lowStockThreshold, description, baseUnit,
+                displayUnit, lowStockThresholdBase, stripImageUrl, canonicalId,
+                gstRate
+            } = otherData;
+
+            const drugDataToCreate = {
+                name: name || otherData.drugName || 'Unknown Medicine',
+                ingestionStatus: processedSaltLinks.length > 0 ? 'ACTIVE' : 'SALT_PENDING',
+                form: data.form,
+                manufacturer: data.manufacturer,
+                rxcui,
+                genericName,
+                strength,
+                hsnCode,
+                requiresPrescription,
+                defaultUnit,
+                lowStockThreshold,
+                description,
+                baseUnit,
+                displayUnit,
+                lowStockThresholdBase,
+                stripImageUrl,
+                canonicalId,
+                gstRate: parseFloat(gstRate || 12)
+            };
+
+            // Remove purely undefined values to not trip Prima Nullable checks
+            Object.keys(drugDataToCreate).forEach(key => drugDataToCreate[key] === undefined && delete drugDataToCreate[key]);
+
+            // Only attach storeId if it is truly present, else do not pass it
+            if (storeId) {
+                drugDataToCreate.storeId = storeId;
+            }
+
+            if (processedSaltLinks.length > 0) {
+                drugDataToCreate.saltLinks = {
+                    create: processedSaltLinks
+                };
+            }
+
             const drug = await prisma.drug.create({
-                data: {
-                    storeId,
-                    name: name || otherData.drugName || 'Unknown Medicine',
-                    ingestionStatus: processedSaltLinks.length > 0 ? 'ACTIVE' : 'SALT_PENDING',
-                    ...otherData,
-                    gstRate: parseFloat(otherData.gstRate || 12),
-                    saltLinks: processedSaltLinks.length > 0 ? {
-                        create: processedSaltLinks
-                    } : undefined
-                },
+                data: drugDataToCreate,
                 include: {
                     saltLinks: {
                         include: {

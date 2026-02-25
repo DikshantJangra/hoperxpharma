@@ -90,6 +90,17 @@ class GRNService {
                                 updates.manufacturerBarcode = latest.manufacturerBarcode;
                             }
 
+                            // Auto-fill MRP, unitPrice if empty
+                            if ((!item.mrp || item.mrp === 0) && latest.mrp) {
+                                updates.mrp = latest.mrp;
+                            }
+                            if ((!item.unitPrice || item.unitPrice === 0) && latest.unitPrice) {
+                                updates.unitPrice = latest.unitPrice;
+                            }
+                            if ((!item.gstPercent && item.gstPercent !== 0) && latest.gstPercent !== null) {
+                                updates.gstPercent = latest.gstPercent;
+                            }
+
                             if (Object.keys(updates).length > 0) {
                                 logger.info(`[GRNService] Backfilling item ${item.id} (Drug: ${item.drugId}) with: ${JSON.stringify(updates)}`);
                                 return grnRepository.updateGRNItem(draftGrn.id, item.id, updates);
