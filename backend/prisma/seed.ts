@@ -17,8 +17,6 @@ async function main() {
             displayName: 'Free Trial',
             description: '14-day free trial with full access',
             price: 0,
-            yearlyPrice: 0,
-            sortOrder: 0,
             isActive: true,
         },
         create: {
@@ -26,14 +24,12 @@ async function main() {
             displayName: 'Free Trial',
             description: '14-day free trial with full access',
             price: 0,
-            yearlyPrice: 0,
             currency: 'INR',
             billingCycle: 'monthly',
             patientLimit: 500,
             prescriptionLimit: 1000,
             storageLimit: 500,
             multiStore: false,
-            sortOrder: 0,
             isActive: true,
         }
     })
@@ -44,8 +40,6 @@ async function main() {
             displayName: 'Starter',
             description: 'Everything to run a single pharmacy efficiently',
             price: 999,
-            yearlyPrice: 899,
-            sortOrder: 1,
             isActive: true,
         },
         create: {
@@ -53,14 +47,12 @@ async function main() {
             displayName: 'Starter',
             description: 'Everything to run a single pharmacy efficiently',
             price: 999,
-            yearlyPrice: 899,
             currency: 'INR',
             billingCycle: 'monthly',
             patientLimit: 500,
             prescriptionLimit: null,
             storageLimit: 1000,
             multiStore: false,
-            sortOrder: 1,
             isActive: true,
         }
     })
@@ -71,8 +63,6 @@ async function main() {
             displayName: 'Growth',
             description: 'Advanced features for expanding pharmacies',
             price: 2499,
-            yearlyPrice: 1999,
-            sortOrder: 2,
             isActive: true,
         },
         create: {
@@ -80,14 +70,12 @@ async function main() {
             displayName: 'Growth',
             description: 'Advanced features for expanding pharmacies',
             price: 2499,
-            yearlyPrice: 1999,
             currency: 'INR',
             billingCycle: 'monthly',
             patientLimit: null,
             prescriptionLimit: null,
             storageLimit: 5000,
             multiStore: true,
-            sortOrder: 2,
             isActive: true,
         }
     })
@@ -98,8 +86,6 @@ async function main() {
             displayName: 'Scale',
             description: 'Complete solution for pharmacy chains',
             price: 4999,
-            yearlyPrice: 3999,
-            sortOrder: 3,
             isActive: true,
         },
         create: {
@@ -107,17 +93,16 @@ async function main() {
             displayName: 'Scale',
             description: 'Complete solution for pharmacy chains',
             price: 4999,
-            yearlyPrice: 3999,
             currency: 'INR',
             billingCycle: 'monthly',
             patientLimit: null,
             prescriptionLimit: null,
             storageLimit: null,
             multiStore: true,
-            sortOrder: 3,
             isActive: true,
         }
     })
+
 
     console.log('✅ Created 4 subscription plans')
 
