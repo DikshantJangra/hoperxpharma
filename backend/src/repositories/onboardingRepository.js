@@ -421,6 +421,9 @@ class OnboardingRepository {
             }
 
             return store;
+        }, {
+            maxWait: 20000, // Wait up to 20s for a connection
+            timeout: 60000  // Allow up to 60s for the transaction to complete
         });
     }
 
