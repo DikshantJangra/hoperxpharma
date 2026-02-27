@@ -44,8 +44,13 @@ async function upsertWhatsAppAccount(storeId, data) {
  * @returns {Promise<Object|null>} WhatsAppAccount with decrypted tokens
  */
 async function findByStoreId(storeId, decryptTokens = false) {
-    const account = await prisma.whatsAppAccount.findUnique({
-        where: { storeId },
+    const account = await prisma.whatsAppAccount.findFirst({
+        where: {
+            storeId,
+            store: {
+                id: { not: '' }
+            }
+        },
         include: {
             store: {
                 select: {
@@ -77,8 +82,13 @@ async function findByStoreId(storeId, decryptTokens = false) {
  * @returns {Promise<Object|null>} WhatsAppAccount
  */
 async function findByPhoneNumberId(phoneNumberId, decryptTokens = false) {
-    const account = await prisma.whatsAppAccount.findUnique({
-        where: { phoneNumberId },
+    const account = await prisma.whatsAppAccount.findFirst({
+        where: {
+            phoneNumberId,
+            store: {
+                id: { not: '' }
+            }
+        },
         include: {
             store: {
                 select: {
@@ -154,6 +164,9 @@ async function getAllActive() {
     return await prisma.whatsAppAccount.findMany({
         where: {
             status: 'ACTIVE',
+            store: {
+                id: { not: '' }
+            }
         },
         include: {
             store: {

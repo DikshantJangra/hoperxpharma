@@ -45,6 +45,7 @@ class PostgresSearchService {
         }
 
         try {
+            console.log(`[PostgresSearchService] Searching for: "${query}" with filters:`, filters);
             const medicines = await prisma.medicineMaster.findMany({
                 where,
                 take: limit,
@@ -62,13 +63,15 @@ class PostgresSearchService {
                 },
             });
 
+            console.log(`[PostgresSearchService] Found ${medicines.length} results`);
+
             // Transform to match expected format
             return medicines.map(medicine => ({
                 ...medicine,
                 score: 1, // PostgreSQL doesn't provide relevance score easily
             }));
         } catch (error) {
-            console.error('PostgreSQL search error:', error);
+            console.error('[PostgresSearchService] Search error:', error);
             throw new Error(`Search failed: ${error.message}`);
         }
     }
@@ -145,15 +148,17 @@ class PostgresSearchService {
      */
     async getIndexStats() {
         try {
-            const count = await prisma.drug.count();
+            const count = await prisma.medicineMaster.count();
+            console.log(`[PostgresSearchService] Stats: ${count} medicines in Master Catalog`);
 
             return {
                 name: 'medicines',
                 numDocuments: count,
+                totalDocuments: count,
                 createdAt: Date.now(),
             };
         } catch (error) {
-            console.error('Failed to get index stats:', error);
+            console.error('[PostgresSearchService] Failed to get index stats:', error);
             throw error;
         }
     }

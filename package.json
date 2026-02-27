@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "seed:medicines": "node backend/prisma/seeds/medicineMasterSeeder.js",
     "build:medicine-index": "tsx scripts/buildMedicineIndex.ts",
     "generate:client": "prisma generate --schema=./backend/prisma/schema.prisma"
   },

@@ -161,7 +161,30 @@ export default function SendEmailModal({
                         {error && (
                             <div className="p-4 bg-[#fee2e2] border border-[#ef4444] rounded-lg flex items-start gap-3">
                                 <FiAlertCircle className="w-5 h-5 text-[#dc2626] flex-shrink-0 mt-0.5" />
-                                <p className="text-sm text-[#dc2626]">{error}</p>
+                                <div className="flex-1">
+                                    <p className="text-sm text-[#dc2626]">{error}</p>
+                                    {error.includes('reconnect') && (
+                                        <button
+                                            type="button"
+                                            onClick={async () => {
+                                                try {
+                                                    const response = await fetch('/api/v1/email/gmail/auth-url?returnPath=' + encodeURIComponent(window.location.pathname), {
+                                                        credentials: 'include'
+                                                    });
+                                                    const data = await response.json();
+                                                    const authUrl = data?.data?.authUrl || data?.authUrl;
+                                                    if (authUrl) window.location.href = authUrl;
+                                                } catch (err) {
+                                                    console.error('Failed to get reconnect URL', err);
+                                                }
+                                            }}
+                                            className="mt-2 flex items-center gap-2 px-3 py-1.5 bg-[#dc2626] text-white text-xs font-semibold rounded-md hover:bg-[#b91c1c] transition-colors"
+                                        >
+                                            <FiMail className="w-3 h-3" />
+                                            Reconnect Gmail Now
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         )}
 
