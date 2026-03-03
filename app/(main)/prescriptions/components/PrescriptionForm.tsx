@@ -10,6 +10,7 @@ import BatchModal from '@/components/pos/BatchModal';
 import { toast } from "sonner";
 import { useKeyboardCommand } from '@/hooks/useKeyboardCommand';
 import { formatStockQuantity, formatUnitName } from '@/lib/utils/stock-display';
+import { useStoreSettings } from '@/hooks/useStoreSettings';
 import dynamic from 'next/dynamic';
 import { scanApi } from '@/lib/api/scan';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
@@ -110,6 +111,7 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
     const [showScanner, setShowScanner] = useState(false);
     const [showRxFormatModal, setShowRxFormatModal] = useState(false);
     const [currentRxFormat, setCurrentRxFormat] = useState({ format: 'SXXX-PREFIX-YY-NNNNNN', prefix: 'RX' });
+    const { allowNegativeStock } = useStoreSettings();
 
     const patientLocked = medications.length > 0;
 
@@ -402,7 +404,7 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
     });
 
     // Add medication with batch handling (POS-style)
-    const addMedication = (drug: any) => {
+    const addMedication = async (drug: any) => {
         // If multiple batches and no specific batch selected, show modal
         if ((drug.batchCount > 1 || drug.batches > 1) && !drug.batchId) {
             setPendingDrug(drug);
@@ -410,10 +412,43 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
             return;
         }
 
-        // Validate batch exists
+        // Validate batch exists — auto-fetch if allowNegativeStock and no batch
         if (!drug.batchId) {
-            toast.error('Batch information missing. Please select a batch.');
-            return;
+            if (allowNegativeStock) {
+                // Auto-fetch any batch (including zero-stock) for negative stock mode
+                try {
+                    const batchesResponse = await inventoryApi.getBatchesWithSuppliers(drug.id);
+                    const batches = batchesResponse?.data || batchesResponse || [];
+                    if (batches.length > 1) {
+                        setPendingDrug(drug);
+                        setShowBatchModal(true);
+                        return;
+                    } else if (batches.length === 1) {
+                        const batch = batches[0];
+                        addMedication({
+                            ...drug,
+                            batchId: batch.id || batch.batchId,
+                            batchNumber: batch.batchNumber,
+                            totalStock: Number(batch.baseUnitQuantity) || 0,
+                            stock: Number(batch.baseUnitQuantity) || 0,
+                            expiryDate: batch.expiryDate,
+                            location: batch.location,
+                            mrp: batch.mrp || drug.mrp,
+                        });
+                        return;
+                    } else {
+                        toast.error('No batches found for this item. Add at least one batch first.');
+                        return;
+                    }
+                } catch (err) {
+                    console.error('Failed to auto-fetch batches:', err);
+                    toast.error('Failed to fetch batch info. Please try again.');
+                    return;
+                }
+            } else {
+                toast.error('Batch information missing. Please select a batch.');
+                return;
+            }
         }
 
         // Check for duplicates (same drug + same batch)
@@ -426,7 +461,7 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
             const existing = medications[existingIndex];
             const newQty = existing.quantity + 1;
 
-            if (newQty > existing.totalStock) {
+            if (!allowNegativeStock && newQty > existing.totalStock) {
                 toast.error(`Only ${existing.totalStock} units available in stock!`);
                 return;
             }
@@ -630,12 +665,15 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
 
             const response = await onSubmit(formData) as any;
 
-            if (response?.success && response.data?.id) {
-                setEditingPrescriptionId(response.data.id);
-                // Also update the browser URL silently if possible or just rely on state
-                // Ideally we'd replace the route, but sticking to state fix for now
+            // Robustly extract prescription ID from response (handle different shapes)
+            const savedId = response?.data?.id || response?.id || response?.data?.data?.id;
+            console.log('📋 Draft save response:', { success: response?.success, savedId, responseKeys: Object.keys(response || {}) });
+
+            if (savedId) {
+                setEditingPrescriptionId(savedId);
                 toast.success('Draft saved successfully!');
             } else {
+                console.warn('⚠️ Draft saved but could not extract prescription ID from response');
                 toast.success('Draft saved successfully!');
             }
             setStatus('DRAFT');
@@ -672,19 +710,51 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
             // Calculate total refills from max refills across all medications
             const totalRefills = Math.max(...medications.map(m => m.refillsAllowed || 0));
 
-            // Create FormData for file upload
+            // CRITICAL: If we have no editing ID yet, save as draft first to get an ID
+            // This prevents creating a duplicate prescription when verifying
+            let currentPrescriptionId = editingPrescriptionId;
+
+            if (!currentPrescriptionId) {
+                console.log('📋 No existing draft ID — saving draft first before verifying...');
+                const draftFormData = new FormData();
+                attachedFiles.forEach(file => {
+                    draftFormData.append('files', file);
+                });
+                draftFormData.append('patientId', patient.id);
+                draftFormData.append('prescriberId', prescriber.id);
+                draftFormData.append('priority', priority);
+                draftFormData.append('source', source);
+                draftFormData.append('items', JSON.stringify(items));
+                draftFormData.append('instructions', clinicalNote || '');
+                draftFormData.append('totalRefills', totalRefills.toString());
+                draftFormData.append('status', 'DRAFT');
+
+                const draftResponse = await onSubmit(draftFormData) as any;
+                currentPrescriptionId = draftResponse?.data?.id || draftResponse?.id || draftResponse?.data?.data?.id;
+
+                if (currentPrescriptionId) {
+                    setEditingPrescriptionId(currentPrescriptionId);
+                    console.log('✅ Draft saved, got ID:', currentPrescriptionId);
+                } else {
+                    console.error('❌ Could not get prescription ID from draft save:', draftResponse);
+                    toast.error('Failed to save draft before verifying. Please try again.');
+                    return;
+                }
+            }
+
+            // Now update the existing draft to VERIFIED status
             const formData = new FormData();
 
-            // Append files
-            attachedFiles.forEach(file => {
-                formData.append('files', file);
-            });
-
-            // Append other data (DON'T send storeId - backend gets it from middleware)
-            // If editing, include prescription ID so backend updates instead of creates
+            // Don't re-send files if we already sent them in the draft save above
             if (editingPrescriptionId) {
-                formData.append('prescriptionId', editingPrescriptionId);
+                // Files were already uploaded with the original draft, only send new files
+                attachedFiles.forEach(file => {
+                    formData.append('files', file);
+                });
             }
+
+            // ALWAYS include the prescription ID to update the existing record
+            formData.append('prescriptionId', currentPrescriptionId);
             formData.append('patientId', patient.id);
             formData.append('prescriberId', prescriber.id);
             formData.append('priority', priority);
@@ -694,17 +764,16 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
             formData.append('totalRefills', totalRefills.toString());
             formData.append('status', 'VERIFIED');
 
-            console.log('Verifying prescription with FormData:', {
+            console.log('📋 Verifying prescription:', {
+                prescriptionId: currentPrescriptionId,
                 itemCount: items.length,
                 totalRefills,
-                filesCount: attachedFiles.length,
-                sampleItem: items[0]
             });
 
             const response = await onSubmit(formData) as any;
 
             if (response?.success) {
-                const prescriptionId = response.data?.id || editingPrescriptionId;
+                const prescriptionId = response.data?.id || currentPrescriptionId;
 
                 toast.success('Prescription verified! Redirecting to checkout...');
                 setStatus('VERIFIED');
@@ -965,7 +1034,7 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
                                             <div className="text-right ml-4">
                                                 <div className="font-semibold text-sm text-gray-900">₹{drug.mrp || 0}</div>
                                                 <div className="text-xs text-gray-500 mt-0.5">
-                                                    Stock: <span className={drug.totalStock > 0 ? 'text-green-600 font-medium' : 'text-red-500 font-medium'}>
+                                                    Stock: <span className={drug.totalStock > 0 || allowNegativeStock ? 'text-green-600 font-medium' : 'text-red-500 font-medium'}>
                                                         {drug.totalStock || 0}
                                                     </span>
                                                 </div>
@@ -1111,6 +1180,7 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
                         setPendingDrug(null);
                         setEditingMedIndex(null);
                     }}
+                    allowNegativeStock={allowNegativeStock}
                 />
             )}
 
@@ -1138,6 +1208,7 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
 const MedicationRow: React.FC<MedicationRowProps> = ({ medication, locked, onUpdate, onRemove, onChangeBatch, availableUnits }) => {
     const { tempId, name, form, strength, frequencyPerDay, days, quantity, sig, refillsAllowed, batchId, batchNumber, batchCount } = medication;
     const [editingSig, setEditingSig] = React.useState(false);
+    const { allowNegativeStock } = useStoreSettings();
     const totalDispenses = refillsAllowed + 1;
     const selectedUnit = medication.unit || medication.displayUnit || 'Tablet';
 
@@ -1184,9 +1255,9 @@ const MedicationRow: React.FC<MedicationRowProps> = ({ medication, locked, onUpd
 
                         {/* Stock Availability */}
                         {medication.totalStock !== undefined && (
-                            <div className={`flex items-center gap-1 px-1.5 py-0.5 border rounded text-[10px] font-medium ${medication.totalStock === 0
+                            <div className={`flex items-center gap-1 px-1.5 py-0.5 border rounded text-[10px] font-medium ${medication.totalStock === 0 && !allowNegativeStock
                                 ? 'bg-red-50 border-red-200 text-red-700'
-                                : medication.totalStock <= 10
+                                : medication.totalStock <= 10 && !allowNegativeStock
                                     ? 'bg-orange-50 border-orange-200 text-orange-700'
                                     : 'bg-green-50 border-green-200 text-green-700'
                                 }`}>
@@ -1216,7 +1287,7 @@ const MedicationRow: React.FC<MedicationRowProps> = ({ medication, locked, onUpd
                         )}
 
                         {/* Stock Warning */}
-                        {medication.totalStock !== undefined && quantity > medication.totalStock && (
+                        {medication.totalStock !== undefined && !allowNegativeStock && quantity > medication.totalStock && (
                             <div className="flex items-center gap-1 px-1.5 py-0.5 bg-red-50 border border-red-200 rounded text-[10px] text-red-600 font-bold animate-pulse">
                                 <FiAlertCircle className="w-3 h-3" />
                                 Only {medication.totalStock} available!
@@ -1245,7 +1316,7 @@ const MedicationRow: React.FC<MedicationRowProps> = ({ medication, locked, onUpd
                             conversionFactor={medication.conversionFactor}
                             baseUnitName={medication.baseUnit || 'Unit'}
                             stripUnitName={selectedUnit} // Correctly passes "Strip" or whatever unit is selected
-                            maxQuantity={medication.totalStock}
+                            maxQuantity={allowNegativeStock ? 999999 : medication.totalStock}
                             disabled={locked}
                             compact={true}
                             disableUnitSwitch={true}

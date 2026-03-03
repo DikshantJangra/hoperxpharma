@@ -10,14 +10,12 @@ interface ImageCropperProps {
   onCropComplete: (croppedImage: Blob) => void;
   onCancel: () => void;
   aspectRatio?: number;
-  autoProcess?: boolean;
 }
 
 export default function ImageCropper({
   imageSrc,
   onCropComplete,
   onCancel,
-  autoProcess = true,
 }: ImageCropperProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -27,9 +25,7 @@ export default function ImageCropper({
   const [position, setPosition] = useState({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
-  const [autoProcessTimer, setAutoProcessTimer] = useState<NodeJS.Timeout | null>(null);
   const [processing, setProcessing] = useState(false);
-  const [autoCountdown, setAutoCountdown] = useState(2);
 
   useEffect(() => {
     const img = new Image();
@@ -125,22 +121,7 @@ export default function ImageCropper({
     }
   }, [image, onCropComplete]);
 
-  useEffect(() => {
-    if (autoProcess && image) {
-      if (autoProcessTimer) clearTimeout(autoProcessTimer);
-      setAutoCountdown(2);
-      const countdownInterval = setInterval(() => setAutoCountdown(prev => Math.max(0, prev - 1)), 1000);
-      const timer = setTimeout(() => {
-        clearInterval(countdownInterval);
-        handleCrop();
-      }, 2000);
-      setAutoProcessTimer(timer);
-      return () => {
-        clearTimeout(timer);
-        clearInterval(countdownInterval);
-      };
-    }
-  }, [scale, rotation, position, image, autoProcess, handleCrop]);
+
 
   const handleMouseDown = useCallback((e: React.MouseEvent | React.TouchEvent) => {
     setIsDragging(true);
@@ -199,19 +180,7 @@ export default function ImageCropper({
         >
           <canvas ref={canvasRef} className="w-full h-full" />
 
-          <AnimatePresence>
-            {autoProcess && !processing && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-[#0f172a]/80 backdrop-blur-md text-white text-[10px] font-bold px-4 py-2 rounded-full flex items-center gap-2 border border-white/10 uppercase tracking-widest shadow-xl"
-              >
-                <div className="w-1.5 h-1.5 rounded-full bg-[#0ea5a3] animate-pulse" />
-                OCR scanning in {autoCountdown}s...
-              </motion.div>
-            )}
-          </AnimatePresence>
+
         </div>
 
         <div className="p-8 bg-[#f8fafc] border-t border-[#f1f5f9] flex items-center gap-6">

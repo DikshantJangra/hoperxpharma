@@ -10,8 +10,6 @@ export default function SettingsPage() {
     const { isPremium } = usePremiumTheme();
     const [isLoading, setIsLoading] = useState(true);
     const [settings, setSettings] = useState<Partial<StoreSettings>>({});
-
-    // Preference state (keep local for now as it was before)
     const [uiPrefs, setUiPrefs] = useState({
         emailNotifications: true,
         smsNotifications: false,
@@ -27,6 +25,9 @@ export default function SettingsPage() {
     });
 
     useEffect(() => {
+        const isDark = localStorage.getItem('darkMode') === 'true';
+        setUiPrefs(prev => ({ ...prev, darkMode: isDark }));
+        
         const fetchSettings = async () => {
             try {
                 const data = await storesApi.getSettings();
@@ -54,7 +55,12 @@ export default function SettingsPage() {
     };
 
     const toggleUiSetting = (key: keyof typeof uiPrefs) => {
-        setUiPrefs({ ...uiPrefs, [key]: !uiPrefs[key] });
+        const newValue = !uiPrefs[key];
+        if (key === 'darkMode') {
+            localStorage.setItem('darkMode', String(newValue));
+            document.documentElement.classList.toggle('dark', newValue);
+        }
+        setUiPrefs({ ...uiPrefs, [key]: newValue });
     };
 
     if (isLoading) {
@@ -330,21 +336,15 @@ export default function SettingsPage() {
                     </div>
 
                     <div className="space-y-4">
-                        <SettingToggle
+                        <ComingSoonToggle
                             label="Two-Factor Authentication"
                             description="Add an extra layer of security requiring a code from your phone"
                             icon={<FiLock className="w-4 h-4" />}
-                            checked={uiPrefs.twoFactor}
-                            onChange={() => toggleUiSetting("twoFactor")}
                         />
 
                         <div className="pt-4 flex flex-wrap gap-3">
-                            <button className="px-5 py-2.5 bg-white border border-[#cbd5e1] text-[#475569] rounded-xl font-semibold hover:bg-[#f8fafc] hover:border-[#94a3b8] transition-all shadow-sm">
-                                Change Password
-                            </button>
-                            <button className="px-5 py-2.5 bg-white border border-[#cbd5e1] text-[#475569] rounded-xl font-semibold hover:bg-[#f8fafc] hover:border-[#94a3b8] transition-all shadow-sm">
-                                Export Business Data (.csv)
-                            </button>
+                            <ComingSoonButton label="Change Password" />
+                            <ComingSoonButton label="Export Business Data (.csv)" />
                             <button className="px-5 py-2.5 bg-red-50 text-red-600 rounded-xl font-semibold hover:bg-red-100 transition-all border border-red-100">
                                 Delete Account
                             </button>
@@ -388,5 +388,36 @@ function SettingToggle({ label, description, icon, checked, onChange, critical =
                 </div>
             </button>
         </div>
+    );
+}
+
+function ComingSoonToggle({ label, description, icon }: any) {
+    const { isPremium } = usePremiumTheme();
+    return (
+        <div className={`flex items-center justify-between p-4 border rounded-xl transition-all opacity-60 ${isPremium
+            ? 'bg-white/50 border-slate-200/50 hover:bg-white/70'
+            : 'border-[#e2e8f0] bg-slate-50'
+            }`}>
+            <div className="flex items-start gap-4 flex-1">
+                {icon && <div className="mt-1 text-[#cbd5e1]">{icon}</div>}
+                <div>
+                    <div className="font-bold text-[#0f172a] text-sm flex items-center gap-2">
+                        {label}
+                        <span className="text-[10px] px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full font-bold uppercase tracking-widest">Coming Soon</span>
+                    </div>
+                    <div className="text-xs text-[#64748b] leading-relaxed mt-0.5">{description}</div>
+                </div>
+            </div>
+            <div className="w-12 h-6 rounded-full bg-[#cbd5e1] shadow-inner" />
+        </div>
+    );
+}
+
+function ComingSoonButton({ label }: any) {
+    return (
+        <button disabled className="px-5 py-2.5 bg-slate-50 border border-[#cbd5e1] text-[#94a3b8] rounded-xl font-semibold cursor-not-allowed opacity-60 flex items-center gap-2">
+            {label}
+            <span className="text-[10px] px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full font-bold uppercase tracking-widest">Soon</span>
+        </button>
     );
 }

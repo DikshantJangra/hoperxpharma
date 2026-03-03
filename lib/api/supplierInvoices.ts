@@ -102,8 +102,8 @@ export const supplierInvoiceApi = {
         selectedGrnItemIds: string[];
     }): Promise<SupplierInvoice> {
         const response = await apiClient.post('/supplier-invoices/draft', data);
-        // Backend returns invoice directly, not wrapped in {data: ...}
-        return response;
+        // Backend returns { success: true, data: invoice }
+        return response.data;
     },
 
     /**

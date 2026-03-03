@@ -7,6 +7,9 @@
 
 const unitConversionService = require('../services/inventory/unitConversionService');
 const logger = require('../config/logger');
+const { PrismaClient } = require('@prisma/client');
+
+const prisma = new PrismaClient();
 
 class GRNUnitConversionHelper {
     /**
@@ -51,14 +54,31 @@ class GRNUnitConversionHelper {
                     receivedQuantity: totalReceivedQty
                 };
             } catch (conversionError) {
-                // No conversion configured - use 1:1 mapping
-                // This handles drugs that haven't been configured yet
-                logger.warn(`No unit conversion configured for drug ${grnItem.drugId}, using 1:1 mapping`, {
+                // No conversion configured - use drug fallback or 1:1 mapping
+                logger.warn(`No unit conversion configured for drug ${grnItem.drugId}, calculating fallback`, {
                     error: conversionError.message
                 });
 
+                let fallbackBaseQty = totalInParentUnits;
+                try {
+                    const drug = await prisma.drug.findUnique({
+                        where: { id: grnItem.drugId },
+                        select: { baseUnit: true, displayUnit: true }
+                    });
+
+                    if (drug && drug.displayUnit && drug.baseUnit) {
+                        // If displayUnit is strip and baseUnit is tablet, use standard 10:1 ratio
+                        if (drug.displayUnit.toLowerCase() === 'strip' && drug.baseUnit.toLowerCase() === 'tablet') {
+                            fallbackBaseQty = totalReceivedQty * 10;
+                            logger.info(`Fallback applied for ${grnItem.drugId}: ${totalReceivedQty} strips × 10 tablets/strip = ${fallbackBaseQty} tablets`);
+                        }
+                    }
+                } catch (dbError) {
+                    logger.warn(`Failed to lookup drug fallback: ${dbError.message}`);
+                }
+
                 return {
-                    baseUnitQty: totalInParentUnits,
+                    baseUnitQty: fallbackBaseQty,
                     receivedUnit: packUnit || 'unit',
                     receivedQuantity: totalReceivedQty
                 };
@@ -91,10 +111,28 @@ class GRNUnitConversionHelper {
                 originalQuantity: quantity
             };
         } catch (error) {
-            // Fallback: 1:1
+            // Fallback: drug mapping or 1:1
             logger.warn(`Stock movement conversion fallback for drug ${drugId}:`, error.message);
+
+            let fallbackBaseQty = quantity;
+            try {
+                const drug = await prisma.drug.findUnique({
+                    where: { id: drugId },
+                    select: { baseUnit: true, displayUnit: true }
+                });
+
+                if (drug && drug.displayUnit && drug.baseUnit) {
+                    if (drug.displayUnit.toLowerCase() === 'strip' && drug.baseUnit.toLowerCase() === 'tablet') {
+                        fallbackBaseQty = quantity * 10;
+                        logger.info(`Movement fallback applied for ${drugId}: ${quantity} strips × 10 tablets/strip = ${fallbackBaseQty} tablets`);
+                    }
+                }
+            } catch (dbError) {
+                logger.warn(`Failed to lookup drug fallback for movement: ${dbError.message}`);
+            }
+
             return {
-                baseQuantity: quantity,
+                baseQuantity: fallbackBaseQty,
                 movementUnit: unit || 'unit',
                 originalQuantity: quantity
             };

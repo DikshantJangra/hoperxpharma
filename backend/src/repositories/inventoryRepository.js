@@ -575,7 +575,8 @@ SUM(ib."baseUnitQuantity" * ib."purchasePrice") as "totalValue",
             include: {
                 inventory: {
                     where: {
-                        baseUnitQuantity: { gt: 0 },
+                        // Don't filter by stock > 0 — allow zero-stock batches
+                        // The frontend + allowNegativeStock setting will handle whether to permit sales
                         deletedAt: null
                     },
                     orderBy: {

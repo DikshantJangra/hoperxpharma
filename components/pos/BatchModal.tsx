@@ -30,7 +30,7 @@ const BatchCardSkeleton = () => (
   </div>
 )
 
-export default function BatchModal({ product, onSelect, onClose }: any) {
+export default function BatchModal({ product, onSelect, onClose, allowNegativeStock = false }: any) {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -82,8 +82,8 @@ export default function BatchModal({ product, onSelect, onClose }: any) {
               return dateA - dateB;
             });
 
-          // Mark first in-stock batch as recommended
-          if (formattedBatches.length > 0 && formattedBatches[0].qty > 0) {
+          // Mark first in-stock batch as recommended (or first batch if allowNegativeStock)
+          if (formattedBatches.length > 0 && (formattedBatches[0].qty > 0 || allowNegativeStock)) {
             formattedBatches[0].recommended = true;
           }
 
@@ -121,7 +121,7 @@ export default function BatchModal({ product, onSelect, onClose }: any) {
         case ' ':
           e.preventDefault();
           const selectedBatch = batches[selectedIndex];
-          if (selectedBatch && selectedBatch.qty > 0) {
+          if (selectedBatch && (selectedBatch.qty > 0 || allowNegativeStock)) {
             onSelect(selectedBatch);
           } else if (selectedBatch) {
             toast.error(`Batch ${selectedBatch.batchNumber} is out of stock!`);
@@ -168,13 +168,13 @@ export default function BatchModal({ product, onSelect, onClose }: any) {
                 <div
                   key={batch.batchId}
                   onClick={() => {
-                    if (batch.qty <= 0) {
+                    if (batch.qty <= 0 && !allowNegativeStock) {
                       toast.error(`Batch ${batch.batchNumber} is out of stock!`);
                       return;
                     }
                     onSelect(batch);
                   }}
-                  className={`p-4 border-2 rounded-lg transition-all ${batch.qty <= 0
+                  className={`p-4 border-2 rounded-lg transition-all ${batch.qty <= 0 && !allowNegativeStock
                     ? 'opacity-50 cursor-not-allowed border-gray-300 bg-gray-50'
                     : index === selectedIndex
                       ? 'border-emerald-500 bg-emerald-50 cursor-pointer shadow-md ring-2 ring-emerald-200'

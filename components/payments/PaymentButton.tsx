@@ -10,7 +10,8 @@ import type { VerificationResult } from '@/lib/types/payment-verification.types'
 
 interface PaymentButtonProps {
     planId: string; // Required: Subscription plan ID
-    storeId: string; // Required: Store ID
+    storeId?: string; // Store ID — required if onboardingData is not provided
+    onboardingData?: Record<string, any>; // Onboarding payload sent when store doesn't exist yet
     billingCycle?: 'monthly' | 'yearly';
     amount: number; // Display only - server calculates actual amount
     currency?: string;
@@ -31,6 +32,7 @@ interface PaymentButtonProps {
 export function PaymentButton({
     planId,
     storeId,
+    onboardingData,
     billingCycle = 'monthly',
     amount,
     currency = 'INR',
@@ -62,11 +64,16 @@ export function PaymentButton({
 
         try {
             // 1. Create Order (Server calculates amount from planId)
-            const orderPayload = {
-                planId: planId,
-                storeId: storeId,
-                billingCycle: billingCycle
+            // Send storeId if available, otherwise send onboardingData for new stores
+            const orderPayload: Record<string, any> = {
+                planId,
+                billingCycle,
             };
+            if (storeId) {
+                orderPayload.storeId = storeId;
+            } else if (onboardingData) {
+                orderPayload.onboardingData = onboardingData;
+            }
 
             console.log('[Payment] Creating order with payload:', orderPayload);
 

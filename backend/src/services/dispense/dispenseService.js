@@ -82,7 +82,12 @@ class DispenseService {
             throw new Error('SAFETY ALERT: This batch is EXPIRED! Do not dispense.');
         }
 
-        if (batch.baseUnitQuantity < quantity) {
+        // Check allowNegativeStock setting
+        const storeSettingsService = require('../stores/storeSettingsService');
+        const storeSettings = await storeSettingsService.getSettings(dispenseEvent.prescription.storeId);
+        const allowNegativeStock = storeSettings?.allowNegativeStock || false;
+
+        if (!allowNegativeStock && batch.baseUnitQuantity < quantity) {
             throw new Error(`Insufficient stock in batch. Available: ${batch.baseUnitQuantity}`);
         }
 

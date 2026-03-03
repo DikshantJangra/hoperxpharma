@@ -17,8 +17,10 @@ import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
 import { formatUnitName, formatStockQuantity, renderStockQuantity } from '@/lib/utils/stock-display';
 import { useAuthStore } from '@/lib/store/auth-store';
 import SmartQuantityInput from '@/components/common/SmartQuantityInput';
+import { useStoreSettings } from '@/hooks/useStoreSettings';
 
 export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onEditBatch, onFindSubstitute }: any) {
+  const { allowNegativeStock } = useStoreSettings();
   const [expandedItem, setExpandedItem] = useState<number | null>(null);
   const [showClearDialog, setShowClearDialog] = useState(false);
   const { isPremium } = usePremiumTheme();
@@ -313,7 +315,7 @@ export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onE
                     {/* OUT OF STOCK WARNING */}
                     {(() => {
                       const stockVal = Number(item.stock) || Number(item.totalStock) || Number(item.baseUnitQuantity) || 0;
-                      if (isNaN(stockVal) || stockVal <= 0) {
+                      if (!allowNegativeStock && (isNaN(stockVal) || stockVal <= 0)) {
                         return (
                           <div className="mt-2 p-2 bg-red-50 border border-red-200 rounded-lg flex flex-col gap-2">
                             <div className="flex items-center gap-2">
@@ -353,7 +355,7 @@ export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onE
                         value={item.qty}
                         onChange={(newQty) => {
                           const maxQty = item.stock || item.totalStock || 999;
-                          if (newQty > maxQty) {
+                          if (!allowNegativeStock && newQty > maxQty) {
                             toast.error(`Only ${formatStockQuantity(item)} available in stock!`);
                             return;
                           }
@@ -509,7 +511,7 @@ export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onE
                           }, { forceBoth: true })}
                         </span>
                       </div>
-                      {item.qty > (item.stock || item.totalStock || 0) && (
+                      {!allowNegativeStock && item.qty > (item.stock || item.totalStock || 0) && (
                         <div className="text-xs text-[#ef4444] mt-1">
                           ⚠️ Quantity exceeds available stock!
                         </div>

@@ -356,6 +356,13 @@ class SaleRepository {
             if (saleData.invoiceType !== 'ESTIMATE') {
                 const salesUnitHelper = require('../services/sales/salesUnitConversionHelper');
 
+                // Fetch store settings to check allowNegativeStock
+                const storeSettings = await tx.storeSettings.findUnique({
+                    where: { storeId: saleData.storeId },
+                    select: { allowNegativeStock: true }
+                });
+                const allowNegativeStock = storeSettings?.allowNegativeStock || false;
+
                 // Batch update inventory and create stock movements
                 const inventoryPromises = items.map(async (item) => {
                     const currentBatch = await tx.inventoryBatch.findUnique({
@@ -368,7 +375,14 @@ class SaleRepository {
                         }
                     });
 
-                    if (!currentBatch || currentBatch.baseUnitQuantity < item.quantity) {
+                    if (!currentBatch) {
+                        throw new Error(
+                            `Batch not found for item (Batch ID: ${item.batchId})`
+                        );
+                    }
+
+                    // Only check stock if allowNegativeStock is disabled
+                    if (!allowNegativeStock && currentBatch.baseUnitQuantity < item.quantity) {
                         throw new Error(
                             `Insufficient stock for ${currentBatch?.drug.name || 'item'} (Batch: ${currentBatch?.batchNumber})`
                         );
@@ -392,9 +406,9 @@ class SaleRepository {
                         logger.warn(`Unit conversion fallback for sale item batch ${item.batchId}:`, error.message);
                     }
 
-                    // Validate base unit availability
+                    // Validate base unit availability (only if negative stock not allowed)
                     const availableBaseQty = currentBatch.baseUnitQuantity;
-                    if (availableBaseQty < baseUnitQtyToDeduct) {
+                    if (!allowNegativeStock && availableBaseQty < baseUnitQtyToDeduct) {
                         throw new Error(
                             `Insufficient base unit stock for ${currentBatch?.drug.name}. ` +
                             `Available: ${availableBaseQty} ${currentBatch.drug.baseUnit || 'units'}, ` +

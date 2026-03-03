@@ -353,6 +353,7 @@ export default function SubscriptionPage() {
                                 <PaymentButton
                                     planId={plan.id}
                                     storeId={primaryStore?.id || ''}
+                                    onboardingData={!primaryStore?.id ? getOnboardingPayload() : undefined}
                                     billingCycle={billingCycle}
                                     amount={price}
                                     planName={plan.displayName}

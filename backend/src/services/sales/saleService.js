@@ -327,6 +327,10 @@ class SaleService {
             }
 
             // 2. Validate Stock & Prepare Items
+            const storeSettingsService = require('../stores/storeSettingsService');
+            const storeSettings = await storeSettingsService.getSettings(saleInfo.storeId);
+            const allowNegativeStock = storeSettings?.allowNegativeStock || false;
+
             const preparedItems = [];
             for (const item of items) {
                 const batch = await inventoryService.getBatchById(item.batchId);
@@ -335,7 +339,7 @@ class SaleService {
                     throw ApiError.badRequest(`Batch not found: ${item.batchId}`);
                 }
 
-                if (batch.baseUnitQuantity < item.quantity) {
+                if (!allowNegativeStock && batch.baseUnitQuantity < item.quantity) {
                     throw ApiError.badRequest(
                         `Insufficient stock for ${batch.drug.name}. Available: ${batch.baseUnitQuantity}, Required: ${item.quantity}`
                     );
@@ -504,13 +508,18 @@ class SaleService {
         if (saleInfo.invoiceType === 'ESTIMATE') {
             saleInfo.status = 'QUOTATION';
         } else {
+            // Fetch negative stock setting
+            const storeSettingsService = require('../stores/storeSettingsService');
+            const storeSettings = await storeSettingsService.getSettings(saleInfo.storeId);
+            const allowNegativeStock = storeSettings?.allowNegativeStock || false;
+
             // Validate stock availability for all items
             for (const item of items) {
                 const batch = await inventoryService.getBatchById(item.batchId);
 
-                if (batch.baseUnitQuantity < item.quantity) {
+                if (!allowNegativeStock && batch.baseUnitQuantity < item.quantity) {
                     throw ApiError.badRequest(
-                        `Insufficient stock for ${batch.drug.name}.Available: ${batch.baseUnitQuantity}, Required: ${item.quantity} `
+                        `Insufficient stock for ${batch.drug.name}. Available: ${batch.baseUnitQuantity}, Required: ${item.quantity}`
                     );
                 }
 

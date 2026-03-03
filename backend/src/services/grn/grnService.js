@@ -340,6 +340,8 @@ class GRNService {
                 location: split.location || null,
                 manufacturerBarcode: split.manufacturerBarcode || null,
                 parentItemId: itemId,  // Link to parent
+                packSize: split.packSize || originalItem.packSize || 1,
+                packUnit: split.unit || originalItem.packUnit || 'Strip',
                 lineTotal
             });
 

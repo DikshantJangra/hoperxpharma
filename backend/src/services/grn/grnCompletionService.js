@@ -202,8 +202,8 @@ class GRNCompletionService {
 
         try {
             const grnUnitHelper = require('../../repositories/grnUnitConversionHelper');
-            const packUnit = grn.po?.items?.find(pi => pi.id === item.poItemId)?.packUnit || 'unit';
-            const packSize = grn.po?.items?.find(pi => pi.id === item.poItemId)?.packSize || 1;
+            const packUnit = item.packUnit || grn.po?.items?.find(pi => pi.id === item.poItemId)?.packUnit || 'unit';
+            const packSize = item.packSize || grn.po?.items?.find(pi => pi.id === item.poItemId)?.packSize || 1;
 
             const conversion = await grnUnitHelper.calculateBaseUnitQty(
                 { drugId: item.drugId, receivedQty: item.receivedQty, freeQty: item.freeQty },
@@ -256,12 +256,15 @@ class GRNCompletionService {
             await this._registerBarcode(item.manufacturerBarcode, batch.id, tx);
         }
 
-        // Create stock movement
+        // Create stock movement with base unit quantity
         await tx.stockMovement.create({
             data: {
                 batchId: batch.id,
                 movementType: 'IN',
                 quantity: totalQty,
+                baseUnitQuantity: baseUnitQty,
+                movementUnit: receivedUnit,
+                originalQuantity: receivedQuantity,
                 reason: `GRN ${grn.grnNumber}`,
                 referenceType: 'grn',
                 referenceId: grn.id,

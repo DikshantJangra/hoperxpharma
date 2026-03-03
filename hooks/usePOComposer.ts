@@ -250,10 +250,21 @@ export function usePOComposer(storeId: string) {
 
       if (!response.ok) {
         const errorData = await response.json();
-        const errorMessage = errorData.message || errorData.error || 'Failed to save draft';
-        const errors = errorData.errors || [];
-        const fullMessage = errors.length > 0
-          ? `${errorMessage}\n${errors.join('\n')}`
+        // Backend wraps errors as { error: { code, message, details } }
+        const errorObj = errorData.error || {};
+        const errorMessage = errorObj.message || errorData.message || 'Failed to save draft';
+
+        // Extract field-level errors from details or code (when code is an array of {field, message})
+        const fieldErrors: string[] = [];
+        const errDetails = errorObj.details || (Array.isArray(errorObj.code) ? errorObj.code : null);
+        if (Array.isArray(errDetails)) {
+          errDetails.forEach((e: any) => {
+            if (e.message) fieldErrors.push(e.message.replace(/^"[^"]*"\s/, '').replace(/^\w/, (c: string) => c.toUpperCase()));
+          });
+        }
+
+        const fullMessage = fieldErrors.length > 0
+          ? `${errorMessage}: ${fieldErrors.join(', ')}`
           : errorMessage;
         throw new Error(fullMessage);
       }

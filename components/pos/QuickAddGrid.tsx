@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { FiEdit2, FiX, FiPlus, FiSearch } from 'react-icons/fi';
 import { toast } from 'sonner';
 import { formatStockQuantity } from '@/lib/utils/stock-display';
+import { useStoreSettings } from '@/hooks/useStoreSettings';
 
 interface QuickAddProduct {
   id: string;
@@ -27,6 +28,7 @@ interface QuickAddGridProps {
 }
 
 export default function QuickAddGrid({ onAddProduct, storeId }: QuickAddGridProps) {
+  const { allowNegativeStock } = useStoreSettings();
   const [quickAddProducts, setQuickAddProducts] = useState<(QuickAddProduct | null)[]>([null, null, null, null]);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<number | null>(null);
@@ -132,8 +134,8 @@ export default function QuickAddGrid({ onAddProduct, storeId }: QuickAddGridProp
           try {
             const batchResponse = await inventoryApi.getBatchById(product.batchId);
             // Check strictly for stock > 0
-            if (batchResponse && Number(batchResponse.baseUnitQuantity) > 0) {
-              // Batch is valid and has stock!
+            if (batchResponse && (Number(batchResponse.baseUnitQuantity) > 0 || allowNegativeStock)) {
+              // Batch is valid (has stock, or negative stock is allowed)!
               onAddProduct({
                 ...product,
                 stock: batchResponse.baseUnitQuantity,
@@ -144,7 +146,9 @@ export default function QuickAddGrid({ onAddProduct, storeId }: QuickAddGridProp
               return;
             }
             // If batch not found or out of stock, fall through to finding a substitute batch
-            toast.info(`Saved batch ${product.batchNumber || '...'} is out of stock. Finding best available batch...`);
+            if (!allowNegativeStock) {
+              toast.info(`Saved batch ${product.batchNumber || '...'} is out of stock. Finding best available batch...`);
+            }
           } catch (ignore) {
             // Batch likely deleted or not found
             console.warn('Saved batch not found:', product.batchId);
@@ -154,21 +158,33 @@ export default function QuickAddGrid({ onAddProduct, storeId }: QuickAddGridProp
         // 2. Fallback: Find best available batch (FEFO)
         const batchesResponse = await inventoryApi.getBatchesWithSuppliers(product.id);
         if (batchesResponse.success && batchesResponse.data && batchesResponse.data.length > 0) {
-          const latestBatch = batchesResponse.data[0];
-          const enrichedProduct = {
-            ...product, // product has aggregated stock from refresh!
-            // Overwrite with specific batch details
-            batchId: latestBatch.id,
-            batchNumber: latestBatch.batchNumber,
-            expiryDate: latestBatch.expiryDate,
-            stock: latestBatch.baseUnitQuantity,
-            totalStock: latestBatch.baseUnitQuantity
-          };
-          onAddProduct(enrichedProduct);
-          toast.success(`Used batch ${latestBatch.batchNumber} (Best Available)`);
+          // When allowNegativeStock, include zero-stock batches; otherwise only in-stock
+          const candidateBatches = allowNegativeStock
+            ? batchesResponse.data
+            : batchesResponse.data.filter((b: any) => Number(b.baseUnitQuantity) > 0);
+
+          if (candidateBatches.length > 0) {
+            const latestBatch = candidateBatches[0];
+            const enrichedProduct = {
+              ...product,
+              batchId: latestBatch.id,
+              batchNumber: latestBatch.batchNumber,
+              expiryDate: latestBatch.expiryDate,
+              stock: latestBatch.baseUnitQuantity,
+              totalStock: latestBatch.baseUnitQuantity
+            };
+            onAddProduct(enrichedProduct);
+            toast.success(`Used batch ${latestBatch.batchNumber} (Best Available)`);
+          } else {
+            toast.error("Product is out of stock!");
+          }
         } else {
           // No batches found at all
-          toast.error("Product is out of stock!");
+          if (allowNegativeStock) {
+            toast.error(`No batches found for ${product.name}. Add at least one batch first.`);
+          } else {
+            toast.error("Product is out of stock!");
+          }
         }
       } catch (error) {
         console.error('Error fetching batch data:', error);

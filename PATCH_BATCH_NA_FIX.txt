@@ -1,0 +1,76 @@
+// PATCH: Fix for handleImportPrescription - Replace the section around line 1088-1110
+// This fixes the "Batch: N/A" issue when allowNegativeStock is enabled
+
+// OLD CODE (lines 1088-1110):
+/*
+                        } else {
+                            console.log(`[Import] No valid stock found. All batches:`, batches);
+                            // NO VALID STOCK FOUND - Add first available batch (even if 0) to show item in POS
+                            const anyBatch = batches[0];
+                            if (anyBatch) {
+                                console.log(`[Import] Using fallback batch (0 stock):`, anyBatch.batchNumber);
+                                newItems.push({
+                                    id: anyBatch.drug?.id || anyBatch.drugId || item.drug.id,
+                                    name: anyBatch.drug?.name || item.drug.name,
+                                    sku: item.drug.sku || item.drug.id,
+                                    batchId: anyBatch.id,
+                                    batchNumber: anyBatch.batchNumber,
+                                    location: anyBatch.location,
+                                    expiryDate: anyBatch.expiryDate,
+                                    stock: Number(anyBatch.baseUnitQuantity),
+                                    mrp: Number(anyBatch.mrp),
+                                    qty: Number(item.quantityPrescribed) || 1, // Show requested
+                                    discount: 0,
+                                    gstRate: Number(anyBatch.drug?.gstRate || item.drug.gstRate) || 5,
+                                    type: 'RX',
+                                    baseUnit: anyBatch.drug?.baseUnit || item.drug.baseUnit,
+                                    displayUnit: anyBatch.drug?.displayUnit || item.drug.displayUnit,
+                                    unit: item.unit || item.drug.displayUnit,
+                                    conversionFactor: item.conversionFactor || item.drug.conversionFactor || 1,
+                                    unitConfigurations: item.drug.unitConfigurations
+                                });
+                                missingBatches.push(`${item.drug?.name} (Out of Stock)`);
+                            } else {
+                                console.log(`[Import] No batches exist at all for ${item.drug.name}`);
+                                missingBatches.push(item.drug?.name || 'Unknown Drug');
+                            }
+                        }
+*/
+
+// NEW CODE:
+// Replace the entire else block (lines 1088-1110) with this:
+
+                        } else if (allowNegativeStock && batches.length > 0) {
+                            console.log(`[Import] No valid stock found but negative stock allowed. Using first batch:`, batches[0]);
+                            const anyBatch = batches[0];
+                            if (anyBatch && anyBatch.batchNumber && anyBatch.batchNumber !== 'N/A') {
+                                console.log(`[Import] Using batch with negative stock allowed:`, anyBatch.batchNumber);
+                                newItems.push({
+                                    id: anyBatch.drug?.id || anyBatch.drugId || item.drug.id,
+                                    name: anyBatch.drug?.name || item.drug.name,
+                                    sku: item.drug.sku || item.drug.id,
+                                    batchId: anyBatch.id,
+                                    batchNumber: anyBatch.batchNumber,
+                                    location: anyBatch.location,
+                                    expiryDate: anyBatch.expiryDate,
+                                    stock: Number(anyBatch.baseUnitQuantity),
+                                    mrp: Number(anyBatch.mrp),
+                                    qty: Number(item.quantityPrescribed) || 1,
+                                    discount: 0,
+                                    gstRate: Number(anyBatch.drug?.gstRate || item.drug.gstRate) || 5,
+                                    type: 'RX',
+                                    baseUnit: anyBatch.drug?.baseUnit || item.drug.baseUnit,
+                                    displayUnit: anyBatch.drug?.displayUnit || item.drug.displayUnit,
+                                    unit: item.unit || item.drug.displayUnit,
+                                    conversionFactor: item.conversionFactor || item.drug.conversionFactor || 1,
+                                    unitConfigurations: item.drug.unitConfigurations
+                                });
+                                missingBatches.push(`${item.drug?.name} (Low Stock)`);
+                            } else {
+                                console.log(`[Import] No valid batch found for ${item.drug.name}`);
+                                missingBatches.push(item.drug?.name || 'Unknown Drug');
+                            }
+                        } else {
+                            console.log(`[Import] No valid stock found and negative stock not allowed`);
+                            missingBatches.push(item.drug?.name || 'Unknown Drug');
+                        }

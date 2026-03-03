@@ -21,7 +21,9 @@ const updateGRNItemSchema = Joi.object({
     discountType: Joi.string().valid('BEFORE_GST', 'AFTER_GST').allow(null).optional(),
     gstPercent: Joi.number().valid(0, 5, 12, 18, 28).allow(null).optional(),
     location: Joi.string().max(100).allow('', null).optional(),
-    manufacturerBarcode: Joi.string().allow('', null).optional()
+    manufacturerBarcode: Joi.string().allow('', null).optional(),
+    packSize: Joi.number().integer().min(1).allow(null).optional(),
+    unit: Joi.string().max(50).allow('', null).optional()
 });
 
 const splitBatchSchema = Joi.object({
@@ -37,7 +39,9 @@ const splitBatchSchema = Joi.object({
             discountType: Joi.string().valid('BEFORE_GST', 'AFTER_GST').default('BEFORE_GST'),
             gstPercent: Joi.number().valid(0, 5, 12, 18, 28).required(),
             location: Joi.string().max(100).allow('', null).optional(),
-            manufacturerBarcode: Joi.string().allow('', null).optional()
+            manufacturerBarcode: Joi.string().allow('', null).optional(),
+            packSize: Joi.number().integer().min(1).allow(null).optional(),
+            unit: Joi.string().max(50).allow('', null).optional()
         })
     ).min(2).required()
 });

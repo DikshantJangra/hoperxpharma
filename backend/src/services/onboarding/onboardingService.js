@@ -890,6 +890,9 @@ class OnboardingService {
 
                 // 3. Create Inventory Batch
                 if (item['Batch Number']) {
+                    const receivedUnit = item['Display Unit'] || item['Unit'] || 'Strip';
+                    const tabletsPerStrip = parseInt(item['Tablets Per Strip'] || 1);
+
                     await inventoryService.createBatch({
                         storeId,
                         drugId: drugId,
@@ -900,8 +903,8 @@ class OnboardingService {
                         quantity: item['Quantity'] || 0,
                         supplierId: supplierId,
                         location: item['Rack/Shelf'] || item['Rack'] || item['Shelf'],
-                        receivedUnit: item['Display Unit'] || item['Unit'] || 'Strip',
-                        tabletsPerStrip: parseInt(item['Tablets Per Strip'] || 1)
+                        receivedUnit: receivedUnit,
+                        tabletsPerStrip: tabletsPerStrip
                     }, userId);
                 }
                 successCount++;

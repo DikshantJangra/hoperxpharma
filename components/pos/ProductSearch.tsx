@@ -3,18 +3,14 @@
 import { useState, useEffect, useRef } from 'react';
 import { toast } from "sonner";
 import { FiSearch } from 'react-icons/fi';
-import { toast } from "sonner";
 import { BsUpcScan } from 'react-icons/bs';
-import { toast } from "sonner";
 import dynamic from 'next/dynamic';
-import { toast } from "sonner";
 
 // Dynamic import for panels
 const SubstituteFinder = dynamic(() => import('./SubstituteFinder'), { ssr: false });
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
-import { toast } from "sonner";
 import { formatStockQuantity, renderStockQuantity } from '@/lib/utils/stock-display';
-import { toast } from "sonner";
+import { useStoreSettings } from '@/hooks/useStoreSettings';
 
 interface Product {
   id: string;
@@ -61,6 +57,7 @@ export default function ProductSearch({ onAddProduct, searchFocus, setSearchFocu
   onScanClick?: () => void;
   storeId?: string;
 }) {
+  const { allowNegativeStock } = useStoreSettings();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Product[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -144,7 +141,7 @@ export default function ProductSearch({ onAddProduct, searchFocus, setSearchFocu
     } else if (e.key === 'Enter' && results.length > 0) {
       e.preventDefault();
       const selectedProduct = results[selectedIndex];
-      if (selectedProduct.totalStock > 0) {
+      if (selectedProduct.totalStock > 0 || allowNegativeStock) {
         handleAddProduct(selectedProduct);
       } else {
         setSelectedForAlternatives(selectedProduct);
@@ -155,19 +152,57 @@ export default function ProductSearch({ onAddProduct, searchFocus, setSearchFocu
     }
   };
 
-  const handleAddProduct = (product: Product) => {
+  const handleAddProduct = async (product: Product) => {
     // CRITICAL VALIDATION: Ensure batchId exists before adding to basket
     if (!product.batchId) {
-      console.error('❌ Cannot add product without batchId:', product);
-      // Show error toast if toast library is available
-      if (typeof window !== 'undefined' && (window as any).toast) {
-        (window as any).toast.error(`Cannot add ${product.name} - No batch data available. Please check inventory.`);
+      // If allowNegativeStock, try to auto-fetch a batch (including zero-stock batches)
+      if (allowNegativeStock) {
+        try {
+          setIsLoading(true);
+          const { inventoryApi } = await import('@/lib/api/inventory');
+          const response = await inventoryApi.getBatches({ drugId: product.id, minQuantity: 0 });
+          const rawBatches: any[] = Array.isArray(response) ? response : (response?.data || []);
+
+          // Filter out expired batches, sort by FEFO
+          const validBatches = rawBatches
+            .filter((b: any) => new Date(b.expiryDate) > new Date())
+            .sort((a: any, b: any) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
+
+          if (validBatches.length > 0) {
+            const batch = validBatches[0];
+            const enrichedProduct = {
+              ...product,
+              batchId: batch.id,
+              batchNumber: batch.batchNumber,
+              expiryDate: batch.expiryDate,
+              mrp: Number(batch.mrp),
+              stock: Number(batch.baseUnitQuantity || 0),
+              location: batch.location,
+            };
+            onAddProduct(enrichedProduct);
+            setQuery('');
+            setResults([]);
+            return;
+          } else {
+            toast.error(`No valid batches found for ${product.name}. Add at least one batch first.`);
+            return;
+          }
+        } catch (err) {
+          console.error('Failed to auto-fetch batch for negative stock:', err);
+          toast.error(`Failed to fetch batch for ${product.name}`);
+          return;
+        } finally {
+          setIsLoading(false);
+        }
       }
+
+      console.error('❌ Cannot add product without batchId:', product);
+      toast.error(`Cannot add ${product.name} - No batch data available. Please check inventory.`);
       return; // BLOCK addition to basket
     }
 
     // Additional validation: Ensure stock exists
-    if (!product.totalStock || product.totalStock <= 0) {
+    if (!allowNegativeStock && (!product.totalStock || product.totalStock <= 0)) {
       console.warn('⚠️ Product has no stock:', product);
       if (typeof window !== 'undefined' && (window as any).toast) {
         (window as any).toast.warning(`${product.name} is out of stock`);
@@ -280,7 +315,7 @@ export default function ProductSearch({ onAddProduct, searchFocus, setSearchFocu
             <div
               key={product.batchId ? `${product.id}-${product.batchId}` : product.id}
               onClick={() => {
-                if (product.totalStock > 0) {
+                if (product.totalStock > 0 || allowNegativeStock) {
                   handleAddProduct(product);
                 } else {
                   setSelectedForAlternatives(product);
@@ -323,7 +358,7 @@ export default function ProductSearch({ onAddProduct, searchFocus, setSearchFocu
                   </div>
                 </div>
                 <div className="ml-3">
-                  {product.totalStock > 0 ? (
+                  {product.totalStock > 0 || allowNegativeStock ? (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();

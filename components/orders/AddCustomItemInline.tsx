@@ -1135,7 +1135,6 @@ export default function AddCustomItemInline({
           imageSrc={rawImage}
           onCancel={() => setShowCropper(false)}
           onCropComplete={handleCroppedImage}
-          autoProcess={true}
         />
       )}
     </form>

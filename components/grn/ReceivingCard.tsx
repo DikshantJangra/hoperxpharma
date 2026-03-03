@@ -164,7 +164,6 @@ export default function ReceivingCard({
         setTransientSplits([...transientSplits, {
             receivedQty: 0,
             freeQty: 0,
-            receivedQty: '',
             packSize: lastSplit ? lastSplit.packSize : '1',
             unit: lastSplit ? lastSplit.unit : 'Unit',
             batchNumber: '',
@@ -427,11 +426,12 @@ export default function ReceivingCard({
                                                 freeQty: Number(x.freeQty) || 0,
                                                 mrp: Number(x.mrp) || 0,
                                                 unitPrice: Number(x.unitPrice) || 0,
-                                                discountPercent: Number(x.discountPercent) || 0,
                                                 discountType: x.discountType || 'BEFORE_GST',
                                                 gstPercent: Number(x.gstPercent) || 0,
                                                 manufacturerBarcode: x.manufacturerBarcode || '',
-                                                location: x.location || ''
+                                                location: x.location || '',
+                                                packSize: Number(x.packSize) || 1,
+                                                unit: x.unit || 'Unit'
                                             }));
                                             try { await onSplit(s); setIsEditingSplit(false); } catch (err) { }
                                         }

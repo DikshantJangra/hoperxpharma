@@ -130,13 +130,19 @@ const importInventory = async (tx, row, storeId) => {
         });
     }
 
+    const quantity = parseInt(row.quantity) || 0;
+    const tabletsPerStrip = drug.tabletsPerStrip || 1;
+    const baseUnitQuantity = quantity * tabletsPerStrip;
+
     // Create Batch
     await tx.inventoryBatch.create({
         data: {
             inventoryId: drug.id,
+            drugId: drug.id,
             batchNumber: row.batchNumber,
             expiryDate: new Date(row.expiryDate),
-            quantity: parseInt(row.quantity) || 0,
+            quantity: quantity,
+            baseUnitQuantity: baseUnitQuantity,
             mrp: parseFloat(row.mrp) || 0,
             purchasePrice: parseFloat(row.purchasePrice) || 0,
             supplierId

@@ -28,6 +28,7 @@ import PatientFormDrawer from '@/components/patients/PatientFormDrawer';
 // import { useMedicineMaster } from '@/contexts/MedicineMasterContext'; // Removed legacy lookup
 import { scanApi } from '@/lib/api/scan';
 // import { useKeyboardCommand } from '@/hooks/useKeyboardCommand'; // (kept as is)
+import { useStoreSettings } from '@/hooks/useStoreSettings';
 import { useKeyboardCommand } from '@/hooks/useKeyboardCommand';
 import dynamic from 'next/dynamic';
 
@@ -61,6 +62,7 @@ function NewSalePageContent() {
     const [activePrescription, setActivePrescription] = useState<any>(null);
     const [isLoadingRx, setIsLoadingRx] = useState(false);
     const [invoiceNumber, setInvoiceNumber] = useState('');
+    const { allowNegativeStock } = useStoreSettings();
     const [lastSaleId, setLastSaleId] = useState<string | null>(null); // Store sale ID for PDF printing
     const [shouldCreateRefill, setShouldCreateRefill] = useState(false); // Track if this sale should create a refill
     const [overallDiscount, setOverallDiscount] = useState<{ type: 'percentage' | 'amount' | null, value: number }>({ type: null, value: 0 });
@@ -859,29 +861,30 @@ function NewSalePageContent() {
 
                     // If prescription specifies a specific batch, use it directly
                     if (prescribedBatchId) {
-                        // Always fetch fresh batch status for the prescribed batch
-                        // item.batch might be stale from the prescription query
-                        console.log(`[Import] Checking fresh stock for prescribed batch: ${prescribedBatchId}`);
+                        console.log(`[Import] Fetching prescribed batch: ${prescribedBatchId}`);
                         const batchResponse = await inventoryApi.getBatches({ drugId: drugId, limit: 100 });
-                        // getBatches returns response.data which may be the array directly OR { data: [...] }
                         const batches = Array.isArray(batchResponse) ? batchResponse : ((batchResponse as any).data || (batchResponse as any).batches || []);
                         const prescribedBatch = batches.find((b: any) => b.id === prescribedBatchId);
 
-                        if (prescribedBatch && Number(prescribedBatch.baseUnitQuantity) > 0) {
-                            console.log(`[Import] Found prescribed batch with valid stock: ${prescribedBatch.baseUnitQuantity}`);
-                            const qtyToTake = Math.min(Number(item.quantityPrescribed) || 1, Number(prescribedBatch.baseUnitQuantity));
+                        console.log(`[Import] Batch lookup:`, { found: !!prescribedBatch, batchId: prescribedBatchId, batches: batches.length, allBatchIds: batches.map((b: any) => b.id) });
+
+                        if (prescribedBatch) {
+                            const batchStock = Number(prescribedBatch.baseUnitQuantity || prescribedBatch.quantityInStock || 0);
+                            console.log(`[Import] Found prescribed batch - Stock: ${batchStock}`);
+                            const qtyToTake = Math.min(Number(item.quantityPrescribed) || 1, batchStock);
 
                             newItems.push({
                                 id: item.drug.id,
+                                drugId: item.drug.id,
                                 name: item.drug.name,
                                 sku: item.drug.sku || item.drug.id,
                                 batchId: prescribedBatch.id,
                                 batchNumber: prescribedBatch.batchNumber,
                                 location: prescribedBatch.location,
                                 expiryDate: prescribedBatch.expiryDate,
-                                stock: Number(prescribedBatch.baseUnitQuantity),
+                                stock: batchStock,
                                 mrp: Number(prescribedBatch.mrp),
-                                qty: qtyToTake,
+                                qty: qtyToTake > 0 ? qtyToTake : Number(item.quantityPrescribed) || 1,
                                 discount: 0,
                                 gstRate: Number(item.drug.gstRate) || 5,
                                 type: 'RX',
@@ -892,104 +895,87 @@ function NewSalePageContent() {
                                 unitConfigurations: item.drug.unitConfigurations
                             });
 
-                            if (qtyToTake < (Number(item.quantityPrescribed) || 1)) {
-                                const shortage = (Number(item.quantityPrescribed) || 1) - qtyToTake;
+                            if (batchStock > 0 && qtyToTake < (Number(item.quantityPrescribed) || 1)) {
                                 substitutions.push({
                                     drug: item.drug.name,
-                                    reason: `Partial stock: Only ${qtyToTake} of ${item.quantityPrescribed} units available in prescribed batch ${prescribedBatch.batchNumber}`,
+                                    reason: `Partial stock: Only ${qtyToTake} of ${item.quantityPrescribed} units available`,
+                                    originalBatch: prescribedBatch.batchNumber,
+                                });
+                            } else if (batchStock === 0) {
+                                substitutions.push({
+                                    drug: item.drug.name,
+                                    reason: `Out of stock in prescribed batch ${prescribedBatch.batchNumber}`,
                                     originalBatch: prescribedBatch.batchNumber,
                                 });
                             }
 
-                            // Successfully used prescribed batch, skip FEFO
                             continue;
                         } else {
-                            console.log(`[Import] Prescribed batch ${prescribedBatchId} not found or 0 stock in current store. Fallback to FEFO.`);
-                            // Batch specified but not found or out of stock
+                            console.log(`[Import] Prescribed batch ${prescribedBatchId} not found. Fallback to FEFO.`);
                             substitutions.push({
                                 drug: item.drug.name,
-                                reason: "Prescribed batch not available or out of stock",
+                                reason: "Prescribed batch not found in inventory",
                             });
-                            // Fall through to FEFO logic to try finding another batch
                         }
-
                     }
 
-                    // If no batch specified or prescribed batch unavailable, use FEFO
-                    if (!prescribedBatchId || !newItems.find(ni => ni.id === item.drug.id && ni.batchId === prescribedBatchId)) {
-                        console.log(`[Import] Fetching batches for drug: ${drugId} (${item.drug.name})`);
-                        // Fetch batches for this drug
-                        let batchResponse = await inventoryApi.getBatches({ drugId: drugId, limit: 10, minQuantity: 0 }); // Allow 0 qty to find at least something
-                        // getBatches returns response.data which may be the array directly OR { data: [...] }
+                    // If no batch specified or prescribed batch not added, use FEFO
+                    if (!prescribedBatchId || !newItems.find(ni => ni.drugId === item.drug.id && ni.batchId === prescribedBatchId)) {
+                        console.log(`[Import] FEFO fallback for: ${item.drug.name}`);
+                        let batchResponse = await inventoryApi.getBatches({ drugId: drugId, limit: 50 });
                         let batches = Array.isArray(batchResponse) ? batchResponse : ((batchResponse as any).data || (batchResponse as any).batches || []);
-                        console.log(`[Import] Batches found for ${item.drug.name} (by ID):`, batches.length);
+                        console.log(`[Import] Batches:`, batches.length);
 
-                        // FALLBACK: If ID lookup failed (empty batches), try Name lookup (ID mismatch handling)
                         if (batches.length === 0 && item.drug.name) {
-                            console.log(`[Import] ID lookup failed for ${item.drug.name}. Trying name search fallback...`);
+                            console.log(`[Import] No batches by ID, trying name search...`);
                             try {
                                 const searchRes = await inventoryApi.searchForPOS(item.drug.name);
                                 const searchHits = (searchRes as any).success ? (searchRes as any).data : (searchRes as any);
 
                                 if (Array.isArray(searchHits) && searchHits.length > 0) {
-                                    // Filter for exact name match to be safe (case-insensitive)
-                                    const exactMatches = searchHits.filter((d: any) => d.name && d.name.toLowerCase() === item.drug.name.toLowerCase());
+                                    const exactMatches = searchHits.filter((d: any) => d.name?.toLowerCase() === item.drug.name.toLowerCase());
 
                                     if (exactMatches.length > 0) {
-                                        console.log(`[Import] Found ${exactMatches.length} matches by name for ${item.drug.name}`);
-
-                                        // Map search results (flattened Drug+Batch) to Batch-like objects expected by logic below
                                         batches = exactMatches.map(hit => ({
-                                            id: hit.batchId, // Use batchId as main ID for batch logic
-                                            drugId: hit.id,  // Local Drug ID
-                                            batchNumber: hit.batchNumber || 'N/A',
+                                            id: hit.batchId,
+                                            drugId: hit.id,
+                                            batchNumber: hit.batchNumber,
                                             expiryDate: hit.expiryDate,
                                             quantityInStock: hit.stock || hit.totalStock || 0,
                                             baseUnitQuantity: hit.stock || hit.totalStock || 0,
                                             mrp: hit.mrp,
                                             location: hit.location,
-
-                                            // Ensure we carry over correct drug ID for the new item creation
                                             drug: {
                                                 id: hit.id,
                                                 name: hit.name,
                                                 sku: hit.sku,
                                                 gstRate: hit.gstRate
                                             }
-                                        })).filter(b => b.id); // Filter out entries without batch ID
-
-                                        // Update drugId for subsequent logic to use the LOCAL drug ID
-                                        if (batches.length > 0 && batches[0].drugId) {
-                                            console.log(`[Import] Remapped drugId from ${drugId} to local ID ${batches[0].drugId}`);
-                                            // We can't easily change const drugId, but we can ensure newItems uses the ID from the batch
-                                            // The logic below uses `item.drug.id` for newItems.push. We need to override that.
-                                        }
+                                        })).filter(b => b.id && b.batchNumber && b.batchNumber !== 'N/A');
                                     }
                                 }
                             } catch (fallbackErr) {
-                                console.error('[Import] Fallback search failed:', fallbackErr);
+                                console.error('[Import] Name search failed:', fallbackErr);
                             }
                         }
 
-                        console.log(`[Import] Final batch list for processing:`, batches.length);
-
-                        // Try to find valid stock first
-                        const validBatches = Array.isArray(batches) ? batches.filter((b: any) => Number(b.quantityInStock) > 0) : [];
+                        const validBatches = batches.filter((b: any) => allowNegativeStock || Number(b.quantityInStock || b.baseUnitQuantity) > 0);
                         validBatches.sort((a: any, b: any) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
 
                         if (validBatches.length > 0) {
-                            console.log(`[Import] Found ${validBatches.length} valid batches with stock`);
+                            console.log(`[Import] Using ${validBatches.length} FEFO batches`);
                             let remainingQty = Number(item.quantityPrescribed) || 1;
 
                             for (const batch of validBatches) {
                                 if (remainingQty <= 0) break;
 
-                                const currentStock = Number(batch.baseUnitQuantity);
-                                const qtyToTake = Math.min(remainingQty, currentStock);
+                                const currentStock = Number(batch.baseUnitQuantity || batch.quantityInStock || 0);
+                                const qtyToTake = allowNegativeStock ? remainingQty : Math.min(remainingQty, currentStock);
 
                                 if (qtyToTake > 0) {
                                     newItems.push({
                                         id: batch.drug?.id || item.drug.id,
+                                        drugId: batch.drug?.id || item.drug.id,
                                         name: batch.drug?.name || item.drug.name,
                                         sku: batch.drug?.sku || item.drug.sku || item.drug.id,
                                         batchId: batch.id,
@@ -1000,7 +986,7 @@ function NewSalePageContent() {
                                         mrp: Number(batch.mrp),
                                         qty: qtyToTake,
                                         discount: 0,
-                                        gstRate: Number(batch.drug?.gstRate || item.drug.gstRate) || 5, // Default GST
+                                        gstRate: Number(batch.drug?.gstRate || item.drug.gstRate) || 5,
                                         type: 'RX',
                                         baseUnit: batch.drug?.baseUnit || item.drug.baseUnit,
                                         displayUnit: batch.drug?.displayUnit || item.drug.displayUnit,
@@ -1009,11 +995,10 @@ function NewSalePageContent() {
                                         unitConfigurations: item.drug.unitConfigurations
                                     });
 
-                                    // ... substitution tracking ...
-                                    if (prescribedBatchId && substitutions.findIndex(s => s.drug === item.drug.name) === -1) {
+                                    if (prescribedBatchId) {
                                         substitutions.push({
                                             drug: item.drug.name,
-                                            reason: 'Using FEFO batch',
+                                            reason: 'Using FEFO batch instead of prescribed',
                                             newBatch: batch.batchNumber
                                         });
                                     }
@@ -1025,26 +1010,25 @@ function NewSalePageContent() {
                             if (remainingQty > 0) {
                                 substitutions.push({
                                     drug: item.drug.name,
-                                    reason: `Insufficient stock: Missing ${remainingQty} units`,
+                                    reason: `Insufficient stock: ${remainingQty} units short`,
                                 });
                             }
-                        } else {
-                            console.log(`[Import] No valid stock found. All batches:`, batches);
-                            // NO VALID STOCK FOUND - Add first available batch (even if 0) to show item in POS
+                        } else if (batches.length > 0) {
                             const anyBatch = batches[0];
-                            if (anyBatch) {
-                                console.log(`[Import] Using fallback batch (0 stock):`, anyBatch.batchNumber);
+                            if (anyBatch?.batchNumber && anyBatch.batchNumber !== 'N/A') {
+                                console.log(`[Import] Adding out-of-stock batch:`, anyBatch.batchNumber);
                                 newItems.push({
                                     id: anyBatch.drug?.id || anyBatch.drugId || item.drug.id,
+                                    drugId: anyBatch.drug?.id || anyBatch.drugId || item.drug.id,
                                     name: anyBatch.drug?.name || item.drug.name,
                                     sku: item.drug.sku || item.drug.id,
                                     batchId: anyBatch.id,
                                     batchNumber: anyBatch.batchNumber,
                                     location: anyBatch.location,
                                     expiryDate: anyBatch.expiryDate,
-                                    stock: Number(anyBatch.baseUnitQuantity),
+                                    stock: 0,
                                     mrp: Number(anyBatch.mrp),
-                                    qty: Number(item.quantityPrescribed) || 1, // Show requested
+                                    qty: Number(item.quantityPrescribed) || 1,
                                     discount: 0,
                                     gstRate: Number(anyBatch.drug?.gstRate || item.drug.gstRate) || 5,
                                     type: 'RX',
@@ -1056,9 +1040,10 @@ function NewSalePageContent() {
                                 });
                                 missingBatches.push(`${item.drug?.name} (Out of Stock)`);
                             } else {
-                                console.log(`[Import] No batches exist at all for ${item.drug.name}`);
-                                missingBatches.push(item.drug?.name || 'Unknown Drug');
+                                missingBatches.push(item.drug?.name || 'Unknown');
                             }
+                        } else {
+                            missingBatches.push(item.drug?.name || 'Unknown');
                         }
                     }
                 } catch (err) {
@@ -1584,6 +1569,7 @@ function NewSalePageContent() {
                             setShowBatchModal(false);
                             setPendingProduct(null);
                         }}
+                        allowNegativeStock={allowNegativeStock}
                     />
                 )}
                 {showCustomerModal && (

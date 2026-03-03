@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
+import { useStoreSettings } from '@/hooks/useStoreSettings';
 import { FiUser, FiCreditCard, FiSmartphone, FiDollarSign, FiUserPlus, FiClock, FiSearch, FiX, FiCheck, FiAlertCircle } from 'react-icons/fi';
 import { BsWallet2 } from 'react-icons/bs';
 import ProcessingLoader from './animations/ProcessingLoader';
@@ -25,6 +26,7 @@ export default function PaymentPanel({
   onDispenseForChange,
   onSaveDraft
 }: any) {
+  const { allowNegativeStock } = useStoreSettings();
   const [invoiceType, setInvoiceType] = useState<'GST_INVOICE' | 'ESTIMATE'>('GST_INVOICE');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card' | 'upi' | 'wallet' | 'credit'>('cash');
   const [isPayLaterMode, setIsPayLaterMode] = useState(false);
@@ -366,7 +368,7 @@ export default function PaymentPanel({
   };
 
   // Add check for out-of-stock items
-  const hasOutOfStockItems = basketItems.some((item: any) => {
+  const hasOutOfStockItems = !allowNegativeStock && basketItems.some((item: any) => {
     const stock = Number(item.stock) || Number(item.totalStock) || 0;
     return isNaN(stock) || stock <= 0;
   });
@@ -384,9 +386,9 @@ export default function PaymentPanel({
       return;
     }
 
-    const stockIssues = basketItems.filter((item: any) =>
+    const stockIssues = !allowNegativeStock ? basketItems.filter((item: any) =>
       item.qty > (item.stock || item.totalStock || 0)
-    );
+    ) : [];
 
     if (stockIssues.length > 0) {
       const itemNames = stockIssues.map((item: any) => item.name).join(', ');

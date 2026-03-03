@@ -313,7 +313,20 @@ export default function OrderDetailsPage() {
                                                     <td className="px-6 py-4 text-right text-sm text-gray-900">
                                                         {item.mrp ? formatCurrency(item.mrp) : '-'}
                                                     </td>
-                                                    <td className="px-6 py-4 text-right text-sm text-gray-900">{formatCurrency(item.unitPrice)}</td>
+                                                    <td className="px-6 py-4 text-right text-sm text-gray-900">
+                                                        {(() => {
+                                                            const rawRate = Number(item.unitPrice || 0);
+                                                            const gstPercent = Number(item.gstPercent || 0);
+                                                            const isInclusive = item.isGstInclusive || false;
+                                                            const exclusiveRate = isInclusive && gstPercent > 0 ? rawRate / (1 + gstPercent / 100) : rawRate;
+                                                            return (
+                                                                <div>
+                                                                    {formatCurrency(exclusiveRate)}
+                                                                    {isInclusive && <div className="text-[10px] text-emerald-600 font-medium mt-0.5 whitespace-nowrap">Inc: {formatCurrency(rawRate)}</div>}
+                                                                </div>
+                                                            );
+                                                        })()}
+                                                    </td>
 
                                                     {/* Discount Cell */}
                                                     <td className="px-6 py-4 text-right text-sm">
@@ -332,12 +345,17 @@ export default function OrderDetailsPage() {
                                                                     <div className="text-xs text-gray-500">
                                                                         {(() => {
                                                                             const qty = item.receivedQty || 0;
-                                                                            const rate = item.unitPrice || 0;
+                                                                            const rawRate = item.unitPrice || 0;
+                                                                            const gstPercent = item.gstPercent || 0;
+                                                                            const rate = item.isGstInclusive && gstPercent > 0
+                                                                                ? rawRate / (1 + gstPercent / 100)
+                                                                                : rawRate;
+
                                                                             const gross = qty * rate;
                                                                             let discAmt = 0;
                                                                             if (item.discountType === 'AFTER_GST') {
                                                                                 // Approx logic for display
-                                                                                const tax = gross * ((item.gstPercent || 0) / 100);
+                                                                                const tax = gross * (gstPercent / 100);
                                                                                 discAmt = (gross + tax) * (item.discountPercent / 100);
                                                                             } else {
                                                                                 discAmt = gross * (item.discountPercent / 100);
@@ -434,7 +452,20 @@ export default function OrderDetailsPage() {
                                             </td>
                                             <td className="px-6 py-4 text-right text-sm text-gray-900">{item.quantity}</td>
                                             <td className="px-6 py-4 text-right text-sm text-gray-900">-</td>
-                                            <td className="px-6 py-4 text-right text-sm text-gray-900">{formatCurrency(item.unitPrice)}</td>
+                                            <td className="px-6 py-4 text-right text-sm text-gray-900">
+                                                {(() => {
+                                                    const rawRate = Number(item.unitPrice || 0);
+                                                    const gstPercent = Number(item.gstPercent || 0);
+                                                    const isInclusive = (item as any).isGstInclusive || false;
+                                                    const exclusiveRate = isInclusive && gstPercent > 0 ? rawRate / (1 + gstPercent / 100) : rawRate;
+                                                    return (
+                                                        <div>
+                                                            {formatCurrency(exclusiveRate)}
+                                                            {isInclusive && <div className="text-[10px] text-emerald-600 font-medium mt-0.5 whitespace-nowrap">Inc: {formatCurrency(rawRate)}</div>}
+                                                        </div>
+                                                    );
+                                                })()}
+                                            </td>
                                             <td className="px-6 py-4 text-right text-sm text-gray-900">{item.gstPercent || 0}%</td>
                                             <td className="px-6 py-4 text-right text-sm font-medium text-gray-900">
                                                 {formatCurrency(
@@ -712,10 +743,15 @@ export default function OrderDetailsPage() {
                                                                         const rate = item.gstPercent || 0;
                                                                         if (!breakdown[rate]) breakdown[rate] = { taxable: 0, tax: 0 };
 
-                                                                        const unitPrice = Number(item.unitPrice || 0);
+                                                                        const rawUnitPrice = Number(item.unitPrice || 0);
                                                                         const qty = Number(item.receivedQty || 0);
                                                                         const discountPercent = Number(item.discountPercent || 0);
                                                                         const discountType = item.discountType || 'BEFORE_GST';
+                                                                        const isGstInclusive = item.isGstInclusive || false;
+
+                                                                        const unitPrice = isGstInclusive && rate > 0
+                                                                            ? rawUnitPrice / (1 + rate / 100)
+                                                                            : rawUnitPrice;
 
                                                                         const gross = qty * unitPrice;
                                                                         let taxable = 0;
@@ -759,7 +795,13 @@ export default function OrderDetailsPage() {
                                                     const unitPrice = Number(item.unitPrice || 0);
                                                     const discountPercent = Number(item.discountPercent || 0);
                                                     const gstPercent = Number(item.gstPercent || 0);
-                                                    const gross = qty * unitPrice * (1 - discountPercent / 100);
+                                                    const isInclusive = (item as any).isGstInclusive || false;
+
+                                                    const effectiveUnitPrice = isInclusive && gstPercent > 0
+                                                        ? unitPrice / (1 + gstPercent / 100)
+                                                        : unitPrice;
+
+                                                    const gross = qty * effectiveUnitPrice * (1 - discountPercent / 100);
                                                     subtotal += gross;
                                                     taxAmount += gross * gstPercent / 100;
                                                 }

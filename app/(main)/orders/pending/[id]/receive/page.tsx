@@ -529,11 +529,16 @@ export default function ReceiveShipmentPage() {
 
             const receivedQty = parseFloat(item.receivedQty) || 0;
             const freeQty = parseFloat(item.freeQty) || 0;
-            const unitPrice = parseFloat(item.unitPrice) || 0;
+            const rawUnitPrice = parseFloat(item.unitPrice) || 0;
             const packSize = parseFloat(item.packSize) || 1;
             const discountPercent = parseFloat(item.discountPercent) || 0;
             const gstPercent = parseFloat(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
+            const isGstInclusive = item.isGstInclusive || (po?.items?.find((pi: any) => pi.id === item.poItemId)?.isGstInclusive) || false;
+
+            const unitPrice = isGstInclusive && gstPercent > 0
+                ? rawUnitPrice / (1 + gstPercent / 100)
+                : rawUnitPrice;
 
             const itemGross = receivedQty * unitPrice;
             grossAmount += itemGross;
@@ -593,7 +598,7 @@ export default function ReceiveShipmentPage() {
                 expiryDate: item.expiryDate,
                 receivedQty,
                 freeQty,
-                unitPrice,
+                unitPrice: rawUnitPrice,
                 mrp: item.mrp,
                 discountPercent,
                 gstPercent,

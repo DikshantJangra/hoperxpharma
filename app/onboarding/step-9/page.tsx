@@ -126,10 +126,16 @@ export default function Step9Page() {
     };
 
     const handleClearResult = (type: string) => {
+        // Reset local UI state
         setTypeStates(prev => ({
             ...prev,
             [type]: { ...initialTypeState }
         }));
+        // Also clear from onboarding context so it's not submitted on completion
+        const importKey = type.toLowerCase() as 'inventory' | 'patients' | 'suppliers' | 'sales';
+        updateImports({
+            [importKey]: { uploaded: false, count: 0, data: [] }
+        });
     };
 
     const togglePreview = (type: string) => {
