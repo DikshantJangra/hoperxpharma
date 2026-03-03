@@ -227,21 +227,27 @@ class GRNService {
         const discountPercent = details.discountPercent !== undefined ? details.discountPercent : item.discountPercent;
         const discountType = details.discountType !== undefined ? details.discountType : (item.discountType || 'BEFORE_GST');
         const gstPercent = details.gstPercent !== undefined ? details.gstPercent : item.gstPercent;
+        const isGstInclusive = details.isGstInclusive !== undefined ? details.isGstInclusive : (item.isGstInclusive || false);
         const manufacturerBarcode = details.manufacturerBarcode !== undefined ? details.manufacturerBarcode : item.manufacturerBarcode;
+
+        // If unit price is GST-inclusive, back-calculate to get pre-GST price
+        const effectiveUnitPrice = isGstInclusive && gstPercent > 0
+            ? unitPrice / (1 + gstPercent / 100)
+            : unitPrice;
 
         // Calculate line total based on discount type
         let lineTotal;
 
         if (discountType === 'AFTER_GST') {
             // After GST: Apply discount on (amount + GST)
-            const grossAmount = receivedQty * unitPrice;
+            const grossAmount = receivedQty * effectiveUnitPrice;
             const taxAmount = grossAmount * (gstPercent / 100);
             const subtotalWithTax = grossAmount + taxAmount;
             const discountAmount = subtotalWithTax * ((discountPercent || 0) / 100);
             lineTotal = subtotalWithTax - discountAmount;
         } else {
             // Before GST (default): Apply discount first, then GST
-            const netAmount = receivedQty * unitPrice * (1 - (discountPercent || 0) / 100);
+            const netAmount = receivedQty * effectiveUnitPrice * (1 - (discountPercent || 0) / 100);
             const taxAmount = netAmount * (gstPercent / 100);
             lineTotal = netAmount + taxAmount;
         }
@@ -680,20 +686,23 @@ class GRNService {
             const discountPercent = Number(item.discountPercent) || 0;
             const gstPercent = Number(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
+            const isGstInclusive = item.isGstInclusive || false;
 
-            const grossAmount = receivedQty * unitPrice;
+            // If unit price is GST-inclusive, back-calculate the pre-GST price first
+            const effectiveUnitPrice = isGstInclusive && gstPercent > 0
+                ? unitPrice / (1 + gstPercent / 100)
+                : unitPrice;
+
+            const grossAmount = receivedQty * effectiveUnitPrice;
 
             if (discountType === 'AFTER_GST') {
                 // After GST: Tax is on Gross. Discount is on (Gross + Tax).
                 const tax = grossAmount * (gstPercent / 100);
                 const grossWithTax = grossAmount + tax;
                 const discount = grossWithTax * (discountPercent / 100);
-                const itemTotal = grossWithTax - discount;
 
-                // For totals, we need to separate base and tax
-                // Since discount is on total, we distribute it back to taxable and tax
-                const taxable = grossAmount;
-                const netTaxable = taxable * (1 - discountPercent / 100);
+                // Distribute discount proportionally across taxable and tax
+                const netTaxable = grossAmount * (1 - discountPercent / 100);
                 const netTax = tax * (1 - discountPercent / 100);
 
                 subtotal += netTaxable;

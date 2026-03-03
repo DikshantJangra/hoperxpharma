@@ -121,22 +121,32 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
         currency: existingPO.currency || 'INR',
         lines: (existingPO.items || []).map((item: any) => {
           const gstRate = Number(item.gstPercent) || 0;
-          const storedLineTotal = Number(item.lineTotal) || 0;
-          // lineTotal in DB is GST-inclusive (qty * unitPrice * (1-disc%) * (1 + gst%))
-          // Back-calculate pre-GST lineNet so tax isn't double-applied in calculateTaxBreakdown
-          const lineNet = gstRate > 0 ? storedLineTotal / (1 + gstRate / 100) : storedLineTotal;
+          const qty = Number(item.quantity) || 0;
+          const unitPrice = Number(item.unitPrice) || 0;
+          const discountPercent = Number(item.discountPercent || 0);
+          const isGstInclusive = item.isGstInclusive || false;
+
+          // Always re-derive lineNet from first principles to avoid accumulated rounding errors
+          // gross = qty * price * (1 - disc%)
+          const gross = qty * unitPrice * (1 - discountPercent / 100);
+          // If inclusive, lineNet (pre-GST taxable) = gross / (1 + gst%)
+          // If exclusive, lineNet = gross (GST is added on top)
+          const lineNet = isGstInclusive && gstRate > 0
+            ? gross / (1 + gstRate / 100)
+            : gross;
+
           return {
             lineId: item.id,
             drugId: item.drugId,
             description: item.drug?.name || item.drugId,
             packUnit: item.packUnit || 'Strip',
-            packSize: item.packSize || 10,
-            qty: item.quantity,
+            packSize: item.packSize ? Number(item.packSize) : 1,
+            qty,
             unit: (item.packUnit || 'Strip').toLowerCase(),
-            pricePerUnit: Number(item.unitPrice),
-            discountPercent: Number(item.discountPercent || 0),
+            pricePerUnit: unitPrice,
+            discountPercent,
             gstPercent: gstRate,
-            isGstInclusive: item.isGstInclusive || false,
+            isGstInclusive,
             lineNet,
           };
         }),
@@ -467,7 +477,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
             description: item.name,
             qty: 1,
             packUnit: item.packUnit || 'Strip',
-            packSize: item.packSize || 10,
+            packSize: item.packSize ? Number(item.packSize) : 1,
             unit: 'strip',
             pricePerUnit: item.purchaseRate || 0,
             gstPercent: item.gstRate || 12,

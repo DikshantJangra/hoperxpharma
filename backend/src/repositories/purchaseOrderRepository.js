@@ -273,27 +273,43 @@ class PurchaseOrderRepository {
 
             // Transform items to match Prisma schema
             const poItems = await Promise.all(
-                itemsWithValidDrugs.map((item) =>
-                    tx.purchaseOrderItem.create({
+                itemsWithValidDrugs.map((item) => {
+                    const qty = item.quantity || item.qty || 0;
+                    const unitPrice = Number(item.unitPrice || item.pricePerUnit || 0);
+                    const discountPercent = Number(item.discountPercent || item.discount || 0);
+                    const gstPercent = Number(item.gstRate || item.gstPercent || 0);
+                    const isGstInclusive = item.isGstInclusive || false;
+
+                    // Calculate gross amount (qty × price × (1 - disc%))
+                    const gross = qty * unitPrice * (1 - discountPercent / 100);
+                    // lineNet = pre-GST taxable amount
+                    const lineNet = isGstInclusive && gstPercent > 0
+                        ? gross / (1 + gstPercent / 100)
+                        : gross;
+                    // lineTotal = lineNet + GST
+                    const lineTotal = lineNet + (lineNet * gstPercent / 100);
+
+                    return tx.purchaseOrderItem.create({
                         data: {
                             poId: po.id,
                             drugId: item.drugId,
-                            quantity: item.quantity || item.qty,  // Both formats supported
-                            unitPrice: item.unitPrice || item.pricePerUnit,
-                            discountPercent: item.discountPercent || item.discount || 0,
-                            gstPercent: item.gstRate || item.gstPercent,
-                            packUnit: item.packUnit || 'unit',
+                            quantity: qty,
+                            unitPrice,
+                            discountPercent,
+                            gstPercent,
+                            packUnit: item.packUnit || 'Strip',
                             packSize: item.packSize || 1,
-                            isGstInclusive: item.isGstInclusive || false,
-                            lineTotal: item.totalAmount || item.lineNet || 0,
+                            isGstInclusive,
+                            lineTotal: Math.round(lineTotal * 100) / 100,
                         },
-                    })
-                )
+                    });
+                })
             );
 
             return { po, items: poItems };
         });
     }
+
 
     /**
      * Update purchase order and items
@@ -353,27 +369,40 @@ class PurchaseOrderRepository {
 
             // Create new items with validated drugIds
             const poItems = await Promise.all(
-                itemsWithValidDrugs.map((item) =>
-                    tx.purchaseOrderItem.create({
+                itemsWithValidDrugs.map((item) => {
+                    const qty = item.quantity || item.qty || 0;
+                    const unitPrice = Number(item.unitPrice || item.pricePerUnit || 0);
+                    const discountPercent = Number(item.discountPercent || item.discount || 0);
+                    const gstPercent = Number(item.gstRate || item.gstPercent || 0);
+                    const isGstInclusive = item.isGstInclusive || false;
+
+                    const gross = qty * unitPrice * (1 - discountPercent / 100);
+                    const lineNet = isGstInclusive && gstPercent > 0
+                        ? gross / (1 + gstPercent / 100)
+                        : gross;
+                    const lineTotal = lineNet + (lineNet * gstPercent / 100);
+
+                    return tx.purchaseOrderItem.create({
                         data: {
                             poId: po.id,
                             drugId: item.drugId,
-                            quantity: item.quantity || item.qty || 1,
-                            unitPrice: item.unitPrice || item.pricePerUnit || 0,
-                            discountPercent: item.discountPercent || item.discount || 0,
-                            gstPercent: item.gstRate || item.gstPercent || 0,
+                            quantity: qty,
+                            unitPrice,
+                            discountPercent,
+                            gstPercent,
                             packUnit: item.packUnit || 'Strip',
                             packSize: item.packSize || 1,
-                            isGstInclusive: item.isGstInclusive || false,
-                            lineTotal: item.totalAmount || item.lineNet || item.lineTotal || 0,
+                            isGstInclusive,
+                            lineTotal: Math.round(lineTotal * 100) / 100,
                         },
-                    })
-                )
+                    });
+                })
             );
 
             return { po, items: poItems };
         });
     }
+
 
     /**
      * Update PO status

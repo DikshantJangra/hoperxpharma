@@ -51,7 +51,7 @@ export default function ReceivingCard({
             const baseSplit = {
                 unit: item.unit || item.packUnit || 'Strip',
                 packSize: item.packSize || '1',
-                packQty: '', // Reset packQty so they can enter new logic
+                receivedQty: '', // Reset receivedQty so they can enter new logic
                 batchNumber: item.batchNumber || '',
                 expiryDate: item.expiryDate || '',
                 expiryInput: formatToMMYYYY(item.expiryDate),
@@ -114,21 +114,16 @@ export default function ReceivingCard({
             return;
         }
         let finalValue = value;
-        if (['freeQty', 'mrp', 'unitPrice', 'discountPercent', 'gstPercent', 'packQty', 'packSize'].includes(field)) {
+        if (['freeQty', 'mrp', 'unitPrice', 'discountPercent', 'gstPercent', 'receivedQty', 'packSize'].includes(field)) {
             if (value === '' || value === null || value === undefined) finalValue = field === 'packSize' ? '1' : 0;
             else {
-                const parsed = ['freeQty', 'mrp', 'unitPrice', 'discountPercent', 'gstPercent', 'packQty', 'packSize'].includes(field) ? parseFloat(value) : value;
+                const parsed = ['freeQty', 'mrp', 'unitPrice', 'discountPercent', 'gstPercent', 'receivedQty', 'packSize'].includes(field) ? parseFloat(value) : value;
                 finalValue = Math.max(0, isNaN(parsed as any) ? 0 : parsed);
             }
         }
 
         const updates: any = { [field]: finalValue };
 
-        // Standardize: receivedQty stores Parent Units (e.g. Strips/Boxes) to match orderedQty
-        if (field === 'packQty' || field === 'packSize') {
-            const pQty = field === 'packQty' ? finalValue : (item.packQty || 0);
-            updates.receivedQty = (Number(pQty) || 0);
-        }
         // Sync unit → packUnit (DB field name)
         if (field === 'unit') {
             updates.packUnit = finalValue;
@@ -144,10 +139,10 @@ export default function ReceivingCard({
             return;
         }
         let finalValue = value;
-        if (['receivedQty', 'freeQty', 'mrp', 'unitPrice', 'discountPercent', 'gstPercent', 'packQty', 'packSize'].includes(field)) {
+        if (['receivedQty', 'freeQty', 'mrp', 'unitPrice', 'discountPercent', 'gstPercent', 'receivedQty', 'packSize'].includes(field)) {
             if (value === '' || value === null || value === undefined) finalValue = field === 'packSize' ? '1' : 0;
             else {
-                const parsed = ['receivedQty', 'freeQty', 'packQty', 'packSize'].includes(field) ? parseInt(value) : parseFloat(value);
+                const parsed = ['receivedQty', 'freeQty', 'receivedQty', 'packSize'].includes(field) ? parseInt(value) : parseFloat(value);
                 finalValue = Math.max(0, isNaN(parsed) ? 0 : parsed);
             }
         }
@@ -155,8 +150,8 @@ export default function ReceivingCard({
         const updatedSplit = { ...newSplits[index], [field]: finalValue };
 
         // Standardize: receivedQty stores Parent Units (e.g. Stips/Boxes) to match orderedQty
-        if (field === 'packQty' || field === 'packSize') {
-            const pQty = field === 'packQty' ? finalValue : (updatedSplit.packQty || 0);
+        if (field === 'receivedQty' || field === 'packSize') {
+            const pQty = field === 'receivedQty' ? finalValue : (updatedSplit.receivedQty || 0);
             updatedSplit.receivedQty = (Number(pQty) || 0);
         }
 
@@ -169,7 +164,7 @@ export default function ReceivingCard({
         setTransientSplits([...transientSplits, {
             receivedQty: 0,
             freeQty: 0,
-            packQty: '',
+            receivedQty: '',
             packSize: lastSplit ? lastSplit.packSize : '1',
             unit: lastSplit ? lastSplit.unit : 'Unit',
             batchNumber: '',
@@ -334,8 +329,8 @@ export default function ReceivingCard({
                                                     <Label className="text-[10px] text-blue-500 font-bold uppercase tracking-widest ml-1">Received Quantity ({split.unit || 'Units'})</Label>
                                                     <input
                                                         type="number"
-                                                        value={split.packQty || ''}
-                                                        onChange={(e) => updateSplit(idx, 'packQty', e.target.value)}
+                                                        value={split.receivedQty || ''}
+                                                        onChange={(e) => updateSplit(idx, 'receivedQty', e.target.value)}
                                                         className="w-full h-10 px-3 text-base font-bold text-blue-600 bg-blue-50/30 border border-blue-100 rounded-xl outline-none text-center focus:bg-white focus:border-blue-500"
                                                         placeholder="0"
                                                     />
@@ -494,8 +489,8 @@ export default function ReceivingCard({
                                                 <Label className="text-xs font-semibold text-gray-700">Quantity ({item.unit || item.packUnit || 'Strips'})</Label>
                                                 <input
                                                     type="number"
-                                                    value={item.packQty || ''}
-                                                    onChange={(e) => handleFieldChange('packQty', e.target.value)}
+                                                    value={item.receivedQty || ''}
+                                                    onChange={(e) => handleFieldChange('receivedQty', e.target.value)}
                                                     className="w-full h-10 px-3 text-sm font-semibold bg-white border border-gray-200 rounded-xl text-center focus:border-blue-500 outline-none"
                                                     placeholder="0"
                                                 />

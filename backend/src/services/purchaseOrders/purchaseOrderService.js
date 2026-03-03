@@ -94,21 +94,53 @@ class PurchaseOrderService {
     }
 
     /**
+     * Calculate PO totals from items (authoritative server-side calculation)
+     */
+    _calculatePOTotals(items) {
+        let subtotal = 0;
+        let taxAmount = 0;
+
+        for (const item of items) {
+            const qty = Number(item.quantity || item.qty || 0);
+            const unitPrice = Number(item.unitPrice || item.pricePerUnit || 0);
+            const discountPercent = Number(item.discountPercent || item.discount || 0);
+            const gstPercent = Number(item.gstRate || item.gstPercent || 0);
+            const isGstInclusive = item.isGstInclusive || false;
+
+            const gross = qty * unitPrice * (1 - discountPercent / 100);
+            const lineNet = isGstInclusive && gstPercent > 0
+                ? gross / (1 + gstPercent / 100)
+                : gross;
+            const lineTax = lineNet * gstPercent / 100;
+
+            subtotal += lineNet;
+            taxAmount += lineTax;
+        }
+
+        subtotal = Math.round(subtotal * 100) / 100;
+        taxAmount = Math.round(taxAmount * 100) / 100;
+        const total = Math.round((subtotal + taxAmount) * 100) / 100;
+
+        return { subtotal, taxAmount, total };
+    }
+
+    /**
      * Create purchase order
      */
     async createPO(poData) {
         const { items, ...poInfo } = poData;
+
+        // Recalculate totals server-side (authoritative)
+        const totals = this._calculatePOTotals(items);
 
         // Generate PO number
         const poNumber = await purchaseOrderRepository.generatePONumber(poInfo.storeId);
 
         // Create PO
         const result = await purchaseOrderRepository.createPO(
-            { ...poInfo, poNumber, status: 'DRAFT' },
+            { ...poInfo, ...totals, poNumber, status: 'DRAFT' },
             items
         );
-
-        // logger.info(`Purchase order created: ${poNumber} - Total: ${poInfo.total}`);
 
         return {
             ...result.po,
@@ -133,10 +165,13 @@ class PurchaseOrderService {
             throw ApiError.badRequest('Only draft purchase orders can be updated');
         }
 
+        // Recalculate totals server-side if items are being updated
+        const totals = items ? this._calculatePOTotals(items) : {};
+
         // Update PO
         const result = await purchaseOrderRepository.updatePO(
             id,
-            poInfo,
+            { ...poInfo, ...totals },
             items
         );
 
@@ -147,6 +182,7 @@ class PurchaseOrderService {
             items: result.items,
         };
     }
+
 
     /**
      * Approve purchase order

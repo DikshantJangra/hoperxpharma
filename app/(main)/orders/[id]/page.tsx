@@ -438,8 +438,17 @@ export default function OrderDetailsPage() {
                                             <td className="px-6 py-4 text-right text-sm text-gray-900">{item.gstPercent || 0}%</td>
                                             <td className="px-6 py-4 text-right text-sm font-medium text-gray-900">
                                                 {formatCurrency(
-                                                    item.total ||
-                                                    (item.quantity * item.unitPrice * (1 - (item.discountPercent || 0) / 100) * (1 + (item.gstPercent || 0) / 100))
+                                                    (item as any).lineTotal ||
+                                                    (() => {
+                                                        const qty = Number(item.quantity || 0);
+                                                        const price = Number(item.unitPrice || 0);
+                                                        const disc = Number(item.discountPercent || 0);
+                                                        const gst = Number(item.gstPercent || 0);
+                                                        const isInclusive = (item as any).isGstInclusive || false;
+                                                        const gross = qty * price * (1 - disc / 100);
+                                                        const net = isInclusive && gst > 0 ? gross / (1 + gst / 100) : gross;
+                                                        return net + net * gst / 100;
+                                                    })()
                                                 )}
                                             </td>
                                         </tr>
@@ -740,22 +749,40 @@ export default function OrderDetailsPage() {
                                             </div>
                                         </>
                                     ) : (
-                                        // PO Summary
+                                        // PO Summary - Recalculate from items for accuracy
                                         <>
-                                            <div className="flex justify-between text-gray-600">
-                                                <span>Subtotal</span>
-                                                <span className="font-medium">{formatCurrency(order.subtotal)}</span>
-                                            </div>
-                                            <div className="flex justify-between text-gray-600">
-                                                <span>Tax (GST)</span>
-                                                <span className="font-medium">+{formatCurrency(order.taxAmount)}</span>
-                                            </div>
-                                            <div className="border-t border-gray-200 pt-4 mt-4">
-                                                <div className="flex justify-between items-end">
-                                                    <span className="text-base font-bold text-gray-900">Total Amount</span>
-                                                    <span className="text-2xl font-bold text-gray-900">{formatCurrency(order.total)}</span>
-                                                </div>
-                                            </div>
+                                            {(() => {
+                                                let subtotal = 0;
+                                                let taxAmount = 0;
+                                                for (const item of order.items) {
+                                                    const qty = Number(item.quantity || 0);
+                                                    const unitPrice = Number(item.unitPrice || 0);
+                                                    const discountPercent = Number(item.discountPercent || 0);
+                                                    const gstPercent = Number(item.gstPercent || 0);
+                                                    const gross = qty * unitPrice * (1 - discountPercent / 100);
+                                                    subtotal += gross;
+                                                    taxAmount += gross * gstPercent / 100;
+                                                }
+                                                const total = subtotal + taxAmount;
+                                                return (
+                                                    <>
+                                                        <div className="flex justify-between text-gray-600">
+                                                            <span>Taxable Subtotal</span>
+                                                            <span className="font-medium">{formatCurrency(subtotal)}</span>
+                                                        </div>
+                                                        <div className="flex justify-between text-gray-600">
+                                                            <span>Tax (GST)</span>
+                                                            <span className="font-medium text-red-600">+{formatCurrency(taxAmount)}</span>
+                                                        </div>
+                                                        <div className="border-t border-gray-200 pt-4 mt-4">
+                                                            <div className="flex justify-between items-end">
+                                                                <span className="text-base font-bold text-gray-900">Total Amount</span>
+                                                                <span className="text-2xl font-bold text-gray-900">{formatCurrency(total)}</span>
+                                                            </div>
+                                                        </div>
+                                                    </>
+                                                );
+                                            })()}
                                         </>
                                     )}
                                 </div>
