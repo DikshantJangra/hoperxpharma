@@ -30,6 +30,7 @@ export default function BatchSplitModal({ item, drugName, onSplit, onClose }: Ba
             discountPercent: item.discountPercent,
             discountType: item.discountType || 'BEFORE_GST',
             gstPercent: item.gstPercent,
+            isGstInclusive: item.isGstInclusive || false,
             manufacturerBarcode: item.manufacturerBarcode || ''
         },
         {
@@ -43,6 +44,7 @@ export default function BatchSplitModal({ item, drugName, onSplit, onClose }: Ba
             discountPercent: item.discountPercent,
             discountType: item.discountType || 'BEFORE_GST',
             gstPercent: item.gstPercent,
+            isGstInclusive: item.isGstInclusive || false,
             manufacturerBarcode: item.manufacturerBarcode || ''
         }
     ]);
@@ -112,6 +114,7 @@ export default function BatchSplitModal({ item, drugName, onSplit, onClose }: Ba
             discountPercent: item.discountPercent,
             discountType: item.discountType || 'BEFORE_GST',
             gstPercent: item.gstPercent,
+            isGstInclusive: item.isGstInclusive || false,
             manufacturerBarcode: item.manufacturerBarcode || ''
         }]);
     };
@@ -298,6 +301,34 @@ export default function BatchSplitModal({ item, drugName, onSplit, onClose }: Ba
                                                 onChange={(e) => updateSplit(index, 'mrp', parseFloat(e.target.value) || 0)}
                                                 className="w-full h-11 px-4 bg-gray-50 border-2 border-transparent rounded-xl font-bold focus:bg-white focus:border-blue-500 transition-all outline-none"
                                             />
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 ml-1">GST Type</label>
+                                        <div className="flex gap-2">
+                                            <button
+                                                type="button"
+                                                onClick={() => updateSplit(index, 'isGstInclusive', false)}
+                                                className={`flex-1 h-11 px-4 rounded-xl font-bold text-sm transition-all ${
+                                                    !split.isGstInclusive
+                                                        ? 'bg-blue-500 text-white border-2 border-blue-500'
+                                                        : 'bg-gray-50 text-gray-600 border-2 border-transparent hover:border-gray-200'
+                                                }`}
+                                            >
+                                                Exclusive
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => updateSplit(index, 'isGstInclusive', true)}
+                                                className={`flex-1 h-11 px-4 rounded-xl font-bold text-sm transition-all ${
+                                                    split.isGstInclusive
+                                                        ? 'bg-blue-500 text-white border-2 border-blue-500'
+                                                        : 'bg-gray-50 text-gray-600 border-2 border-transparent hover:border-gray-200'
+                                                }`}
+                                            >
+                                                Inclusive
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
