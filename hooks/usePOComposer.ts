@@ -77,10 +77,13 @@ export function usePOComposer(storeId: string) {
         const existingLine = updatedLines[existingLineIndex];
         const newQty = existingLine.qty + (item.qty || 1);
 
+        const gross = newQty * existingLine.pricePerUnit * (1 - existingLine.discountPercent / 100);
         updatedLines[existingLineIndex] = {
           ...existingLine,
           qty: newQty,
-          lineNet: newQty * existingLine.pricePerUnit * (1 - existingLine.discountPercent / 100)
+          lineNet: existingLine.isGstInclusive
+            ? gross / (1 + existingLine.gstPercent / 100)
+            : gross
         };
 
         return { ...prev, lines: updatedLines };
@@ -98,6 +101,7 @@ export function usePOComposer(storeId: string) {
         pricePerUnit: item.pricePerUnit || item.lastPurchasePrice || 0,
         discountPercent: item.discountPercent || 0,
         gstPercent: normalizeGSTRate(item.gstPercent || 5),
+        isGstInclusive: item.isGstInclusive || false,
         lineNet: 0,
         lastPurchasePrice: item.lastPurchasePrice,
         suggestedQty: item.suggestedQty,
@@ -105,7 +109,10 @@ export function usePOComposer(storeId: string) {
         ...item
       };
 
-      newLine.lineNet = newLine.qty * newLine.pricePerUnit * (1 - newLine.discountPercent / 100);
+      const gross = newLine.qty * newLine.pricePerUnit * (1 - newLine.discountPercent / 100);
+      newLine.lineNet = newLine.isGstInclusive
+        ? gross / (1 + newLine.gstPercent / 100)
+        : gross;
 
       return { ...prev, lines: [...prev.lines, newLine] };
     });
@@ -117,7 +124,10 @@ export function usePOComposer(storeId: string) {
       lines: prev.lines.map(line => {
         if (line.lineId === lineId) {
           const updated = { ...line, ...updates };
-          updated.lineNet = updated.qty * updated.pricePerUnit * (1 - updated.discountPercent / 100);
+          const gross = updated.qty * updated.pricePerUnit * (1 - updated.discountPercent / 100);
+          updated.lineNet = updated.isGstInclusive
+            ? gross / (1 + updated.gstPercent / 100)
+            : gross;
           return updated;
         }
         return line;
@@ -200,15 +210,25 @@ export function usePOComposer(storeId: string) {
 
       const payload = {
         supplierId: po.supplier?.id,
-        items: validLines.map(line => ({
-          drugId: line.drugId,
-          description: line.description || `${line.drugId}`,  // Add required description
-          qty: line.qty,
-          pricePerUnit: line.pricePerUnit,
-          discountPercent: line.discountPercent || 0,
-          gstPercent: normalizeGSTRate(line.gstPercent),  // Normalize to valid GST rate
-          lineNet: line.lineNet,
-        })),
+        items: validLines.map(line => {
+          const lineGst = (line.lineNet * normalizeGSTRate(line.gstPercent)) / 100;
+          return {
+            drugId: line.drugId,
+            description: line.description || `${line.drugId}`,
+            qty: line.qty,
+            quantity: line.qty,
+            pricePerUnit: line.pricePerUnit,
+            unitPrice: line.pricePerUnit,
+            discountPercent: line.discountPercent || 0,
+            gstPercent: normalizeGSTRate(line.gstPercent),
+            gstRate: normalizeGSTRate(line.gstPercent),
+            isGstInclusive: line.isGstInclusive || false,
+            packUnit: line.packUnit || 'Strip',
+            packSize: line.packSize || 10,
+            lineNet: line.lineNet,                   // pre-GST taxable
+            totalAmount: line.lineNet + lineGst,     // GST-inclusive total (stored in lineTotal)
+          };
+        }),
         subtotal: po.subtotal,
         taxAmount: taxAmount,
         total: po.total,

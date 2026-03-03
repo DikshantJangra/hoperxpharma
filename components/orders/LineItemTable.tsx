@@ -16,6 +16,9 @@ interface LineItemTableProps {
   onUpdateLine: (lineId: string, updates: Partial<POLine>) => void;
   onRemoveLine: (lineId: string) => void;
   supplier?: Supplier;
+  subtotal?: number;
+  total?: number;
+  taxBreakdown?: Array<{ gstPercent: number; tax: number; taxable: number }>;
 }
 
 export default function LineItemTable({
@@ -23,7 +26,10 @@ export default function LineItemTable({
   onAddLine,
   onUpdateLine,
   onRemoveLine,
-  supplier
+  supplier,
+  subtotal,
+  total,
+  taxBreakdown
 }: LineItemTableProps) {
   const [showCustomItemInline, setShowCustomItemInline] = useState(false);
   const [showMedicinePalette, setShowMedicinePalette] = useState(false);
@@ -179,8 +185,23 @@ export default function LineItemTable({
             </tbody>
             <tfoot className="bg-gray-50/50 font-medium">
               <tr>
-                <td colSpan={5} className="px-4 py-3 text-right text-sm text-gray-600">Subtotal</td>
-                <td className="px-4 py-3 text-sm text-gray-900">₹{lines.reduce((sum, line) => sum + line.lineNet, 0).toFixed(2)}</td>
+                <td colSpan={5} className="px-4 py-2 text-right text-xs text-gray-500 uppercase font-bold tracking-wider">Taxable Subtotal</td>
+                <td className="px-4 py-2 text-sm text-gray-600">₹{Number(subtotal || 0).toFixed(2)}</td>
+                <td></td>
+              </tr>
+              {/* GST Breakdown in footer */}
+              {(taxBreakdown || []).filter(tax => tax.tax > 0).sort((a, b) => a.gstPercent - b.gstPercent).map((tax) => (
+                <tr key={tax.gstPercent} className="text-xs text-gray-500">
+                  <td colSpan={5} className="px-4 py-1 text-right italic">GST ({tax.gstPercent}%)</td>
+                  <td className="px-4 py-1">₹{Number(tax.tax).toFixed(2)}</td>
+                  <td></td>
+                </tr>
+              ))}
+              <tr className="border-t border-gray-200 bg-emerald-50/30">
+                <td colSpan={5} className="px-4 py-3 text-right text-sm font-bold text-gray-900 uppercase tracking-tight">Grand Total</td>
+                <td className="px-4 py-3 text-base font-black text-emerald-700">
+                  ₹{Number(total || 0).toFixed(2)}
+                </td>
                 <td></td>
               </tr>
             </tfoot>

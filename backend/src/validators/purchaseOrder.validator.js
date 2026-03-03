@@ -10,19 +10,24 @@ const poLineItemSchema = Joi.object({
     description: Joi.string().required(),
     packUnit: Joi.string().optional(),
     packSize: Joi.number().optional(),
-    qty: Joi.number().min(1).required(),
+    qty: Joi.number().min(0).optional(),
+    quantity: Joi.number().min(0).optional(),
     unit: Joi.string().optional(),
-    pricePerUnit: Joi.number().min(0).required(),
+    pricePerUnit: Joi.number().min(0).optional(),
+    unitPrice: Joi.number().min(0).optional(),
     discountPercent: Joi.number().min(0).max(100).default(0),
     gstPercent: Joi.number().valid(0, 5, 12, 18, 28).required(),
+    gstRate: Joi.number().valid(0, 5, 12, 18, 28).optional(),
     lineNet: Joi.number().min(0).optional(),
+    totalAmount: Joi.number().min(0).optional(),
+    isGstInclusive: Joi.boolean().optional(),
     lastPurchasePrice: Joi.number().optional(),
     suggestedQty: Joi.number().optional(),
     reorderReason: Joi.string().optional(),
     preferredBatch: Joi.string().optional(),
     notes: Joi.string().optional(),
     moq: Joi.number().optional()
-});
+}).or('qty', 'quantity').or('pricePerUnit', 'unitPrice');
 
 const poCreateSchema = Joi.object({
     supplierId: Joi.string().required(),

@@ -108,6 +108,10 @@ function LoginForm() {
 
             await login({ email, password });
 
+            // Clear any existing error toasts from the URL or previous failures
+            const { toast: sonnerToast } = await import('sonner');
+            sonnerToast.dismiss();
+
             toast.success('Login successful!');
 
             setTimeout(() => {

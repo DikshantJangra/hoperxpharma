@@ -1405,6 +1405,7 @@ model PurchaseOrderItem {
   unitPrice       Decimal       @db.Decimal(10, 2)
   discountPercent Decimal       @default(0) @db.Decimal(5, 2)
   gstPercent      Decimal       @db.Decimal(5, 2)
+  isGstInclusive  Boolean       @default(false)
   lineTotal       Decimal       @db.Decimal(12, 2)
   po              PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
   drug            Drug          @relation(fields: [drugId], references: [id])
@@ -1522,11 +1523,14 @@ model GRNItem {
   unitPrice           Decimal                   @db.Decimal(10, 2)
   discountPercent     Decimal                   @default(0) @db.Decimal(5, 2)
   gstPercent          Decimal                   @db.Decimal(5, 2)
+  isGstInclusive      Boolean                   @default(false)
   lineTotal           Decimal                   @db.Decimal(12, 2)
   discountType        String                    @default("BEFORE_GST")
   location            String?
   isSplit             Boolean                   @default(false)
   parentItemId        String?
+  packUnit            String                    @default("Strip")
+  packSize            Int                       @default(1)
   manufacturerBarcode String?
   grn                 GoodsReceivedNote         @relation(fields: [grnId], references: [id], onDelete: Cascade)
   drug                Drug                      @relation(fields: [drugId], references: [id])

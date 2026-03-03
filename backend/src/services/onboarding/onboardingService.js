@@ -183,27 +183,16 @@ class OnboardingService {
             suppliers,
             users,
             userId,
-            finalIntegrations
+            finalIntegrations,
+            pos,
+            inventory
         );
-
-        // Create store settings with POS and inventory configuration
-        if (pos || inventory) {
-            await onboardingRepository.createStoreSettings(createdStore.id, pos, inventory);
-        }
 
         // Process Imports (Smart Import) - Fire and forget (Async)
         if (imports) {
             this.processImportsAsync(createdStore.id, imports, userId).catch(err => {
                 logger.error('Failed to process imports asynchronously:', err);
             });
-        }
-
-
-        // Auto-create trial subscription
-        const trialPlan = await subscriptionService.getPlanByName('free_trial');
-
-        if (trialPlan) {
-            await subscriptionService.updateSubscription(createdStore.id, trialPlan.id);
         }
 
         // Handle Logo Migration from Temp to Perm

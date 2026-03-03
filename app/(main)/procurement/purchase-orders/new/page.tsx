@@ -1,9 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { FiPlus, FiTrash2, FiSave, FiX } from 'react-icons/fi';
+import { FiPlus, FiTrash2, FiSave, FiX, FiCheck } from 'react-icons/fi';
 import { useRouter } from 'next/navigation';
 import { useAuthStore } from '@/lib/store/auth-store';
+import MedicineSearchInput from '@/components/ui/MedicineSearchInput';
 
 export default function NewPurchaseOrderPage() {
     const router = useRouter();
@@ -21,7 +22,18 @@ export default function NewPurchaseOrderPage() {
     });
 
     const [items, setItems] = useState<any[]>([
-        { drugId: '', quantity: 1, unitPrice: 0, gstRate: 12, discount: 0, packUnit: 'unit', packSize: 1 }
+        {
+            id: Math.random().toString(36).substr(2, 9),
+            drugId: '',
+            customName: '',
+            isCustom: false,
+            quantity: 1,
+            unitPrice: 0,
+            gstRate: 12,
+            discount: 0,
+            packUnit: 'strip',
+            packSize: 10
+        }
     ]);
 
     // Auto-fill delivery address with store address
@@ -70,11 +82,47 @@ export default function NewPurchaseOrderPage() {
     }, []);
 
     const addItem = () => {
-        setItems([...items, { drugId: '', quantity: 1, unitPrice: 0, gstRate: 12, discount: 0, packUnit: 'unit', packSize: 1 }]);
+        setItems([...items, {
+            id: Math.random().toString(36).substr(2, 9),
+            drugId: '',
+            customName: '',
+            isCustom: false,
+            quantity: 1,
+            unitPrice: 0,
+            gstRate: 12,
+            discount: 0,
+            packUnit: 'strip',
+            packSize: 10
+        }]);
     };
 
     const removeItem = (index: number) => {
         setItems(items.filter((_, i) => i !== index));
+    };
+
+    const handleSelectMedicine = (index: number, medicine: any) => {
+        const newItems = [...items];
+        newItems[index] = {
+            ...newItems[index],
+            drugId: medicine.id,
+            isCustom: false,
+            customName: medicine.name,
+            gstRate: medicine.defaultGstRate || medicine.gstRate || 12,
+            packUnit: (medicine.form === 'Tablet' || medicine.form === 'Capsule' ? 'strip' : 'bottle'),
+            packSize: parseInt(medicine.packSize) || 10
+        };
+        setItems(newItems);
+    };
+
+    const handleAddCustom = (index: number, name: string) => {
+        const newItems = [...items];
+        newItems[index] = {
+            ...newItems[index],
+            drugId: `custom_${Date.now()}`,
+            isCustom: true,
+            customName: name,
+        };
+        setItems(newItems);
     };
 
     const updateItem = (index: number, field: string, value: any) => {
@@ -130,6 +178,12 @@ export default function NewPurchaseOrderPage() {
             return;
         }
 
+        // Validate custom items have names
+        if (items.some(item => item.isCustom && !item.customName.trim())) {
+            alert('Please enter a name for all custom items');
+            return;
+        }
+
         setIsSubmitting(true);
         try {
             const { purchaseOrderApi } = await import('@/lib/api/purchaseOrders');
@@ -138,17 +192,22 @@ export default function NewPurchaseOrderPage() {
                 supplierId: formData.supplierId,
                 expectedDeliveryDate: formData.expectedDeliveryDate || undefined,
                 notes: formData.notes || undefined,
+                subtotal: totals.subtotal,
+                taxAmount: totals.taxAmount,
+                total: totals.total,
                 items: items.map(item => ({
                     drugId: item.drugId,
                     quantity: Number(item.quantity),
                     unitPrice: Number(item.unitPrice),
                     discount: Number(item.discount || 0),
                     gstRate: Number(item.gstRate),
-                    packUnit: item.packUnit || 'unit',
+                    packUnit: item.packUnit || 'strip',
                     packSize: Number(item.packSize || 1),
+                    description: item.isCustom ? item.customName : undefined,
                     totalAmount: calculateItemTotal(item),
                 })),
             };
+
 
             const response = await purchaseOrderApi.createPO(poData);
 
@@ -187,10 +246,12 @@ export default function NewPurchaseOrderPage() {
 
             {/* Form */}
             <div className="flex-1 overflow-y-auto p-6">
-                <form onSubmit={handleSubmit} className="max-w-6xl mx-auto space-y-6">
+                <form onSubmit={handleSubmit} className="max-w-7xl mx-auto space-y-6 pb-12">
                     {/* Basic Info */}
-                    <div className="bg-white rounded-lg border border-[#e2e8f0] p-6">
-                        <h2 className="text-lg font-semibold text-[#0f172a] mb-4">Order Details</h2>
+                    <div className="bg-white rounded-lg border border-[#e2e8f0] p-6 shadow-sm">
+                        <h2 className="text-lg font-semibold text-[#0f172a] mb-4 flex items-center gap-2">
+                            Header Information
+                        </h2>
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-[#64748b] mb-2">
@@ -199,7 +260,7 @@ export default function NewPurchaseOrderPage() {
                                 <select
                                     value={formData.supplierId}
                                     onChange={(e) => setFormData({ ...formData, supplierId: e.target.value })}
-                                    className="w-full px-3 py-2 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
+                                    className="w-full px-3 py-2 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3] bg-white transition-all"
                                     required
                                     disabled={isLoadingSuppliers}
                                 >
@@ -219,7 +280,7 @@ export default function NewPurchaseOrderPage() {
                                     type="date"
                                     value={formData.expectedDeliveryDate}
                                     onChange={(e) => setFormData({ ...formData, expectedDeliveryDate: e.target.value })}
-                                    className="w-full px-3 py-2 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
+                                    className="w-full px-3 py-2 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3] bg-white"
                                 />
                             </div>
                         </div>
@@ -228,8 +289,8 @@ export default function NewPurchaseOrderPage() {
                             <textarea
                                 value={formData.notes}
                                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                                rows={3}
-                                className="w-full px-3 py-2 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
+                                rows={2}
+                                className="w-full px-3 py-2 border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3] bg-white"
                                 placeholder="Add any notes or special instructions..."
                             />
                         </div>
@@ -237,105 +298,125 @@ export default function NewPurchaseOrderPage() {
                             <label className="block text-sm font-medium text-[#64748b] mb-2">
                                 Delivery Address <span className="text-xs text-emerald-600">(Fixed - Store Address)</span>
                             </label>
-                            <div className="w-full px-3 py-2 border border-[#e2e8f0] rounded-lg bg-gray-50 text-sm text-gray-700 min-h-[60px]">
+                            <div className="w-full px-3 py-2 border border-[#e2e8f0] rounded-lg bg-gray-50 text-sm text-gray-700 min-h-[40px] flex items-center">
                                 {formData.deliveryAddress || 'Loading store address...'}
                             </div>
-                            <p className="text-xs text-[#94a3b8] mt-1">
-                                📍 Medicines will be delivered to your registered store address.
-                            </p>
                         </div>
                     </div>
 
                     {/* Items */}
-                    <div className="bg-white rounded-lg border border-[#e2e8f0] p-6">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-semibold text-[#0f172a]">Items</h2>
+                    <div className="bg-white rounded-lg border border-[#e2e8f0] p-6 shadow-sm">
+                        <div className="flex items-center justify-between mb-6">
+                            <div>
+                                <h2 className="text-lg font-semibold text-[#0f172a]">Order Items</h2>
+                                <p className="text-xs text-[#64748b]">Select existing medicines or add custom ones</p>
+                            </div>
                             <button
                                 type="button"
                                 onClick={addItem}
-                                className="px-3 py-2 bg-[#0ea5a3] text-white rounded-lg hover:bg-[#0d9391] flex items-center gap-2 text-sm"
+                                className="px-4 py-2 bg-[#0ea5a3] text-white rounded-lg hover:bg-[#0d9391] flex items-center gap-2 text-sm font-medium transition-colors shadow-sm"
                             >
                                 <FiPlus className="w-4 h-4" />
                                 Add Item
                             </button>
                         </div>
 
-                        <div className="space-y-3">
+                        <div className="space-y-4">
                             {items.map((item, index) => (
-                                <div key={index} className="flex items-start gap-3 p-4 bg-[#f8fafc] rounded-lg">
-                                    <div className="flex-1 grid grid-cols-8 gap-3">
-                                        <div className="col-span-2">
-                                            <label className="block text-xs font-medium text-[#64748b] mb-1">Drug</label>
-                                            <select
-                                                value={item.drugId}
-                                                onChange={(e) => updateItem(index, 'drugId', e.target.value)}
-                                                className="w-full px-2 py-1.5 text-sm border border-[#cbd5e1] rounded focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
-                                                required
-                                            >
-                                                <option value="">Select drug...</option>
-                                                {drugs.map(drug => (
-                                                    <option key={drug.id} value={drug.id}>
-                                                        {drug.name} - {drug.strength} {drug.form}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                <div key={item.id} className="group relative border border-[#e2e8f0] rounded-xl overflow-hidden transition-all hover:border-[#0ea5a3]/50">
+                                    <div className="bg-[#f8fafc] border-b border-[#e2e8f0] px-4 py-2 flex items-center justify-between">
+                                        <span className="text-xs font-bold text-[#64748b] uppercase tracking-wider">Item #{index + 1}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => removeItem(index)}
+                                            className="p-1 px-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                                            disabled={items.length === 1}
+                                        >
+                                            <FiTrash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                    <div className="p-4 grid grid-cols-12 gap-4 bg-white">
+                                        <div className="col-span-12 md:col-span-4 lg:col-span-3">
+                                            <label className="block text-xs font-medium text-[#64748b] mb-1.5 uppercase tracking-tighter">Medicine Search</label>
+                                            <MedicineSearchInput
+                                                value={item.customName}
+                                                onSelect={(medicine) => handleSelectMedicine(index, medicine)}
+                                                onAddCustom={(name) => handleAddCustom(index, name)}
+                                                placeholder="Search catalog or add custom..."
+                                            />
+                                            {item.isCustom && (
+                                                <div className="mt-2 py-1 px-2 bg-emerald-50 border border-emerald-100 rounded text-[10px] text-emerald-700 font-medium flex items-center gap-1">
+                                                    <FiCheck className="w-3 h-3" />
+                                                    Added as custom medicine
+                                                </div>
+                                            )}
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-[#64748b] mb-1">Quantity</label>
+
+                                        <div className="col-span-4 md:col-span-2 lg:col-span-1">
+                                            <label className="block text-xs font-medium text-[#64748b] mb-1.5 uppercase tracking-tighter">Quantity</label>
                                             <input
                                                 type="number"
                                                 value={item.quantity}
                                                 onChange={(e) => updateItem(index, 'quantity', e.target.value)}
                                                 min="1"
-                                                className="w-full px-2 py-1.5 text-sm border border-[#cbd5e1] rounded focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
+                                                className="w-full px-3 py-2 text-sm border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3] transition-all"
                                                 required
                                             />
+                                            <p className="text-[10px] text-gray-400 mt-1">Total {item.packUnit}s</p>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-emerald-600 mb-1">Pack Unit</label>
+
+                                        <div className="col-span-4 md:col-span-3 lg:col-span-1.5">
+                                            <label className="block text-xs font-medium text-emerald-600 mb-1.5 uppercase tracking-tighter">Unit Type</label>
                                             <select
-                                                value={item.packUnit || 'unit'}
+                                                value={item.packUnit || 'strip'}
                                                 onChange={(e) => updateItem(index, 'packUnit', e.target.value)}
-                                                className="w-full px-2 py-1.5 text-sm border border-emerald-200 bg-emerald-50 rounded focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                                                className="w-full px-3 py-2 text-sm border border-emerald-100 bg-emerald-50/50 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-300 transition-all font-medium text-emerald-700"
                                             >
-                                                <option value="unit">Unit</option>
                                                 <option value="strip">Strip</option>
-                                                <option value="bottle">Bottle</option>
                                                 <option value="box">Box</option>
+                                                <option value="bottle">Bottle</option>
                                                 <option value="tube">Tube</option>
                                                 <option value="vial">Vial</option>
+                                                <option value="unit">Unit/Tab</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-emerald-600 mb-1">Pack Size</label>
-                                            <input
-                                                type="number"
-                                                value={item.packSize || 1}
-                                                onChange={(e) => updateItem(index, 'packSize', e.target.value)}
-                                                min="1"
-                                                placeholder="e.g. 10"
-                                                className="w-full px-2 py-1.5 text-sm border border-emerald-200 bg-emerald-50 rounded focus:outline-none focus:ring-2 focus:ring-emerald-300"
-                                                title="How many base units per pack (e.g., 10 tablets per strip)"
-                                            />
+
+                                        <div className="col-span-4 md:col-span-3 lg:col-span-1.5">
+                                            <label className="block text-xs font-medium text-emerald-600 mb-1.5 uppercase tracking-tighter">Strip Size</label>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="number"
+                                                    value={item.packSize || 1}
+                                                    onChange={(e) => updateItem(index, 'packSize', e.target.value)}
+                                                    min="1"
+                                                    className="w-full px-3 py-2 text-sm border border-emerald-100 bg-emerald-50/50 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-300 transition-all font-medium text-emerald-700"
+                                                />
+                                            </div>
+                                            <p className="text-[10px] text-emerald-600/60 mt-1">Units per {item.packUnit}</p>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-[#64748b] mb-1">Unit Price</label>
-                                            <input
-                                                type="number"
-                                                value={item.unitPrice}
-                                                onChange={(e) => updateItem(index, 'unitPrice', e.target.value)}
-                                                min="0"
-                                                step="0.01"
-                                                className="w-full px-2 py-1.5 text-sm border border-[#cbd5e1] rounded focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
-                                                required
-                                            />
+
+                                        <div className="col-span-6 md:col-span-3 lg:col-span-1.5">
+                                            <label className="block text-xs font-medium text-[#64748b] mb-1.5 uppercase tracking-tighter">Rate (per {item.packUnit})</label>
+                                            <div className="relative">
+                                                <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs">₹</span>
+                                                <input
+                                                    type="number"
+                                                    value={item.unitPrice}
+                                                    onChange={(e) => updateItem(index, 'unitPrice', e.target.value)}
+                                                    min="0"
+                                                    step="0.01"
+                                                    className="w-full pl-6 pr-3 py-2 text-sm border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3] transition-all font-medium"
+                                                    required
+                                                />
+                                            </div>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-[#64748b] mb-1">GST %</label>
+
+                                        <div className="col-span-6 md:col-span-3 lg:col-span-1">
+                                            <label className="block text-xs font-medium text-[#64748b] mb-1.5 uppercase tracking-tighter">GST %</label>
                                             <select
                                                 value={item.gstRate}
                                                 onChange={(e) => updateItem(index, 'gstRate', Number(e.target.value))}
-                                                className="w-full px-2 py-1.5 text-sm border border-[#cbd5e1] rounded focus:outline-none focus:ring-2 focus:ring-[#0ea5a3]"
+                                                className="w-full px-3 py-2 text-sm border border-[#cbd5e1] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#0ea5a3] transition-all bg-white"
                                                 required
                                             >
                                                 <option value={0}>0%</option>
@@ -345,76 +426,70 @@ export default function NewPurchaseOrderPage() {
                                                 <option value={28}>28%</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label className="block text-xs font-medium text-[#64748b] mb-1">Total</label>
-                                            <div className="px-2 py-1.5 text-sm font-semibold text-[#0f172a] bg-white border border-[#e2e8f0] rounded">
+
+                                        <div className="col-span-12 lg:col-span-1.5 flex flex-col justify-end">
+                                            <label className="block text-xs font-medium text-[#64748b] mb-1.5 uppercase tracking-tighter">Item Total</label>
+                                            <div className="px-3 py-2 text-sm font-bold text-[#0ea5a3] bg-[#0ea5a3]/5 border border-[#0ea5a3]/20 rounded-lg text-right">
                                                 ₹{calculateItemTotal(item).toFixed(2)}
                                             </div>
                                         </div>
                                     </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => removeItem(index)}
-                                        className="mt-6 p-2 text-red-500 hover:bg-red-50 rounded"
-                                        disabled={items.length === 1}
-                                    >
-                                        <FiTrash2 className="w-4 h-4" />
-                                    </button>
                                 </div>
                             ))}
                         </div>
                     </div>
 
-                    {/* Summary */}
-                    <div className="bg-white rounded-lg border border-[#e2e8f0] p-6">
-                        <h2 className="text-lg font-semibold text-[#0f172a] mb-4">Order Summary</h2>
-                        <div className="space-y-2 max-w-md ml-auto">
-                            <div className="flex justify-between text-sm">
-                                <span className="text-[#64748b]">Subtotal:</span>
-                                <span className="font-medium">₹{totals.subtotal.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                                <span className="text-[#64748b]">Discount:</span>
-                                <span className="font-medium text-red-600">-₹{totals.discountAmount.toFixed(2)}</span>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                                <span className="text-[#64748b]">GST:</span>
-                                <span className="font-medium">₹{totals.taxAmount.toFixed(2)}</span>
-                            </div>
-                            <div className="border-t border-[#e2e8f0] pt-2 flex justify-between">
-                                <span className="font-semibold text-[#0f172a]">Total:</span>
-                                <span className="font-bold text-xl text-[#0ea5a3]">₹{totals.total.toFixed(2)}</span>
+                    {/* Summary & Actions */}
+                    <div className="flex flex-col md:flex-row gap-6 items-start">
+                        <div className="flex-1 bg-white rounded-lg border border-[#e2e8f0] p-6 shadow-sm">
+                            <h2 className="text-lg font-semibold text-[#0f172a] mb-4">Pricing Breakdown</h2>
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                                <div className="bg-[#f8fafc] p-3 rounded-lg border border-[#e2e8f0]">
+                                    <p className="text-[10px] text-[#64748b] uppercase font-bold mb-1">Subtotal</p>
+                                    <p className="text-lg font-bold text-[#0f172a]">₹{totals.subtotal.toFixed(2)}</p>
+                                </div>
+                                <div className="bg-[#f8fafc] p-3 rounded-lg border border-[#e2e8f0]">
+                                    <p className="text-[10px] text-[#64748b] uppercase font-bold mb-1">Discount</p>
+                                    <p className="text-lg font-bold text-red-600">-₹{totals.discountAmount.toFixed(2)}</p>
+                                </div>
+                                <div className="bg-[#f8fafc] p-3 rounded-lg border border-[#e2e8f0]">
+                                    <p className="text-[10px] text-[#64748b] uppercase font-bold mb-1">GST Amount</p>
+                                    <p className="text-lg font-bold text-[#0f172a]">₹{totals.taxAmount.toFixed(2)}</p>
+                                </div>
+                                <div className="bg-[#0ea5a3]/10 p-3 rounded-lg border border-[#0ea5a3]/20">
+                                    <p className="text-[10px] text-[#0ea5a3] uppercase font-bold mb-1">Grand Total</p>
+                                    <p className="text-2xl font-black text-[#0ea5a3]">₹{totals.total.toFixed(2)}</p>
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    {/* Actions */}
-                    <div className="flex justify-end gap-3">
-                        <button
-                            type="button"
-                            onClick={() => router.back()}
-                            className="px-4 py-2 border border-[#cbd5e1] rounded-lg hover:bg-[#f8fafc]"
-                            disabled={isSubmitting}
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isSubmitting}
-                            className="px-4 py-2 bg-[#0ea5a3] text-white rounded-lg hover:bg-[#0d9391] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                        >
-                            {isSubmitting ? (
-                                <>
-                                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                    Sending PO...
-                                </>
-                            ) : (
-                                <>
-                                    <FiSave className="w-4 h-4" />
-                                    Create & Send PO
-                                </>
-                            )}
-                        </button>
+                        <div className="w-full md:w-auto flex flex-row md:flex-col gap-3">
+                            <button
+                                type="button"
+                                onClick={() => router.back()}
+                                className="flex-1 md:w-48 px-4 py-3 border border-[#cbd5e1] rounded-xl hover:bg-[#f1f5f9] transition-colors font-medium text-gray-600"
+                                disabled={isSubmitting}
+                            >
+                                Discard PO
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isSubmitting}
+                                className="flex-[2] md:w-48 px-4 py-3 bg-[#0ea5a3] text-white rounded-xl hover:bg-[#0d9391] flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-lg shadow-[#0ea5a3]/20 font-bold"
+                            >
+                                {isSubmitting ? (
+                                    <>
+                                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                        Processing...
+                                    </>
+                                ) : (
+                                    <>
+                                        <FiCheck className="w-5 h-5" />
+                                        Send Order
+                                    </>
+                                )}
+                            </button>
+                        </div>
                     </div>
                 </form>
             </div>

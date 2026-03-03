@@ -212,39 +212,62 @@ class PurchaseOrderRepository {
             // If drugId doesn't exist, create it from the item description
             const itemsWithValidDrugs = await Promise.all(
                 items.map(async (item) => {
-                    let drugId = item.drugId;
+                    let targetDrugId = item.drugId;
 
-                    // Check if drug exists
-                    const drugExists = await tx.drug.findUnique({
-                        where: { id: drugId }
+                    // 1. Check if drugId is already a store drug ID
+                    let drug = await tx.drug.findUnique({
+                        where: { id: targetDrugId }
                     });
 
-                    // If drug doesn't exist, create it
-                    if (!drugExists) {
-                        // Extract drug info from description
-                        const description = item.description || '';
-                        const parts = description.split(' - ');
-                        const name = parts[0] || 'Unknown Medicine';
-                        const composition = parts[1] || '';
-
-                        const newDrug = await tx.drug.create({
-                            data: {
-                                id: drugId, // Use the catalog medicine ID
-                                name: name,
-                                genericName: composition || name,
-                                strength: '', // Will be updated later
-                                form: 'Tablet', // Default
-                                manufacturer: '', // Will be updated later
-                                schedule: 'OTC', // Default
-                                gstRate: item.gstPercent || 5,
+                    // 2. If not found, it might be a catalog medicine ID (canonicalId)
+                    if (!drug) {
+                        drug = await tx.drug.findFirst({
+                            where: {
                                 storeId: poData.storeId,
+                                canonicalId: targetDrugId // The drugId passed from FE if search was from catalog
                             }
                         });
-
-                        drugId = newDrug.id;
                     }
 
-                    return { ...item, drugId };
+                    // 3. If still not found, search by name (custom item fallback)
+                    if (!drug && item.description) {
+                        const name = item.description.split(' - ')[0];
+                        drug = await tx.drug.findFirst({
+                            where: {
+                                storeId: poData.storeId,
+                                name: { equals: name, mode: 'insensitive' }
+                            }
+                        });
+                    }
+
+                    // 4. If drug doesn't exist for this store, create it
+                    if (!drug) {
+                        const name = (item.description || 'Unknown Medicine').split(' - ')[0];
+
+                        // Check if we have a catalog record for this ID to get better defaults
+                        const medicineMaster = await tx.medicineMaster.findUnique({
+                            where: { id: item.drugId }
+                        });
+
+                        drug = await tx.drug.create({
+                            data: {
+                                name: medicineMaster?.name || name,
+                                genericName: medicineMaster?.genericName || name,
+                                manufacturer: medicineMaster?.manufacturerName || '',
+                                form: medicineMaster?.form || 'Tablet',
+                                strength: medicineMaster?.strength || '',
+                                gstRate: item.gstRate || item.gstPercent || medicineMaster?.defaultGstRate || 12,
+                                storeId: poData.storeId,
+                                canonicalId: medicineMaster ? medicineMaster.id : null,
+                            }
+                        });
+                    }
+
+                    return {
+                        ...item,
+                        drugId: drug.id,
+                        lineTotal: item.totalAmount // Ensure field name matches DB if necessary
+                    };
                 })
             );
 
@@ -255,13 +278,14 @@ class PurchaseOrderRepository {
                         data: {
                             poId: po.id,
                             drugId: item.drugId,
-                            quantity: item.qty,  // Transform qty → quantity
-                            unitPrice: item.pricePerUnit,  // Transform pricePerUnit → unitPrice
-                            discountPercent: item.discountPercent || 0,
-                            gstPercent: item.gstPercent,
-                            packUnit: item.packUnit || 'unit', // Added: persisted unit info
-                            packSize: item.packSize || 1,      // Added: persisted pack size
-                            lineTotal: item.lineNet,  // Transform lineNet → lineTotal
+                            quantity: item.quantity || item.qty,  // Both formats supported
+                            unitPrice: item.unitPrice || item.pricePerUnit,
+                            discountPercent: item.discountPercent || item.discount || 0,
+                            gstPercent: item.gstRate || item.gstPercent,
+                            packUnit: item.packUnit || 'unit',
+                            packSize: item.packSize || 1,
+                            isGstInclusive: item.isGstInclusive || false,
+                            lineTotal: item.totalAmount || item.lineNet || 0,
                         },
                     })
                 )
@@ -334,13 +358,14 @@ class PurchaseOrderRepository {
                         data: {
                             poId: po.id,
                             drugId: item.drugId,
-                            quantity: item.qty,
-                            unitPrice: item.pricePerUnit,
-                            discountPercent: item.discountPercent || 0,
-                            gstPercent: item.gstPercent,
-                            packUnit: item.packUnit || 'unit', // Added: validated unit info
-                            packSize: item.packSize || 1,      // Added: validated pack size
-                            lineTotal: item.lineNet,
+                            quantity: item.quantity || item.qty || 1,
+                            unitPrice: item.unitPrice || item.pricePerUnit || 0,
+                            discountPercent: item.discountPercent || item.discount || 0,
+                            gstPercent: item.gstRate || item.gstPercent || 0,
+                            packUnit: item.packUnit || 'Strip',
+                            packSize: item.packSize || 1,
+                            isGstInclusive: item.isGstInclusive || false,
+                            lineTotal: item.totalAmount || item.lineNet || item.lineTotal || 0,
                         },
                     })
                 )

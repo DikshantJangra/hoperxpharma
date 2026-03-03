@@ -107,9 +107,13 @@ class Batch {
 
     /**
      * Deduct stock from this batch (always in base units)
+     * @param {number} qtyInBaseUnits 
+     * @param {string} reason 
+     * @param {string} userId 
+     * @param {boolean} force - If true, skip fulfillment check (allows negative stock)
      */
-    deduct(qtyInBaseUnits, reason, userId) {
-        if (!this.canFulfill(qtyInBaseUnits)) {
+    deduct(qtyInBaseUnits, reason, userId, force = false) {
+        if (!force && !this.canFulfill(qtyInBaseUnits)) {
             throw new InsufficientStockError(
                 this.drugName,
                 `${this.baseUnitQuantity} base units`,

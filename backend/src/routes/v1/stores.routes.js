@@ -4,10 +4,18 @@ const { authenticate } = require('../../middlewares/auth');
 const validate = require('../../middlewares/validate');
 const { storeUpdateSchema } = require('../../validators/store.validator');
 
+const storeSettingsController = require('../../controllers/stores/storeSettingsController');
+
 const router = express.Router();
 
 // All routes require authentication
 router.use(authenticate);
+
+/**
+ * Store Settings
+ */
+router.get('/settings', storeSettingsController.getSettings);
+router.patch('/settings', storeSettingsController.updateSettings);
 
 /**
  * Store routes

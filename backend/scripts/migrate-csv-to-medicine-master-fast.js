@@ -42,7 +42,7 @@ function parseSaltComposition(compositionText) {
 
   for (const part of parts) {
     const match = part.match(/^(.+?)\s*\((\d+(?:\.\d+)?)\s*(mg|g|mcg|ml|%)\)$/i);
-    
+
     if (match) {
       salts.push({
         name: match[1].trim(),
@@ -100,7 +100,7 @@ function extractPackSizeNumeric(packSizeLabel) {
   if (!packSizeLabel) return 'Unknown';
 
   const match = packSizeLabel.match(/(\d+)\s*(tablets?|capsules?|ml|mg|g|units?)?/i);
-  
+
   if (match) {
     return match[1];
   }
@@ -131,7 +131,7 @@ function determineSchedule(saltComposition) {
   if (!saltComposition) return null;
 
   const lower = saltComposition.toLowerCase();
-  
+
   const scheduleH = ['antibiotic', 'azithromycin', 'amoxycillin', 'ciprofloxacin'];
   if (scheduleH.some(drug => lower.includes(drug))) {
     return 'H';
@@ -150,12 +150,12 @@ function determineSchedule(saltComposition) {
  */
 async function processBatch(medicines, batchNumber, totalBatches) {
   const startTime = Date.now();
-  
+
   console.log(`\n📦 Batch ${batchNumber}/${totalBatches} (${medicines.length} records)`);
-  
+
   // Step 1: Collect all unique salts
   const saltMap = new Map();
-  
+
   for (const med of medicines) {
     const salts = parseSaltComposition(med[CSV_FIELDS.saltComposition]);
     for (const salt of salts) {
@@ -164,7 +164,7 @@ async function processBatch(medicines, batchNumber, totalBatches) {
       }
     }
   }
-  
+
   // Step 2: Bulk upsert salts
   const saltNames = Array.from(saltMap.keys());
   const existingSalts = await prisma.salt.findMany({
@@ -172,13 +172,13 @@ async function processBatch(medicines, batchNumber, totalBatches) {
       name: { in: saltNames }
     }
   });
-  
+
   const existingSaltNames = new Set(existingSalts.map(s => s.name));
   const newSalts = saltNames.filter(name => !existingSaltNames.has(name));
-  
+
   if (newSalts.length > 0) {
     await prisma.$transaction(
-      newSalts.map(name => 
+      newSalts.map(name =>
         prisma.salt.create({
           data: {
             name,
@@ -191,30 +191,30 @@ async function processBatch(medicines, batchNumber, totalBatches) {
       )
     );
   }
-  
+
   // Fetch all salts again
   const allSalts = await prisma.salt.findMany({
     where: {
       name: { in: saltNames }
     }
   });
-  
+
   const saltIdMap = new Map(allSalts.map(s => [s.name, s.id]));
-  
+
   // Step 3: Prepare medicine data
   const medicineData = [];
   const saltLinkData = [];
   const idMappingData = [];
-  
+
   for (const csvRow of medicines) {
     const salts = parseSaltComposition(csvRow[CSV_FIELDS.saltComposition]);
     const form = extractForm(csvRow[CSV_FIELDS.packSize]);
     const packSize = extractPackSizeNumeric(csvRow[CSV_FIELDS.packSize]);
-    const compositionText = csvRow[CSV_FIELDS.saltComposition] || 
-                           `${csvRow[CSV_FIELDS.composition1] || ''} ${csvRow[CSV_FIELDS.composition2] || ''}`.trim();
-    
+    const compositionText = csvRow[CSV_FIELDS.saltComposition] ||
+      `${csvRow[CSV_FIELDS.composition1] || ''} ${csvRow[CSV_FIELDS.composition2] || ''}`.trim();
+
     const medicineId = `med_${csvRow[CSV_FIELDS.id]}_${Date.now()}`;
-    
+
     medicineData.push({
       id: medicineId,
       legacyIds: [csvRow[CSV_FIELDS.id]],
@@ -232,12 +232,12 @@ async function processBatch(medicines, batchNumber, totalBatches) {
       usageCount: 0,
       createdBy: 'csv_migration'
     });
-    
+
     // Prepare salt links
     for (let i = 0; i < salts.length; i++) {
       const salt = salts[i];
       const saltId = saltIdMap.get(salt.name);
-      
+
       if (saltId) {
         saltLinkData.push({
           medicineId: medicineId,
@@ -250,7 +250,7 @@ async function processBatch(medicines, batchNumber, totalBatches) {
         });
       }
     }
-    
+
     // Prepare ID mapping
     idMappingData.push({
       oldId: csvRow[CSV_FIELDS.id],
@@ -258,13 +258,13 @@ async function processBatch(medicines, batchNumber, totalBatches) {
       source: 'CSV_MIGRATION'
     });
   }
-  
+
   // Step 4: Bulk insert medicines
   await prisma.medicineMaster.createMany({
     data: medicineData,
     skipDuplicates: true
   });
-  
+
   // Step 5: Bulk insert salt links
   if (saltLinkData.length > 0) {
     await prisma.medicineSaltLink.createMany({
@@ -272,17 +272,17 @@ async function processBatch(medicines, batchNumber, totalBatches) {
       skipDuplicates: true
     });
   }
-  
+
   // Step 6: Bulk insert ID mappings
   await prisma.idMapping.createMany({
     data: idMappingData,
     skipDuplicates: true
   });
-  
+
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
   const rate = (medicines.length / elapsed).toFixed(1);
   console.log(`✅ Completed in ${elapsed}s (${rate} records/sec)`);
-  
+
   return {
     success: medicines.length,
     failed: 0,
@@ -296,8 +296,8 @@ async function processBatch(medicines, batchNumber, totalBatches) {
 async function runMigration() {
   console.log('🚀 Starting FAST CSV to Medicine Master migration...\n');
 
-  const csvPath = path.join(__dirname, '../../scripts/medicine-data/updated_indian_medicine_data.csv');
-  
+  const csvPath = path.join(__dirname, '../updated_indian_medicine_data.csv');
+
   if (!fs.existsSync(csvPath)) {
     console.error(`❌ CSV file not found: ${csvPath}`);
     process.exit(1);
@@ -321,7 +321,7 @@ async function runMigration() {
 
   const BATCH_SIZE = 500; // Larger batches for speed
   const totalBatches = Math.ceil(allMedicines.length / BATCH_SIZE);
-  
+
   const results = {
     total: 0,
     success: 0,
@@ -335,22 +335,22 @@ async function runMigration() {
   for (let i = 0; i < allMedicines.length; i += BATCH_SIZE) {
     const batch = allMedicines.slice(i, i + BATCH_SIZE);
     const batchNumber = Math.floor(i / BATCH_SIZE) + 1;
-    
+
     try {
       const result = await processBatch(batch, batchNumber, totalBatches);
       results.total += batch.length;
       results.success += result.success;
       results.failed += result.failed;
       results.rates.push(result.rate);
-      
+
       // Progress update
       const progress = ((i + batch.length) / allMedicines.length * 100).toFixed(1);
       const elapsed = ((Date.now() - overallStart) / 1000 / 60).toFixed(1);
       const avgRate = results.rates.reduce((a, b) => a + b, 0) / results.rates.length;
       const remaining = (allMedicines.length - (i + batch.length)) / avgRate / 60;
-      
+
       console.log(`📈 Progress: ${progress}% | Elapsed: ${elapsed}min | ETA: ${remaining.toFixed(1)}min`);
-      
+
     } catch (error) {
       console.error(`❌ Batch ${batchNumber} failed:`, error.message);
       results.failed += batch.length;

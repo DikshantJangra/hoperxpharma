@@ -57,7 +57,7 @@ class MedicineSearchAdapter {
       this.indexLoaded = true;
 
       console.log(`✅ Connected to medicine API (${this.totalCount.toLocaleString()} medicines)`);
-      
+
       // Initialize cache in background (non-blocking)
       this.initializeCacheInBackground();
     } catch (error) {
@@ -84,7 +84,7 @@ class MedicineSearchAdapter {
     try {
       // ALWAYS try local cache first (ultra-fast)
       const { medicineCacheService } = await import('@/lib/cache/medicineCacheService');
-      
+
       try {
         const results = await medicineCacheService.search(query, { limit: options?.limit });
         if (results.length > 0) {
@@ -110,14 +110,17 @@ class MedicineSearchAdapter {
 
       // Fallback to API search only if cache fails or returns no results
       console.log('📡 Using API search');
-      const results = await medicineApi.search({
+      const searchResponse = await medicineApi.search({
         q: query,
         limit: options?.limit || 50,
         discontinued: options?.includeDiscontinued,
       });
 
+      // Handle both formats: direct array or MedicineSearchResponse object
+      const results = Array.isArray(searchResponse) ? searchResponse : (searchResponse as any).results || [];
+
       if (!Array.isArray(results)) {
-        console.error('Unexpected API response format:', results);
+        console.error('Unexpected API response format:', searchResponse);
         return [];
       }
 
@@ -125,7 +128,7 @@ class MedicineSearchAdapter {
         id: result.id || result.canonicalId,
         name: result.name,
         price: result.defaultPrice || 0,
-        manufacturer: result.manufacturerName,
+        manufacturerName: result.manufacturerName, // Correct mapping
         packSize: result.packSize,
         composition: result.compositionText,
         type: result.form,

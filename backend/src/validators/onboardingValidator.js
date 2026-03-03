@@ -135,7 +135,8 @@ const validateSuppliers = (suppliers) => {
             errors.phone = 'Valid 10-digit mobile number is required';
         }
 
-        if (supplier.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(supplier.email)) {
+        const email = (supplier.email || '').trim();
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
             errors.email = 'Invalid email format';
         }
 

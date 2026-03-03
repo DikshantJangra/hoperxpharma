@@ -403,12 +403,9 @@ class InventoryRepository {
     /**
      * Update batch quantity
      */
-    async updateBatchQuantity(id, baseUnitQuantity) {
-        if (baseUnitQuantity < 0) {
-            throw new Error('Batch quantity cannot be negative');
-        }
-
-        return await prisma.inventoryBatch.update({
+    async updateBatchQuantity(id, baseUnitQuantity, tx = null) {
+        const client = tx || prisma;
+        return await client.inventoryBatch.update({
             where: { id },
             data: { baseUnitQuantity },
         });

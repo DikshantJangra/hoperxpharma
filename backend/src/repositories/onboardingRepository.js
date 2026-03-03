@@ -154,7 +154,7 @@ class OnboardingRepository {
     /**
      * Create complete store setup (atomic)
      */
-    async createCompleteStore(storeData, licenses, hours, suppliers, users, userId, integrations = null) {
+    async createCompleteStore(storeData, licenses, hours, suppliers, users, userId, integrations = null, posData = null, inventoryData = null) {
         return await prisma.$transaction(async (tx) => {
             // 1. Sanitize Store Data (Extract only fields present in schema)
             const { contactName, storeLogo, ...rest } = storeData;
@@ -193,6 +193,16 @@ class OnboardingRepository {
 
             // 2. Associate user & Update profile
             if (storeData.ownerFirstName || storeData.contactName || storeData.phoneNumber || storeData.approvalPin || storeData.profilePic) {
+                // Check if phoneNumber is already taken by ANOTHER user
+                if (storeData.phoneNumber) {
+                    const existingPhoneUser = await tx.user.findFirst({
+                        where: { phoneNumber: storeData.phoneNumber, NOT: { id: userId } }
+                    });
+                    if (existingPhoneUser) {
+                        throw ApiError.conflict(`Phone number ${storeData.phoneNumber} is already associated with another account`);
+                    }
+                }
+
                 await tx.user.update({
                     where: { id: userId },
                     data: {
@@ -339,7 +349,6 @@ class OnboardingRepository {
                     users.map(async (user) => {
                         // Skip if no valid email or phone
                         if (!user.email || !user.phone) {
-                            console.warn('Skipping user creation - missing email or phone:', user);
                             return;
                         }
 
@@ -355,7 +364,7 @@ class OnboardingRepository {
                         const mappedRole = roleMap[userRole] || 'PHARMACIST';
 
                         // Check for existing user by email or phone
-                        let newUser = await tx.user.findFirst({
+                        let teamUser = await tx.user.findFirst({
                             where: {
                                 OR: [
                                     { email: user.email },
@@ -364,12 +373,12 @@ class OnboardingRepository {
                             }
                         });
 
-                        if (!newUser) {
+                        if (!teamUser) {
                             const timestamp = Date.now();
                             const random = Math.random().toString(36).substring(2, 5).toUpperCase();
                             const employeeId = `EMP-${timestamp}-${random}`;
 
-                            newUser = await tx.user.create({
+                            teamUser = await tx.user.create({
                                 data: {
                                     email: user.email,
                                     phoneNumber: user.phone,
@@ -387,7 +396,7 @@ class OnboardingRepository {
                         const existingAssociation = await tx.storeUser.findUnique({
                             where: {
                                 userId_storeId: {
-                                    userId: newUser.id,
+                                    userId: teamUser.id,
                                     storeId: store.id
                                 }
                             }
@@ -397,7 +406,7 @@ class OnboardingRepository {
                             await tx.storeUser.create({
                                 data: {
                                     storeId: store.id,
-                                    userId: newUser.id,
+                                    userId: teamUser.id,
                                     isPrimary: false,
                                 },
                             });
@@ -409,7 +418,7 @@ class OnboardingRepository {
                             if (roleRecord) {
                                 await tx.userRoleAssignment.create({
                                     data: {
-                                        userId: newUser.id,
+                                        userId: teamUser.id,
                                         roleId: roleRecord.id,
                                         storeId: store.id
                                     }
@@ -418,6 +427,67 @@ class OnboardingRepository {
                         }
                     })
                 );
+            }
+
+            // 3. Create Store Settings (ATOMIC)
+            const rawSettings = {
+                storeId: store.id,
+                lowStockThreshold: inventoryData?.lowStockThreshold || 100,
+                nearExpiryThreshold: inventoryData?.nearExpiryThreshold || 50,
+                defaultUoM: inventoryData?.defaultUoM || 'Units',
+                defaultGSTSlab: inventoryData?.defaultGSTSlab || '5',
+                batchTracking: inventoryData?.batchTracking !== false,
+                autoGenerateCodes: inventoryData?.autoGenerateCodes !== false,
+                purchaseRounding: inventoryData?.purchaseRounding || false,
+                allowNegativeStock: inventoryData?.allowNegativeStock || false,
+                invoiceFormat: posData?.invoiceFormat || 'INV-{YY}{MM}-{SEQ:4}',
+                paymentMethods: Array.isArray(posData?.paymentMethods)
+                    ? posData.paymentMethods.join(',')
+                    : posData?.paymentMethods || 'Cash',
+                upiId: posData?.upiId || null,
+                billingType: posData?.billingType || posData?.billingMode || 'Hybrid',
+                printFormat: posData?.receiptFormat || 'A5',
+                footerText: posData?.footerText || 'Thank you for your business!',
+                autoRounding: posData?.enableRounding !== false,
+                defaultCustomerType: 'Retail',
+                enableGSTBilling: true,
+                workbenchMode: 'STANDARD'
+            };
+
+            await tx.storeSettings.create({
+                data: rawSettings,
+            });
+
+            // 4. Create Initial Credit Policy if applicable
+            if (posData?.allowCreditSales) {
+                await tx.storeCreditPolicy.create({
+                    data: {
+                        storeId: store.id,
+                        maxCreditEstablished: posData.creditLimitPerCustomer || 5000,
+                    }
+                });
+            }
+
+            // 5. Create Free Trial Subscription (ATOMIC)
+            const trialPlan = await tx.subscriptionPlan.findUnique({
+                where: { name: 'free_trial' }
+            });
+
+            if (trialPlan) {
+                const startDate = new Date();
+                const endDate = new Date();
+                endDate.setDate(endDate.getDate() + 14); // 14-day trial
+
+                await tx.subscription.create({
+                    data: {
+                        storeId: store.id,
+                        planId: trialPlan.id,
+                        status: 'TRIAL',
+                        currentPeriodStart: startDate,
+                        currentPeriodEnd: endDate,
+                        trialEndsAt: endDate
+                    }
+                });
             }
 
             return store;

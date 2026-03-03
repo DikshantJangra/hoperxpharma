@@ -119,19 +119,27 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
         } : undefined,
         deliveryAddress: { line1: '', city: '', pin: '' },
         currency: existingPO.currency || 'INR',
-        lines: (existingPO.items || []).map((item: any) => ({
-          lineId: item.id,
-          drugId: item.drugId,
-          description: item.drug?.name || item.drugId,
-          packUnit: 'Strip',
-          packSize: 10,
-          qty: item.quantity,
-          unit: 'strip',
-          pricePerUnit: Number(item.unitPrice),
-          discountPercent: Number(item.discountPercent || 0),
-          gstPercent: Number(item.gstPercent),
-          lineNet: Number(item.lineTotal),
-        })),
+        lines: (existingPO.items || []).map((item: any) => {
+          const gstRate = Number(item.gstPercent) || 0;
+          const storedLineTotal = Number(item.lineTotal) || 0;
+          // lineTotal in DB is GST-inclusive (qty * unitPrice * (1-disc%) * (1 + gst%))
+          // Back-calculate pre-GST lineNet so tax isn't double-applied in calculateTaxBreakdown
+          const lineNet = gstRate > 0 ? storedLineTotal / (1 + gstRate / 100) : storedLineTotal;
+          return {
+            lineId: item.id,
+            drugId: item.drugId,
+            description: item.drug?.name || item.drugId,
+            packUnit: item.packUnit || 'Strip',
+            packSize: item.packSize || 10,
+            qty: item.quantity,
+            unit: (item.packUnit || 'Strip').toLowerCase(),
+            pricePerUnit: Number(item.unitPrice),
+            discountPercent: Number(item.discountPercent || 0),
+            gstPercent: gstRate,
+            isGstInclusive: item.isGstInclusive || false,
+            lineNet,
+          };
+        }),
         subtotal: Number(existingPO.subtotal),
         taxBreakdown: [],
         total: Number(existingPO.total),
@@ -293,6 +301,9 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
             onUpdateLine={updateLine}
             onRemoveLine={removeLine}
             supplier={po.supplier}
+            subtotal={po.subtotal}
+            total={po.total}
+            taxBreakdown={po.taxBreakdown}
           />
         </div>
 
@@ -442,7 +453,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
                 unit: item.unit,
                 pricePerUnit: item.pricePerUnit,
                 gstPercent: item.gstPercent,
-                discountPercent: item.discountPercent
+                discountPercent: item.discountPercent,
+                isGstInclusive: item.isGstInclusive || false
               });
             });
             toast.success('Items duplicated from previous PO');
@@ -459,7 +471,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
             unit: 'strip',
             pricePerUnit: item.purchaseRate || 0,
             gstPercent: item.gstRate || 12,
-            discountPercent: 0
+            discountPercent: 0,
+            isGstInclusive: false
           });
           setActiveModal(null);
         }}
@@ -474,7 +487,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
               unit: 'strip',
               pricePerUnit: item.pricePerUnit,
               gstPercent: 12,
-              discountPercent: 0
+              discountPercent: 0,
+              isGstInclusive: false
             });
           });
           setActiveModal(null);

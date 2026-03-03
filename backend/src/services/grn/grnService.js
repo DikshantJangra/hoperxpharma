@@ -166,6 +166,8 @@ class GRNService {
                         discountPercent: poItem.discountPercent,
                         discountType: 'BEFORE_GST', // Default discount type
                         gstPercent: poItem.gstPercent,
+                        packUnit: poItem.packUnit || 'Strip', // NEW: Copy from PO
+                        packSize: poItem.packSize || 1,      // NEW: Copy from PO
                         manufacturerBarcode: latestBatch ? latestBatch.manufacturerBarcode : null, // SMART PRE-FILL
                         lineTotal: 0 // Will be calculated
                     };
@@ -671,62 +673,56 @@ class GRNService {
         let subtotal = 0;
         let taxAmount = 0;
 
-        for (const item of grn.items) {
-            // If item is split, process children instead of parent
-            if (item.isSplit && item.children && item.children.length > 0) {
-                // Process each child batch
-                for (const child of item.children) {
-                    const discountType = child.discountType || 'BEFORE_GST';
-
-                    if (discountType === 'AFTER_GST') {
-                        // After GST: Calculate gross + tax, then apply discount
-                        const grossAmount = child.receivedQty * child.unitPrice;
-                        const tax = grossAmount * (child.gstPercent / 100);
-                        const subtotalWithTax = grossAmount + tax;
-
-                        // For totals, we need to separate base and tax
-                        // Approximate: distribute discount proportionally
-                        const discountRatio = 1 - ((child.discountPercent || 0) / 100);
-                        subtotal += grossAmount * discountRatio;
-                        taxAmount += tax * discountRatio;
-                    } else {
-                        // Before GST: Apply discount first, then GST
-                        const netAmount = child.receivedQty * child.unitPrice * (1 - (child.discountPercent || 0) / 100);
-                        const tax = netAmount * (child.gstPercent / 100);
-
-                        subtotal += netAmount;
-                        taxAmount += tax;
-                    }
-                }
-                continue; // Skip to next item after processing children
-            }
-
-            // Process non-split items normally
+        const processItem = (item) => {
+            const receivedQty = Number(item.receivedQty) || 0;
+            const unitPrice = Number(item.unitPrice) || 0;
+            const packSize = Number(item.packSize) || 1;
+            const discountPercent = Number(item.discountPercent) || 0;
+            const gstPercent = Number(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
 
+            const grossAmount = receivedQty * unitPrice;
+
             if (discountType === 'AFTER_GST') {
-                // After GST: Calculate gross + tax, then apply discount
-                const grossAmount = item.receivedQty * item.unitPrice;
-                const tax = grossAmount * (item.gstPercent / 100);
-                const subtotalWithTax = grossAmount + tax;
-                const discountAmount = subtotalWithTax * ((item.discountPercent || 0) / 100);
+                // After GST: Tax is on Gross. Discount is on (Gross + Tax).
+                const tax = grossAmount * (gstPercent / 100);
+                const grossWithTax = grossAmount + tax;
+                const discount = grossWithTax * (discountPercent / 100);
+                const itemTotal = grossWithTax - discount;
 
                 // For totals, we need to separate base and tax
-                // Approximate: distribute discount proportionally
-                const discountRatio = 1 - ((item.discountPercent || 0) / 100);
-                subtotal += grossAmount * discountRatio;
-                taxAmount += tax * discountRatio;
-            } else {
-                // Before GST: Apply discount first, then GST
-                const netAmount = item.receivedQty * item.unitPrice * (1 - (item.discountPercent || 0) / 100);
-                const tax = netAmount * (item.gstPercent / 100);
+                // Since discount is on total, we distribute it back to taxable and tax
+                const taxable = grossAmount;
+                const netTaxable = taxable * (1 - discountPercent / 100);
+                const netTax = tax * (1 - discountPercent / 100);
 
-                subtotal += netAmount;
+                subtotal += netTaxable;
+                taxAmount += netTax;
+            } else {
+                // Before GST (Default): Discount is on Gross. Tax is on (Gross - Discount).
+                const discount = grossAmount * (discountPercent / 100);
+                const taxable = grossAmount - discount;
+                const tax = taxable * (gstPercent / 100);
+
+                subtotal += taxable;
                 taxAmount += tax;
+            }
+        };
+
+        for (const item of grn.items) {
+            if (item.isSplit && item.children && item.children.length > 0) {
+                for (const child of item.children) {
+                    processItem(child);
+                }
+            } else {
+                processItem(item);
             }
         }
 
-        const total = subtotal + taxAmount;
+        // Round to 2 decimals at the end for final totals
+        subtotal = Math.round(subtotal * 100) / 100;
+        taxAmount = Math.round(taxAmount * 100) / 100;
+        const total = Math.round((subtotal + taxAmount) * 100) / 100;
 
         await grnRepository.updateGRN(grnId, {
             subtotal,

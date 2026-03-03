@@ -314,7 +314,7 @@ export default function ReceiveShipmentPage() {
                     for (const [key, value] of Object.entries(itemUpdates)) {
                         // Skip fields not in whitelist
                         if (!allowedFields.includes(key)) continue;
-                        
+
                         if (numericFields.includes(key)) {
                             // Skip undefined/null/empty string, but allow 0
                             if (value === null || value === undefined || value === '') {
@@ -529,10 +529,8 @@ export default function ReceiveShipmentPage() {
 
             const receivedQty = parseFloat(item.receivedQty) || 0;
             const freeQty = parseFloat(item.freeQty) || 0;
-            // Skip items with no received quantity if that's the desired behavior, 
-            // but usually we want to see even 0 qty items in the list (just with 0 totals)
-
             const unitPrice = parseFloat(item.unitPrice) || 0;
+            const packSize = parseFloat(item.packSize) || 1;
             const discountPercent = parseFloat(item.discountPercent) || 0;
             const gstPercent = parseFloat(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
@@ -546,8 +544,6 @@ export default function ReceiveShipmentPage() {
             let itemTotal = 0;
 
             if (discountType === 'AFTER_GST') {
-                // After GST: Tax is on Gross. Discount is on (Gross + Tax).
-                // Taxable Value = Gross
                 const tax = itemGross * (gstPercent / 100);
                 const grossWithTax = itemGross + tax;
                 const discount = grossWithTax * (discountPercent / 100);
@@ -557,13 +553,11 @@ export default function ReceiveShipmentPage() {
                 itemDiscount = discount;
                 itemTotal = grossWithTax - discount;
 
-                taxableAmount += itemGross;
-                taxAmount += tax;
-                discountAmount += discount;
+                taxableAmount += itemTaxable;
+                taxAmount += itemTax;
+                discountAmount += itemDiscount;
                 totalAmount += itemTotal;
             } else {
-                // Before GST (Default): Discount is on Gross. Tax is on (Gross - Discount).
-                // Taxable Value = Gross - Discount
                 const discount = itemGross * (discountPercent / 100);
                 const taxable = itemGross - discount;
                 const tax = taxable * (gstPercent / 100);
@@ -571,14 +565,11 @@ export default function ReceiveShipmentPage() {
                 itemTaxable = taxable;
                 itemTax = tax;
                 itemDiscount = discount;
-                itemTaxable = taxable;
-                itemTax = tax;
-                itemDiscount = discount;
                 itemTotal = taxable + tax;
 
-                taxableAmount += taxable;
-                discountAmount += discount;
-                taxAmount += tax;
+                taxableAmount += itemTaxable;
+                discountAmount += itemDiscount;
+                taxAmount += itemTax;
                 totalAmount += itemTotal;
             }
 
@@ -1144,54 +1135,13 @@ export default function ReceiveShipmentPage() {
                             </div>
                         </div>
 
-                        {/* Minimal UI Toggle */}
-                        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-3">
-                            <div className="flex items-center justify-between">
-                                <div>
-                                    <h3 className="text-sm font-medium text-gray-900">Receiving Interface</h3>
-                                </div>
-                                <div className="flex items-center gap-1 bg-gray-100 rounded p-0.5">
-                                    <button
-                                        onClick={() => setUseModernUI(true)}
-                                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${useModernUI
-                                            ? 'bg-white text-blue-600 shadow-sm'
-                                            : 'text-gray-600 hover:text-gray-900'
-                                            }`}
-                                    >
-                                        Cards
-                                    </button>
-                                    <button
-                                        onClick={() => setUseModernUI(false)}
-                                        className={`px-3 py-1 rounded text-xs font-medium transition-colors ${!useModernUI
-                                            ? 'bg-white text-blue-600 shadow-sm'
-                                            : 'text-gray-600 hover:text-gray-900'
-                                            }`}
-                                    >
-                                        Table
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-
                         {/* Receiving Interface */}
-                        {useModernUI ? (
-                            <ModernReceivingTable
-                                items={grn.items}
-                                poItems={po?.items || []}
-                                onItemUpdate={handleItemUpdate}
-                                onBatchSplit={handleBatchSplit}
-                            />
-                        ) : (
-                            <ReceivingTable
-                                items={grn.items}
-                                poItems={po?.items || []}
-                                discrepancies={grn.discrepancies || []}
-                                onItemUpdate={handleItemUpdate}
-                                onBatchSplit={handleBatchSplit}
-                                onDiscrepancy={handleDiscrepancy}
-                                onDeleteBatch={handleDeleteBatch}
-                            />
-                        )}
+                        <ModernReceivingTable
+                            items={grn.items}
+                            poItems={po?.items || []}
+                            onItemUpdate={handleItemUpdate}
+                            onBatchSplit={handleBatchSplit}
+                        />
                     </div>
 
                     {/* Right Sidebar - PO Summary + Progress */}

@@ -30,6 +30,7 @@ export interface POLine {
   notes?: string;
   moq?: number;
   currentStock?: number;
+  isGstInclusive?: boolean;
 }
 
 export interface PurchaseOrder {

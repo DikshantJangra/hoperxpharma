@@ -178,5 +178,46 @@ export const storesApi = {
     async processSignatureUpload(storeId: string, tempKey: string, fileName: string) {
         const response = await apiClient.post(`/stores/${storeId}/signature/process`, { tempKey, fileName });
         return response.data;
+    },
+
+    /**
+     * Get store settings
+     */
+    async getSettings() {
+        const response = await apiClient.get('/stores/settings');
+        return response.data as StoreSettings;
+    },
+
+    /**
+     * Update store settings
+     */
+    async updateSettings(data: Partial<StoreSettings>) {
+        const response = await apiClient.patch('/stores/settings', data);
+        return response.data as StoreSettings;
     }
 };
+
+export interface StoreSettings {
+    id: string;
+    storeId: string;
+    lowStockThreshold?: number;
+    nearExpiryThreshold?: number;
+    defaultUoM?: string;
+    defaultGSTSlab?: string;
+    batchTracking?: boolean;
+    autoGenerateCodes?: boolean;
+    purchaseRounding?: boolean;
+    allowNegativeStock?: boolean;
+    invoiceFormat?: string;
+    paymentMethods?: string[];
+    billingType?: string;
+    printFormat?: string;
+    footerText?: string;
+    autoRounding?: boolean;
+    defaultCustomerType?: string;
+    enableGSTBilling?: boolean;
+    workbenchMode?: string;
+    upiId?: string;
+    createdAt: string;
+    updatedAt: string;
+}

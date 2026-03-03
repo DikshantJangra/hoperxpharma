@@ -7,6 +7,9 @@ export interface PurchaseOrderItem {
     discount?: number;
     gstRate: number;
     totalAmount: number;
+    packUnit?: string;
+    packSize?: number;
+    description?: string; // For custom items
 }
 
 export interface PurchaseOrder {

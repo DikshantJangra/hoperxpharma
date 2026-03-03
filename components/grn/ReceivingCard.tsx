@@ -49,7 +49,7 @@ export default function ReceivingCard({
             const halfFree = Math.floor((item.freeQty || 0) / 2);
 
             const baseSplit = {
-                unit: item.unit || 'Unit',
+                unit: item.unit || item.packUnit || 'Strip',
                 packSize: item.packSize || '1',
                 packQty: '', // Reset packQty so they can enter new logic
                 batchNumber: item.batchNumber || '',
@@ -124,11 +124,14 @@ export default function ReceivingCard({
 
         const updates: any = { [field]: finalValue };
 
-        // Auto-calculate receivedQty if pack details change
+        // Standardize: receivedQty stores Parent Units (e.g. Strips/Boxes) to match orderedQty
         if (field === 'packQty' || field === 'packSize') {
             const pQty = field === 'packQty' ? finalValue : (item.packQty || 0);
-            const pSize = field === 'packSize' ? finalValue : (item.packSize || 1);
-            updates.receivedQty = (Number(pQty) || 0) * (Number(pSize) || 1);
+            updates.receivedQty = (Number(pQty) || 0);
+        }
+        // Sync unit → packUnit (DB field name)
+        if (field === 'unit') {
+            updates.packUnit = finalValue;
         }
 
         if (!item.isSplit) onUpdate(updates);
@@ -151,11 +154,10 @@ export default function ReceivingCard({
 
         const updatedSplit = { ...newSplits[index], [field]: finalValue };
 
-        // Auto-calculate receivedQty if pack details change
+        // Standardize: receivedQty stores Parent Units (e.g. Stips/Boxes) to match orderedQty
         if (field === 'packQty' || field === 'packSize') {
             const pQty = field === 'packQty' ? finalValue : (updatedSplit.packQty || 0);
-            const pSize = field === 'packSize' ? finalValue : (updatedSplit.packSize || 1);
-            updatedSplit.receivedQty = (Number(pQty) || 0) * (Number(pSize) || 1);
+            updatedSplit.receivedQty = (Number(pQty) || 0);
         }
 
         newSplits[index] = updatedSplit;
@@ -223,8 +225,8 @@ export default function ReceivingCard({
                     </div>
                     {item.drug?.genericName && <p className="text-[11px] text-gray-500 mt-1 ml-9 truncate italic opacity-70">{item.drug.genericName}</p>}
                     <div className="flex items-center gap-5 mt-2 ml-9">
-                        <div className="flex flex-col"><span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Ordered</span><span className="text-sm font-medium text-gray-600">{item.orderedQty} units</span></div>
-                        <div className="h-6 w-px bg-gray-100" /><div className="flex flex-col"><span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Received</span><span className={`text-sm font-semibold ${item.receivedQty > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>{item.receivedQty || 0} units</span></div>
+                        <div className="flex flex-col"><span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Ordered</span><span className="text-sm font-medium text-gray-600">{item.orderedQty} {(item.packUnit || 'units').toLowerCase()}</span></div>
+                        <div className="h-6 w-px bg-gray-100" /><div className="flex flex-col"><span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Received</span><span className={`text-sm font-semibold ${item.receivedQty > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>{item.receivedQty || 0} {(item.packUnit || 'units').toLowerCase()}</span></div>
                         {item.freeQty > 0 && <><div className="h-6 w-px bg-gray-100" /><div className="flex flex-col"><span className="text-[9px] text-emerald-500 uppercase font-medium tracking-wider">Free</span><span className="text-sm font-semibold text-emerald-500">+{item.freeQty}</span></div></>}
                     </div>
                 </div>
@@ -467,7 +469,7 @@ export default function ReceivingCard({
                                             <div className="col-span-4 space-y-1.5">
                                                 <Label className="text-xs font-semibold text-gray-700">Packaging Unit</Label>
                                                 <select
-                                                    value={item.unit || 'Unit'}
+                                                    value={item.unit || item.packUnit || 'Strip'}
                                                     onChange={(e) => handleFieldChange('unit', e.target.value)}
                                                     className="w-full h-10 px-3 text-sm font-semibold bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none"
                                                 >
@@ -489,7 +491,7 @@ export default function ReceivingCard({
                                             </div>
 
                                             <div className="col-span-3 space-y-1.5">
-                                                <Label className="text-xs font-semibold text-gray-700">Quantity ({item.unit || 'Units'})</Label>
+                                                <Label className="text-xs font-semibold text-gray-700">Quantity ({item.unit || item.packUnit || 'Strips'})</Label>
                                                 <input
                                                     type="number"
                                                     value={item.packQty || ''}

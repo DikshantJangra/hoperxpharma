@@ -16,6 +16,8 @@ const AllocationStrategy = {
     LIFO: 'LIFO'    // Last In First Out
 };
 
+const storeSettingsRepository = require('../../repositories/storeSettingsRepository');
+
 class InventoryDomainService {
     constructor(inventoryRepository) {
         this.inventoryRepo = inventoryRepository;
@@ -26,24 +28,36 @@ class InventoryDomainService {
      * Returns array of { batch, allocatedQty } objects
      */
     async allocateStock(storeId, drugId, requestedQtyInBaseUnits, strategy = AllocationStrategy.FEFO) {
+        // Fetch store configuration for negative stock rule
+        const settings = await storeSettingsRepository.findByStoreId(storeId);
+        const allowNegativeStock = settings?.allowNegativeStock || false;
+
         // Get all available batches for this drug
         const batches = await this.inventoryRepo.findBatches({
             storeId,
             drugId,
-            minQuantity: 1 // min base unit quantity
+            minQuantity: allowNegativeStock ? null : 1 // If negative stock allowed, fetch all batches
         });
 
         if (!batches.batches || batches.batches.length === 0) {
+            if (allowNegativeStock) {
+                // If NO batches exist but we MUST allow negative stock, we have a problem picking a batch.
+                // We'll throw an error because we still need a valid Batch record to go negative on.
+                // Alternatively, we could auto-create a 'VIRTUAL' batch, but that's risky.
+                throw new InsufficientStockError('No batches exist to allow negative stock deduction. Please add at least one batch first.', 0, requestedQtyInBaseUnits);
+            }
             throw new InsufficientStockError('No batches available', 0, requestedQtyInBaseUnits);
         }
 
         // Convert to domain objects
         const batchEntities = batches.batches.map(b => Batch.fromPrisma(b));
 
-        // Filter expired batches
+        // Filter expired batches (generally not allowed to sell even if negative stock is allowed)
         const validBatches = batchEntities.filter(b => !b.isExpired());
 
         if (validBatches.length === 0) {
+            // If all batches are expired, we can't safely allocate
+            // even with allowNegativeStock, because we shouldn't sell expired drugs.
             throw new InsufficientStockError('All batches expired', 0, requestedQtyInBaseUnits);
         }
 
@@ -54,18 +68,28 @@ class InventoryDomainService {
         const allocations = [];
         let remaining = requestedQtyInBaseUnits;
 
-        for (const batch of sortedBatches) {
+        for (let i = 0; i < sortedBatches.length; i++) {
+            const batch = sortedBatches[i];
             if (remaining <= 0) break;
 
+            const isLastBatch = i === sortedBatches.length - 1;
             const available = batch.baseUnitQuantity;
-            const toAllocate = Math.min(available, remaining);
 
-            allocations.push({
-                batch,
-                allocatedQtyInBaseUnits: toAllocate
-            });
+            let toAllocate;
+            if (isLastBatch && allowNegativeStock) {
+                // Last batch takes whatever is remaining, potentially going negative
+                toAllocate = remaining;
+            } else {
+                toAllocate = Math.min(available, remaining);
+            }
 
-            remaining -= toAllocate;
+            if (toAllocate > 0 || (isLastBatch && allowNegativeStock && remaining > 0)) {
+                allocations.push({
+                    batch,
+                    allocatedQtyInBaseUnits: toAllocate
+                });
+                remaining -= toAllocate;
+            }
         }
 
         // Check if we could fulfill the request
@@ -85,7 +109,8 @@ class InventoryDomainService {
             drugId,
             requestedInBaseUnits: requestedQtyInBaseUnits,
             batches: allocations.length,
-            strategy
+            strategy,
+            allowNegativeStock
         });
 
         return allocations;
@@ -97,11 +122,18 @@ class InventoryDomainService {
     async deductAllocatedStock(allocations, reason, userId, referenceType, referenceId, tx) {
         const movements = [];
 
+        // We might need storeId for settings check, but allocations already have it inside batches
+        const firstAllocation = allocations[0];
+        const storeId = firstAllocation?.batch?.storeId;
+        const settings = storeId ? await storeSettingsRepository.findByStoreId(storeId) : null;
+        const allowNegativeStock = settings?.allowNegativeStock || false;
+
         for (const allocation of allocations) {
             const { batch, allocatedQtyInBaseUnits } = allocation;
 
             // Deduct from batch (this validates and creates domain event)
-            batch.deduct(allocatedQtyInBaseUnits, reason, userId);
+            // If negative stock is allowed globally, we force the deduction
+            batch.deduct(allocatedQtyInBaseUnits, reason, userId, allowNegativeStock);
 
             // Persist batch update
             await this.inventoryRepo.updateBatchQuantity(
