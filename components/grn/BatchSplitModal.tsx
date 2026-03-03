@@ -304,6 +304,54 @@ export default function BatchSplitModal({ item, drugName, onSplit, onClose }: Ba
                                         </div>
                                     </div>
 
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Purchase Rate</label>
+                                            <input
+                                                type="number"
+                                                value={split.unitPrice}
+                                                onChange={(e) => updateSplit(index, 'unitPrice', parseFloat(e.target.value) || 0)}
+                                                className="w-full h-11 px-4 bg-gray-50 border-2 border-transparent rounded-xl font-bold focus:bg-white focus:border-blue-500 transition-all outline-none"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Discount %</label>
+                                            <input
+                                                type="number"
+                                                value={split.discountPercent}
+                                                onChange={(e) => updateSplit(index, 'discountPercent', parseFloat(e.target.value) || 0)}
+                                                className="w-full h-11 px-4 bg-gray-50 border-2 border-transparent rounded-xl font-bold focus:bg-white focus:border-blue-500 transition-all outline-none"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 ml-1">GST %</label>
+                                            <select
+                                                value={split.gstPercent}
+                                                onChange={(e) => updateSplit(index, 'gstPercent', parseFloat(e.target.value))}
+                                                className="w-full h-11 px-4 bg-gray-50 border-2 border-transparent rounded-xl font-bold focus:bg-white focus:border-blue-500 transition-all outline-none"
+                                            >
+                                                <option value={0}>0%</option>
+                                                <option value={5}>5%</option>
+                                                <option value={12}>12%</option>
+                                                <option value={18}>18%</option>
+                                                <option value={28}>28%</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 ml-1">Location</label>
+                                            <input
+                                                type="text"
+                                                value={split.location}
+                                                onChange={(e) => updateSplit(index, 'location', e.target.value)}
+                                                placeholder="Shelf/Rack"
+                                                className="w-full h-11 px-4 bg-gray-50 border-2 border-transparent rounded-xl font-bold focus:bg-white focus:border-blue-500 transition-all outline-none"
+                                            />
+                                        </div>
+                                    </div>
+
                                     <div>
                                         <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5 ml-1">GST Type</label>
                                         <div className="flex gap-2">

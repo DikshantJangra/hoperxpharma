@@ -99,6 +99,26 @@ export default function ReceivingCard({
         }
         return packUnit;
     };
+
+    const getBaseUnitForSplit = () => getBaseUnit();
+
+    const getPackUnitForSplit = (splitUnit: string) => {
+        let packUnit = splitUnit || 'strip';
+        const baseUnit = getBaseUnit();
+        packUnit = packUnit.toLowerCase();
+
+        if (packUnit === baseUnit || packUnit === 'tablet' || packUnit === 'capsule' || packUnit === 'unit') {
+            if (item.drug?.form) {
+                const form = item.drug.form.toLowerCase();
+                if (form.includes('tablet') || form.includes('capsule')) return 'strip';
+                if (form.includes('syrup') || form.includes('suspension')) return 'bottle';
+                if (form.includes('cream') || form.includes('ointment')) return 'tube';
+                if (form.includes('injection')) return 'vial';
+            }
+            return 'pack';
+        }
+        return packUnit;
+    };
     // --------------------
 
     // Sync display price when item.unitPrice changes or priceUnit toggles
@@ -234,11 +254,17 @@ export default function ReceivingCard({
                 gstPercent: item.gstPercent || 0,
                 isGstInclusive: item.isGstInclusive ?? false,
                 location: item.location || '',
+                mrpUnit: mrpUnit,
+                priceUnit: priceUnit,
+                displayMrp: displayMrp || '',
+                displayPrice: displayPrice || '',
+                isTypingMrp: false,
+                isTypingPrice: false
             };
 
             setTransientSplits([
                 { ...baseSplit, receivedQty: halfRecv, freeQty: halfFree },
-                { ...baseSplit, receivedQty: (item.receivedQty || 0) - halfRecv, freeQty: (item.freeQty || 0) - halfFree, batchNumber: '' }
+                { ...baseSplit, receivedQty: (item.receivedQty || 0) - halfRecv, freeQty: (item.freeQty || 0) - halfFree }
             ]);
         }
         setIsEditingSplit(true);
@@ -328,7 +354,85 @@ export default function ReceivingCard({
             updatedSplit.receivedQty = (Number(pQty) || 0);
         }
 
+        if (field === 'packSize' && finalValue !== "") {
+            const newPackSize = Number(finalValue) || 1;
+            if (updatedSplit.mrpUnit === 'pack') {
+                updatedSplit.displayMrp = updatedSplit.mrp ? (updatedSplit.mrp * newPackSize).toFixed(2) : '';
+            }
+            if (updatedSplit.priceUnit === 'pack') {
+                updatedSplit.displayPrice = updatedSplit.unitPrice ? (updatedSplit.unitPrice * newPackSize).toFixed(2) : '';
+            }
+        }
+
         newSplits[index] = updatedSplit;
+        setTransientSplits(newSplits);
+    };
+
+    const handleSplitMrpChange = (index: number, value: string) => {
+        const newSplits = [...transientSplits];
+        newSplits[index].displayMrp = value;
+        newSplits[index].isTypingMrp = true;
+
+        const packSize = Number(newSplits[index].packSize) || 1;
+        const enteredMrp = parseFloat(value);
+
+        if (!value || value === '' || isNaN(enteredMrp)) {
+            newSplits[index].mrp = 0;
+        } else {
+            let baseUnitMrp = 0;
+            if (newSplits[index].mrpUnit === 'pack') {
+                baseUnitMrp = packSize > 0 ? enteredMrp / packSize : enteredMrp;
+            } else {
+                baseUnitMrp = enteredMrp;
+            }
+            newSplits[index].mrp = baseUnitMrp;
+        }
+        setTransientSplits(newSplits);
+    };
+
+    const handleSplitPriceChange = (index: number, value: string) => {
+        const newSplits = [...transientSplits];
+        newSplits[index].displayPrice = value;
+        newSplits[index].isTypingPrice = true;
+
+        const packSize = Number(newSplits[index].packSize) || 1;
+        const enteredPrice = parseFloat(value);
+
+        if (!value || value === '' || isNaN(enteredPrice)) {
+            newSplits[index].unitPrice = 0;
+        } else {
+            let baseUnitPrice = 0;
+            if (newSplits[index].priceUnit === 'pack') {
+                baseUnitPrice = packSize > 0 ? enteredPrice / packSize : enteredPrice;
+            } else {
+                baseUnitPrice = enteredPrice;
+            }
+            newSplits[index].unitPrice = baseUnitPrice;
+        }
+        setTransientSplits(newSplits);
+    };
+
+    const setSplitUnitToggle = (index: number, field: 'mrpUnit' | 'priceUnit', unit: 'pack' | 'base') => {
+        const newSplits = [...transientSplits];
+        newSplits[index][field] = unit;
+
+        const packSize = Number(newSplits[index].packSize) || 1;
+
+        if (field === 'mrpUnit') {
+            const storedBaseMrp = Number(newSplits[index].mrp) || 0;
+            if (unit === 'pack') {
+                newSplits[index].displayMrp = storedBaseMrp ? (storedBaseMrp * packSize).toFixed(2) : '';
+            } else {
+                newSplits[index].displayMrp = storedBaseMrp ? storedBaseMrp.toFixed(2) : '';
+            }
+        } else {
+            const storedBasePrice = Number(newSplits[index].unitPrice) || 0;
+            if (unit === 'pack') {
+                newSplits[index].displayPrice = storedBasePrice ? (storedBasePrice * packSize).toFixed(2) : '';
+            } else {
+                newSplits[index].displayPrice = storedBasePrice ? storedBasePrice.toFixed(2) : '';
+            }
+        }
         setTransientSplits(newSplits);
     };
 
@@ -339,7 +443,7 @@ export default function ReceivingCard({
             freeQty: 0,
             packSize: lastSplit ? lastSplit.packSize : '1',
             unit: lastSplit ? lastSplit.unit : 'Unit',
-            batchNumber: '',
+            batchNumber: lastSplit ? lastSplit.batchNumber : '',
             expiryDate: lastSplit ? lastSplit.expiryDate : '',
             expiryInput: lastSplit ? lastSplit.expiryInput : '',
             mrp: lastSplit ? lastSplit.mrp : (item.mrp || 0),
@@ -349,6 +453,12 @@ export default function ReceivingCard({
             gstPercent: lastSplit ? lastSplit.gstPercent : (item.gstPercent || 0),
             isGstInclusive: lastSplit ? lastSplit.isGstInclusive : (item.isGstInclusive ?? false),
             location: lastSplit ? lastSplit.location : (item.location || ''),
+            mrpUnit: lastSplit ? lastSplit.mrpUnit : mrpUnit,
+            priceUnit: lastSplit ? lastSplit.priceUnit : priceUnit,
+            displayMrp: lastSplit ? lastSplit.displayMrp : displayMrp,
+            displayPrice: lastSplit ? lastSplit.displayPrice : displayPrice,
+            isTypingMrp: false,
+            isTypingPrice: false,
             manufacturerBarcode: ''
         }]);
     };
@@ -558,12 +668,12 @@ export default function ReceivingCard({
                                                 </div>
                                             </div>
 
-                                            {/* RIGHT SECTION: Batch & Expiry */}
-                                            <div className="lg:col-span-7 grid grid-cols-2 gap-4 bg-white p-4 rounded-xl border border-slate-100 shadow-sm relative">
-                                                <div className="col-span-2 flex items-center justify-between mb-1 pb-1 border-b border-slate-50">
+                                            {/* RIGHT SECTION: Batch & Commercials */}
+                                            <div className="lg:col-span-7 grid grid-cols-3 gap-4 bg-white p-4 rounded-xl border border-slate-100 shadow-sm relative">
+                                                <div className="col-span-3 flex items-center justify-between mb-1 pb-1 border-b border-slate-50">
                                                     <div className="flex items-center gap-2">
                                                         <div className="w-6 h-6 bg-indigo-50 text-indigo-600 rounded flex items-center justify-center"><HiOutlineTag size={14} /></div>
-                                                        <span className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">Identify</span>
+                                                        <span className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">Identify & Commercials</span>
                                                     </div>
                                                     {transientSplits.length > 1 && (
                                                         <button
@@ -599,20 +709,6 @@ export default function ReceivingCard({
                                                 </div>
 
                                                 <div className="space-y-1.5">
-                                                    <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">MRP *</Label>
-                                                    <div className="relative">
-                                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs text-sm">₹</span>
-                                                        <input
-                                                            type="number"
-                                                            value={split.mrp || ''}
-                                                            onChange={(e) => updateSplit(idx, 'mrp', e.target.value)}
-                                                            className="w-full h-10 pl-7 pr-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
-                                                            step="0.01"
-                                                        />
-                                                    </div>
-                                                </div>
-
-                                                <div className="space-y-1.5">
                                                     <Label className="text-[9px] text-emerald-600 font-bold uppercase tracking-widest ml-1">Free Units</Label>
                                                     <input
                                                         type="number"
@@ -620,6 +716,123 @@ export default function ReceivingCard({
                                                         onChange={(e) => updateSplit(idx, 'freeQty', e.target.value)}
                                                         className="w-full h-10 px-3 text-sm font-bold text-emerald-600 bg-emerald-50/30 border border-emerald-100 rounded-xl outline-none text-center focus:bg-white focus:border-emerald-500"
                                                     />
+                                                </div>
+
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-center justify-between mb-1">
+                                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">MRP *</Label>
+                                                        <div className="flex items-center gap-1 bg-slate-100 rounded p-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSplitUnitToggle(idx, 'mrpUnit', 'pack')}
+                                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${split.mrpUnit === 'pack' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                                                            >
+                                                                Per {getPackUnitForSplit(split.unit)}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSplitUnitToggle(idx, 'mrpUnit', 'base')}
+                                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${split.mrpUnit === 'base' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                                                            >
+                                                                Per {getBaseUnitForSplit()}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div className="relative">
+                                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
+                                                        <input
+                                                            type="number"
+                                                            value={split.displayMrp !== undefined ? split.displayMrp : split.mrp || ''}
+                                                            onChange={(e) => handleSplitMrpChange(idx, e.target.value)}
+                                                            onFocus={() => { const ns = [...transientSplits]; ns[idx].isTypingMrp = true; setTransientSplits(ns); }}
+                                                            onBlur={() => { const ns = [...transientSplits]; ns[idx].isTypingMrp = false; setTransientSplits(ns); }}
+                                                            onWheel={(e) => e.currentTarget.blur()}
+                                                            className="w-full h-10 pl-6 pr-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
+                                                            step="0.01"
+                                                            placeholder="0.00"
+                                                        />
+                                                    </div>
+                                                    {split.mrpUnit === 'pack' && Number(split.packSize) > 1 && split.displayMrp && split.displayMrp !== '' && (
+                                                        <p className="text-[9px] text-slate-500 mt-0.5 ml-1 leading-tight">
+                                                            = ₹{((parseFloat(split.displayMrp) || 0) / (Number(split.packSize) || 1)).toFixed(2)} per {getBaseUnitForSplit()}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                <div className="space-y-1.5">
+                                                    <div className="flex items-center justify-between mb-1">
+                                                        <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">Purchase Rate *</Label>
+                                                        <div className="flex items-center gap-1 bg-slate-100 rounded p-0.5">
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSplitUnitToggle(idx, 'priceUnit', 'pack')}
+                                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${split.priceUnit === 'pack' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                                                            >
+                                                                Per {getPackUnitForSplit(split.unit)}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setSplitUnitToggle(idx, 'priceUnit', 'base')}
+                                                                className={`px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded transition-all ${split.priceUnit === 'base' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                                                            >
+                                                                Per {getBaseUnitForSplit()}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    <div className="relative">
+                                                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
+                                                        <input
+                                                            type="number"
+                                                            value={split.displayPrice !== undefined ? split.displayPrice : split.unitPrice || ''}
+                                                            onChange={(e) => handleSplitPriceChange(idx, e.target.value)}
+                                                            onFocus={() => { const ns = [...transientSplits]; ns[idx].isTypingPrice = true; setTransientSplits(ns); }}
+                                                            onBlur={() => { const ns = [...transientSplits]; ns[idx].isTypingPrice = false; setTransientSplits(ns); }}
+                                                            onWheel={(e) => e.currentTarget.blur()}
+                                                            className="w-full h-10 pl-6 pr-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
+                                                            step="0.01"
+                                                            placeholder="0.00"
+                                                        />
+                                                    </div>
+                                                    {split.priceUnit === 'pack' && Number(split.packSize) > 1 && split.displayPrice && split.displayPrice !== '' && (
+                                                        <p className="text-[9px] text-slate-500 mt-0.5 ml-1 leading-tight">
+                                                            = ₹{((parseFloat(split.displayPrice) || 0) / (Number(split.packSize) || 1)).toFixed(2)} per {getBaseUnitForSplit()}
+                                                        </p>
+                                                    )}
+                                                </div>
+
+                                                <div className="space-y-1.5">
+                                                    <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">Discount %</Label>
+                                                    <input
+                                                        type="number"
+                                                        value={split.discountPercent || ''}
+                                                        onChange={(e) => updateSplit(idx, 'discountPercent', e.target.value)}
+                                                        className="w-full h-10 px-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
+                                                        step="0.01"
+                                                    />
+                                                </div>
+
+                                                <div className="space-y-1.5 col-span-3">
+                                                    <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">GST % *</Label>
+                                                    <div className="flex gap-2">
+                                                        <select
+                                                            value={split.gstPercent !== undefined && split.gstPercent !== null ? split.gstPercent : 5}
+                                                            onChange={(e) => updateSplit(idx, 'gstPercent', parseFloat(e.target.value))}
+                                                            className="flex-1 h-10 px-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
+                                                        >
+                                                            {[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}% GST</option>)}
+                                                        </select>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateSplit(idx, 'isGstInclusive', !split.isGstInclusive)}
+                                                            className={`px-4 h-10 rounded-xl border transition-all text-xs font-bold uppercase tracking-tight ${split.isGstInclusive
+                                                                ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                                                : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                                                                }`}
+                                                            title={split.isGstInclusive ? "Price includes GST" : "Price excludes GST"}
+                                                        >
+                                                            {split.isGstInclusive ? 'Inc' : 'Exc'}
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -648,6 +861,7 @@ export default function ReceivingCard({
                                                 freeQty: Number(x.freeQty) || 0,
                                                 mrp: Number(x.mrp) || 0,
                                                 unitPrice: Number(x.unitPrice) || 0,
+                                                discountPercent: Number(x.discountPercent) || 0,
                                                 discountType: x.discountType || 'BEFORE_GST',
                                                 gstPercent: Number(x.gstPercent) || 0,
                                                 isGstInclusive: x.isGstInclusive ?? false,
