@@ -254,6 +254,7 @@ export default function ReceivingCard({
                 gstPercent: item.gstPercent || 0,
                 isGstInclusive: item.isGstInclusive ?? false,
                 location: item.location || '',
+                hsnCode: item.hsnCode || item.drug?.hsnCode || '',
                 mrpUnit: mrpUnit,
                 priceUnit: priceUnit,
                 displayMrp: displayMrp || '',
@@ -459,7 +460,8 @@ export default function ReceivingCard({
             displayPrice: lastSplit ? lastSplit.displayPrice : displayPrice,
             isTypingMrp: false,
             isTypingPrice: false,
-            manufacturerBarcode: ''
+            manufacturerBarcode: '',
+            hsnCode: lastSplit ? lastSplit.hsnCode : (item.hsnCode || '')
         }]);
     };
 
@@ -497,6 +499,17 @@ export default function ReceivingCard({
                             <div className={`w-6 h-6 rounded-full border-2 flex-shrink-0 flex items-center justify-center transition-colors ${isExpanded ? 'border-blue-500' : 'border-gray-300'}`}><span className={`w-2 h-2 rounded-full ${isExpanded ? 'bg-blue-500' : 'hidden'}`} /></div>
                         )}
                         <h3 className={`text-base font-semibold truncate ${isComplete ? 'text-emerald-900' : 'text-gray-900'}`}>{drugName}</h3>
+                        {item.isSplit && (
+                            <span className="flex items-center gap-1.5 bg-indigo-50 text-indigo-600 px-2 py-0.5 rounded-lg text-[10px] font-bold border border-indigo-100 uppercase tracking-tight">
+                                <HiOutlineArrowsRightLeft className="w-3 h-3" />
+                                Split Batch
+                            </span>
+                        )}
+                        {drugName.includes('↳') && (
+                            <span className="flex items-center gap-1.5 bg-blue-50 text-blue-600 px-2 py-0.5 rounded-lg text-[10px] font-bold border border-blue-100 uppercase tracking-tight">
+                                Distributed Batch
+                            </span>
+                        )}
                         {inventoryStatus?.exists && (
                             <span className="flex items-center gap-1 bg-blue-50 text-blue-600 px-2.5 py-1 rounded-lg text-[10px] font-semibold"><span className="w-1.5 h-1.5 bg-blue-500 rounded-full animate-pulse" />IN STOCK</span>
                         )}
@@ -519,11 +532,17 @@ export default function ReceivingCard({
                         <div className="h-6 w-px bg-gray-100" />
                         <div className="flex flex-col">
                             <span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Received</span>
-                            <span className={`text-sm font-semibold ${item.receivedQty > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>
+                            <span className={`text-sm font-semibold ${item.receivedQty > 0 || item.isSplit ? 'text-emerald-600' : 'text-gray-400'}`}>
                                 {(() => {
                                     const ps = Number(item.packSize) || 1;
-                                    const rq = Number(item.receivedQty) || 0; // Packs entered
-                                    const tu = rq * ps; // Total units received
+                                    let rq = Number(item.receivedQty) || 0;
+
+                                    // If parent of split, sum children for display
+                                    if (item.isSplit && item.children) {
+                                        rq = item.children.reduce((sum: number, c: any) => sum + (Number(c.receivedQty) || 0), 0);
+                                    }
+
+                                    const tu = rq * ps;
                                     const bu = getBaseUnit();
                                     const pu = getPackUnit();
                                     return ps > 1 ? `${tu} ${bu}s (${rq} ${pu}s)` : `${rq} ${pu}s`;

@@ -229,7 +229,7 @@ export default function ReceiveShipmentPage() {
 
                     // Fields that should be saved even if empty (to allow clearing)
                     itemPayload.batchNumber = item.batchNumber ?? '';
-                    itemPayload.expiryDate = item.expiryDate ?? null;
+                    itemPayload.expiryDate = (item.expiryDate && item.expiryDate !== '') ? item.expiryDate : null;
                     itemPayload.location = item.location ?? '';
                     itemPayload.manufacturerBarcode = item.manufacturerBarcode ?? '';
                     itemPayload.hsnCode = item.hsnCode ?? '';

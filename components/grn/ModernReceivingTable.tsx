@@ -532,7 +532,7 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
 
                                         {/* Children List */}
                                         <div className="flex flex-col gap-3 pl-6 border-l-2 border-dashed border-blue-100">
-                                            {item.children.map((child: any) => {
+                                            {item.children.map((child: any, childIdx: number) => {
                                                 const childSummary = computeLineSummary(
                                                     child,
                                                     poItems
@@ -554,7 +554,7 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
                                                     >
                                                         <ReceivingCard
                                                             item={child}
-                                                            drugName={`↳ Batch Entry`}
+                                                            drugName={`↳ Batch ${childIdx + 1}`}
                                                             isExpanded={expandedItem === child.id}
                                                             isComplete={isItemComplete(child)}
                                                             inventoryStatus={inventoryStatus[child.id]}

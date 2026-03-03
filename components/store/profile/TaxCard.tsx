@@ -43,13 +43,13 @@ export default function TaxCard({ profile, onChange, errors, isEditing }: TaxCar
           </div>
         )}
 
-        {/* Business Type */}
+        {/* Legal Structure */}
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Business Type</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Legal Structure</label>
           {isEditing ? (
             <select
-              value={profile?.businessType || ""}
-              onChange={(e) => onChange("businessType", e.target.value)}
+              value={profile?.legalStructure || ""}
+              onChange={(e) => onChange("legalStructure", e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
             >
               <option value="">Select type</option>
@@ -57,10 +57,9 @@ export default function TaxCard({ profile, onChange, errors, isEditing }: TaxCar
               <option value="partnership">Partnership</option>
               <option value="pvt_ltd">Private Limited</option>
               <option value="llp">LLP</option>
-              <option value="pharmacy">Pharmacy</option>
             </select>
           ) : (
-            <p className="text-gray-900 capitalize">{profile?.businessType?.replace("_", " ") || "-"}</p>
+            <p className="text-gray-900 capitalize">{profile?.legalStructure?.replace("_", " ") || "-"}</p>
           )}
         </div>
 
