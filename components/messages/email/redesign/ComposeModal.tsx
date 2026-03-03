@@ -31,13 +31,19 @@ interface ComposeModalProps {
     onClose: () => void;
     accounts: any[];
     onSend: (data: any) => void;
+    initialData?: {
+        to?: any[];
+        subject?: string;
+        body?: string;
+    };
 }
 
 const ComposeModal: React.FC<ComposeModalProps> = ({
     isOpen,
     onClose,
     accounts,
-    onSend
+    onSend,
+    initialData
 }) => {
     const [isMaximized, setIsMaximized] = useState(false);
     const [to, setTo] = useState<any[]>([]);
@@ -46,6 +52,21 @@ const ComposeModal: React.FC<ComposeModalProps> = ({
     const [showTemplates, setShowTemplates] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [isBulk, setIsBulk] = useState(false);
+
+    // Load initial data when modal opens
+    useEffect(() => {
+        if (isOpen && initialData) {
+            if (initialData.to && initialData.to.length > 0) {
+                setTo(initialData.to);
+            }
+            if (initialData.subject) {
+                setSubject(initialData.subject);
+            }
+            if (initialData.body) {
+                setBody(initialData.body);
+            }
+        }
+    }, [isOpen, initialData]);
 
     useEffect(() => {
         setIsBulk(to.length >= 5);

@@ -18,7 +18,7 @@ export default function DeliveryCard({
   onDeliveryDateChange,
   onNotesChange,
 }: DeliveryCardProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(true);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">

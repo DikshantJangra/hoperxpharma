@@ -224,6 +224,34 @@ const deletePO = asyncHandler(async (req, res) => {
     res.status(response.statusCode).json(response);
 });
 
+/**
+ * Send PO via Email
+ * POST /api/v1/purchase-orders/:id/send-email
+ */
+const sendPOEmail = asyncHandler(async (req, res) => {
+    const { id } = req.params;
+    const { recipientEmail, subject, ccEmails, bccEmails } = req.body;
+    const storeId = req.storeId;
+    const userId = req.user.id;
+
+    if (!recipientEmail) {
+        throw ApiError.badRequest('Recipient email is required');
+    }
+
+    const result = await purchaseOrderService.sendPOEmail({
+        poId: id,
+        storeId,
+        userId,
+        recipientEmail,
+        subject,
+        ccEmails,
+        bccEmails
+    });
+
+    const response = ApiResponse.success(result, 'Purchase order email sent successfully');
+    res.status(response.statusCode).json(response);
+});
+
 
 module.exports = {
     getSuppliers,
@@ -247,4 +275,5 @@ module.exports = {
     bulkAddItems,
     autosavePO,
     deletePO,
+    sendPOEmail,
 };

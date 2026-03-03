@@ -8,16 +8,58 @@ const logger = require('../config/logger');
 class GRNRepository {
 
     /**
-     * Create new GRN
+     * Create new GRN with automatic GRN number generation
      */
     async createGRN(grnData) {
         const { items, ...grnInfo } = grnData;
 
         return await prisma.$transaction(async (tx) => {
-            // Create GRN
+            // Generate unique GRN number inside transaction
+            let grnNumber = grnInfo.grnNumber;
+            
+            if (!grnNumber) {
+                // Generate GRN number with collision check inside transaction
+                const today = new Date();
+                const prefix = `GRN${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
+                
+                // Get the last GRN number for this store and month
+                const lastGRN = await tx.goodsReceivedNote.findFirst({
+                    where: {
+                        storeId: grnInfo.storeId,
+                        grnNumber: {
+                            startsWith: prefix,
+                        },
+                    },
+                    orderBy: { createdAt: 'desc' },
+                });
+
+                let sequence = 1;
+                if (lastGRN) {
+                    const lastSequence = parseInt(lastGRN.grnNumber.slice(-4));
+                    sequence = lastSequence + 1;
+                }
+
+                grnNumber = `${prefix}${String(sequence).padStart(4, '0')}`;
+                
+                // Double-check uniqueness within transaction
+                const existing = await tx.goodsReceivedNote.findUnique({
+                    where: { grnNumber },
+                    select: { id: true }
+                });
+                
+                if (existing) {
+                    // If collision detected, use timestamp-based fallback
+                    const timestamp = Date.now().toString().slice(-6);
+                    grnNumber = `${prefix}${timestamp}`;
+                    logger.warn(`GRN number collision detected, using timestamp: ${grnNumber}`);
+                }
+            }
+
+            // Create GRN with the generated/provided number
             const grn = await tx.goodsReceivedNote.create({
                 data: {
                     ...grnInfo,
+                    grnNumber,
                     status: 'DRAFT'
                 }
             });
@@ -97,6 +139,8 @@ class GRNRepository {
                     }
                 },
                 discrepancies: true,
+                store: true,
+                supplier: true,
                 po: {
                     include: {
                         items: {

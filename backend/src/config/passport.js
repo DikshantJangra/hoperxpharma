@@ -91,7 +91,7 @@ passport.use(
                     }
                 });
 
-                // Create initial RBAC role assignment
+                // Create initial RBAC role assignment - ADMIN for direct signups
                 const roleRecord = await prisma.role.findFirst({
                     where: { name: 'ADMIN', builtIn: true }
                 });
@@ -103,6 +103,7 @@ passport.use(
                             storeId: null
                         }
                     });
+                    logger.info(`Assigned ADMIN role to new user: ${email}`);
                 }
 
                 return done(null, user);

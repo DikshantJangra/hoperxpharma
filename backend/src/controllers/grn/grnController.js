@@ -288,6 +288,78 @@ class GRNController {
             next(error);
         }
     }
+
+    /**
+     * Get GRN PDF
+     * GET /api/v1/grn/:id/pdf
+     */
+    async getGRNPdf(req, res, next) {
+        try {
+            const { id } = req.params;
+            const pdfService = require('../../services/pdf/pdfService');
+
+            const grn = await grnService.getGRNById(id);
+
+            if (!grn) {
+                throw new ApiError(404, 'GRN not found');
+            }
+
+            const pdfBuffer = await pdfService.generateGRNPdf(grn);
+
+            res.set({
+                'Content-Type': 'application/pdf',
+                'Content-Disposition': `attachment; filename=GRN-${grn.grnNumber}.pdf`,
+                'Content-Length': pdfBuffer.length
+            });
+
+            res.send(pdfBuffer);
+        } catch (error) {
+            console.error("===== GRN PDF ENCOUNTERED ERROR =====", error);
+            res.status(500).json({ success: false, message: error.message, stack: error.stack });
+        }
+    }
+
+    /**
+     * Send GRN via Email
+     * POST /api/v1/grn/:id/email
+     */
+    async sendGRNEmail(req, res, next) {
+        try {
+            const { id } = req.params;
+            const { to } = req.body;
+            const pdfService = require('../../services/pdf/pdfService');
+            const emailService = require('../../services/email/emailService');
+
+            if (!to) {
+                throw new ApiError(400, 'Recipient email is required');
+            }
+
+            const grn = await grnService.getGRNById(id);
+
+            if (!grn) {
+                throw new ApiError(404, 'GRN not found');
+            }
+
+            const pdfBuffer = await pdfService.generateGRNPdf(grn);
+
+            await emailService.sendEmail({
+                to,
+                subject: `GRN ${grn.grnNumber} - Receipt Confirmation`,
+                html: `<p>Please find attached the Goods Receipt Note for your reference.</p>`,
+                attachments: [{
+                    filename: `GRN-${grn.grnNumber}.pdf`,
+                    content: pdfBuffer
+                }]
+            });
+
+            res.json({
+                success: true,
+                message: 'Email sent successfully'
+            });
+        } catch (error) {
+            next(error);
+        }
+    }
 }
 
 module.exports = new GRNController();

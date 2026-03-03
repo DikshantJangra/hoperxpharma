@@ -210,6 +210,7 @@ class OnboardingRepository {
                         lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
                         phoneNumber: storeData.phoneNumber || undefined,
                         approvalPin: storeData.approvalPin || undefined,
+                        role: 'ADMIN'  // Set role enum to ADMIN for store owner
                     }
                 });
 
@@ -485,7 +486,20 @@ class OnboardingRepository {
                         status: 'TRIAL',
                         currentPeriodStart: startDate,
                         currentPeriodEnd: endDate,
-                        trialEndsAt: endDate
+                        trialEndsAt: endDate,
+                        activeVerticals: [
+                            'retail_pharmacy',
+                            'inventory',
+                            'billing',
+                            'pos',
+                            'finance',
+                            'prescriptions',
+                            'patients',
+                            'suppliers',
+                            'reports',
+                            'gst',
+                            'whatsapp'
+                        ]
                     }
                 });
             }

@@ -66,36 +66,13 @@ if (isDevelopment) {
     );
 }
 
-// Production: Console + Files with rotation
+// Production: Console ONLY (no file logging on Render)
 if (isProduction) {
-    // Console for cloud providers (Heroku, AWS, etc.)
+    // Console for cloud providers (Render, Heroku, AWS, etc.)
     transports.push(
         new winston.transports.Console({
-            level: process.env.LOG_LEVEL || 'info',
+            level: process.env.LOG_LEVEL || 'warn', // Reduce log verbosity
             format: consoleFormat,
-        })
-    );
-
-    // Error log file (14 days retention)
-    transports.push(
-        new winston.transports.DailyRotateFile({
-            filename: path.join(__dirname, '../../logs/error-%DATE%.log'),
-            datePattern: 'YYYY-MM-DD',
-            level: 'error',
-            maxSize: '20m',
-            maxFiles: '14d',
-            format: logFormat,
-        })
-    );
-
-    // Combined log file (7 days retention)
-    transports.push(
-        new winston.transports.DailyRotateFile({
-            filename: path.join(__dirname, '../../logs/combined-%DATE%.log'),
-            datePattern: 'YYYY-MM-DD',
-            maxSize: '20m',
-            maxFiles: '7d',
-            format: logFormat,
         })
     );
 }
@@ -108,19 +85,29 @@ const logger = winston.createLogger({
     exitOnError: false,
 });
 
-// Handle unhandled exceptions
-logger.exceptions.handle(
-    new winston.transports.File({
-        filename: path.join(__dirname, '../../logs/exceptions.log'),
-    })
-);
+// Handle unhandled exceptions (console only in production)
+if (isDevelopment) {
+    logger.exceptions.handle(
+        new winston.transports.File({
+            filename: path.join(__dirname, '../../logs/exceptions.log'),
+        })
+    );
 
-// Handle unhandled promise rejections
-logger.rejections.handle(
-    new winston.transports.File({
-        filename: path.join(__dirname, '../../logs/rejections.log'),
-    })
-);
+    // Handle unhandled promise rejections
+    logger.rejections.handle(
+        new winston.transports.File({
+            filename: path.join(__dirname, '../../logs/rejections.log'),
+        })
+    );
+} else {
+    // Production: Log to console only
+    logger.exceptions.handle(
+        new winston.transports.Console({ format: consoleFormat })
+    );
+    logger.rejections.handle(
+        new winston.transports.Console({ format: consoleFormat })
+    );
+}
 
 /**
  * Helper to create child logger with correlation ID

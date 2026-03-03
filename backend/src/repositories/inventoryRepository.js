@@ -23,6 +23,16 @@ class InventoryRepository {
         const limitNum = parseInt(limit);
         const skip = (pageNum - 1) * limitNum;
 
+        let searchBatchId = null;
+        if (search && search.includes('"batchId"')) {
+            try {
+                const qr = JSON.parse(search);
+                if (qr.batchId) searchBatchId = qr.batchId;
+            } catch (e) {
+                // Ignore invalid JSON
+            }
+        }
+
         const where = {
             storeId,
             ...(search && {
@@ -33,7 +43,11 @@ class InventoryRepository {
                     {
                         inventory: {
                             some: {
-                                batchNumber: { contains: search, mode: 'insensitive' },
+                                OR: [
+                                    { batchNumber: { contains: search, mode: 'insensitive' } },
+                                    { manufacturerBarcode: { contains: search, mode: 'insensitive' } },
+                                    ...(searchBatchId ? [{ id: searchBatchId }] : [])
+                                ],
                                 storeId,
                                 deletedAt: null
                             }
@@ -549,25 +563,39 @@ SUM(ib."baseUnitQuantity" * ib."purchasePrice") as "totalValue",
         });
     }
 
-    /**
-     * Search drugs with stock availability for POS
-     */
     async searchDrugsWithStock(storeId, searchTerm) {
         logger.info('🔍 POS Search - StoreId:', storeId, 'SearchTerm:', searchTerm);
+
+        let searchBatchId = null;
+        if (searchTerm.includes('"batchId"')) {
+            try {
+                const qr = JSON.parse(searchTerm);
+                if (qr.batchId) searchBatchId = qr.batchId;
+            } catch (e) {
+                // Ignore invalid JSON
+            }
+        }
 
         // Search drugs that belong to this store and have inventory
         const drugs = await prisma.drug.findMany({
             where: {
                 storeId,
-                AND: [
+                OR: [
+                    { name: { contains: searchTerm, mode: 'insensitive' } },
+                    { manufacturer: { contains: searchTerm, mode: 'insensitive' } },
                     {
-                        OR: [
-                            { name: { contains: searchTerm, mode: 'insensitive' } },
-                            { manufacturer: { contains: searchTerm, mode: 'insensitive' } },
-                        ],
-                    },
-                    // Removed stock > 0 check to allow "Out of Stock" items to appear in POS
-                    // This is required for the "Find Substitute" feature
+                        inventory: {
+                            some: {
+                                OR: [
+                                    { batchNumber: { contains: searchTerm, mode: 'insensitive' } },
+                                    { manufacturerBarcode: { contains: searchTerm, mode: 'insensitive' } },
+                                    ...(searchBatchId ? [{ id: searchBatchId }] : [])
+                                ],
+                                storeId,
+                                deletedAt: null
+                            }
+                        }
+                    }
                 ],
             },
             take: 20,
@@ -575,9 +603,12 @@ SUM(ib."baseUnitQuantity" * ib."purchasePrice") as "totalValue",
             include: {
                 inventory: {
                     where: {
-                        // Don't filter by stock > 0 — allow zero-stock batches
-                        // The frontend + allowNegativeStock setting will handle whether to permit sales
-                        deletedAt: null
+                        storeId,
+                        deletedAt: null,
+                        // If it's a specific batch/barcode search, filter batches. 
+                        // If it looks like a generic name search, show all batches (let frontend decide).
+                        // To keep it simple: if the searchTerm matches name/manufacturer, show all batches.
+                        // Otherwise (or additionally), show batches that match the searchTerm.
                     },
                     orderBy: {
                         expiryDate: 'asc'
@@ -586,11 +617,27 @@ SUM(ib."baseUnitQuantity" * ib."purchasePrice") as "totalValue",
             }
         });
 
-        logger.info('🔍 POS Search - Found drugs:', drugs.length);
-        if (drugs.length > 0) {
-            logger.info('🔍 First result:', drugs[0].name);
-        }
-        return drugs;
+        // Optimization: Filter batches in JS if we want to be very specific about "only show matching batch"
+        // strictly when searching by batch number.
+        const filteredDrugs = drugs.map(drug => {
+            const drugMatches =
+                drug.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (drug.manufacturer && drug.manufacturer.toLowerCase().includes(searchTerm.toLowerCase()));
+
+            if (drugMatches) return drug; // Return all batches if drug itself matched
+
+            // Otherwise, filter batches to only those that matched the search term
+            const matchingBatches = drug.inventory.filter(batch =>
+                batch.batchNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                (batch.manufacturerBarcode && batch.manufacturerBarcode.toLowerCase().includes(searchTerm.toLowerCase())) ||
+                (searchBatchId && batch.id === searchBatchId)
+            );
+
+            return { ...drug, inventory: matchingBatches };
+        });
+
+        logger.info('🔍 POS Search - Found drugs:', filteredDrugs.length);
+        return filteredDrugs;
     }
 
     /**

@@ -190,8 +190,8 @@ export default function LineItemTable({
                 <td></td>
               </tr>
               {/* GST Breakdown in footer */}
-              {(taxBreakdown || []).filter(tax => tax.tax > 0).sort((a, b) => a.gstPercent - b.gstPercent).map((tax) => (
-                <tr key={tax.gstPercent} className="text-xs text-gray-500">
+              {(taxBreakdown || []).filter(tax => tax.tax > 0).sort((a, b) => a.gstPercent - b.gstPercent).map((tax, index) => (
+                <tr key={`gst-${tax.gstPercent}-${index}`} className="text-xs text-gray-500">
                   <td colSpan={5} className="px-4 py-1 text-right italic">GST ({tax.gstPercent}%)</td>
                   <td className="px-4 py-1">₹{Number(tax.tax).toFixed(2)}</td>
                   <td></td>

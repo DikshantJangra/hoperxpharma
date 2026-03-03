@@ -12,6 +12,8 @@ import AttachmentUploader from '@/components/orders/AttachmentUploader';
 import CompactAttachmentUploader from '@/components/grn/CompactAttachmentUploader';
 import ValidationModal from '@/components/grn/ValidationModal';
 import StatusConfirmationModal from '@/components/grn/StatusConfirmationModal';
+import ReceivingBreakdownSummary from '@/components/grn/ReceivingBreakdownSummary';
+import POMetadataPanel from '@/components/grn/POMetadataPanel';
 import { HiOutlineArrowLeft, HiOutlineCheck, HiOutlineXMark } from 'react-icons/hi2';
 import { toast } from 'sonner';
 import { grnApi } from '@/lib/api/grn';
@@ -32,12 +34,14 @@ export default function ReceiveShipmentPage() {
     const [po, setPO] = useState<any>(null);
     const [showSummary, setShowSummary] = useState(false);
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false); // Track unsaved changes
     const [isAutoSaving, setIsAutoSaving] = useState(false); // Track if ANY item is currently saving
     const [isFlushing, setIsFlushing] = useState(false); // Track if we're flushing pending updates before completion
     const [validationErrors, setValidationErrors] = useState<any[]>([]);
     const [showValidationModal, setShowValidationModal] = useState(false);
     const [showStatusModal, setShowStatusModal] = useState(false);
     const [useModernUI, setUseModernUI] = useState(true); // Toggle for new UI
+    const [inventoryStatus, setInventoryStatus] = useState<Record<string, any>>({}); // Track inventory status for each drug
 
     // Invoice details
     const [invoiceNo, setInvoiceNo] = useState('');
@@ -68,16 +72,10 @@ export default function ReceiveShipmentPage() {
         }
     }, [grn]);
 
-    // Auto-save every 45 seconds to prevent data loss if browser crashes
-    useEffect(() => {
-        if (!grn) return;
-
-        const autoSaveInterval = setInterval(() => {
-            handleSaveDraft(true);
-        }, 45000); // 45 seconds
-
-        return () => clearInterval(autoSaveInterval);
-    }, [grn, invoiceNo, invoiceDate, notes]);
+    // NOTE: Time-based draft autosave disabled.
+    // Saving now happens explicitly via \"Save Draft\" and via
+    // debounced per-item updates + flush on completion to avoid
+    // noisy background writes that can surprise the user.
 
     // DISABLED: Background sync was causing items to re-order
     // The optimistic updates + debounced API calls are sufficient
@@ -116,12 +114,40 @@ export default function ReceiveShipmentPage() {
         if (grn) grnRef.current = grn;
     }, [grn]);
 
+    const normalizeItem = (item: any) => {
+        if (!item) return item;
+        const packSize = Number(item.packSize) || 1;
+
+        const normalized = {
+            ...item,
+            // Convert BASE UNITS from API to PACKS for UI state
+            receivedQty: item.receivedQty !== undefined ? (Number(item.receivedQty) / packSize) : 0,
+            freeQty: item.freeQty !== undefined ? (Number(item.freeQty) / packSize) : 0,
+            // Ensure orderedQty is recognized as total units
+            orderedQty: Number(item.orderedQty ?? item.quantity ?? 0)
+        };
+
+        if (normalized.children && normalized.children.length > 0) {
+            normalized.children = normalized.children.map(normalizeItem);
+        }
+        return normalized;
+    };
+
+    const normalizeGRNData = (grnData: any) => {
+        if (!grnData || !grnData.items) return grnData;
+        return {
+            ...grnData,
+            items: grnData.items.map(normalizeItem)
+        };
+    };
+
     const initializeGRN = async () => {
         setLoading(true);
         try {
-            const grnData = await grnApi.createGRN(poId);
+            const rawGrnData = await grnApi.createGRN(poId);
 
-            if (grnData) {
+            if (rawGrnData) {
+                const grnData = normalizeGRNData(rawGrnData);
                 setGrn(grnData);
                 grnRef.current = grnData; // Sync ref immediately
 
@@ -156,37 +182,96 @@ export default function ReceiveShipmentPage() {
     };
 
     const handleSaveDraft = async (isAutoSave = false) => {
-        if (isAutoSave) {
-            setAutoSaving(true);
-        } else {
-            setSaving(true);
+        if (!hasUnsavedChanges && !isAutoSave) {
+            toast.info('No changes to save');
+            return;
         }
+
+        setSaving(true);
 
         const currentGrn = grnRef.current || grn;
 
         try {
-            const payload: any = { status: 'IN_PROGRESS' };
-            if (invoiceNo) payload.supplierInvoiceNo = invoiceNo;
-            if (invoiceDate) payload.supplierInvoiceDate = new Date(invoiceDate).toISOString();
-            if (notes) payload.notes = notes;
+            // 1. Save invoice details
+            const payload: any = {
+                status: 'IN_PROGRESS',
+                supplierInvoiceNo: invoiceNo || '',
+                supplierInvoiceDate: invoiceDate ? new Date(invoiceDate).toISOString() : null,
+                notes: notes || ''
+            };
 
             await grnApi.updateGRN(currentGrn.id, payload);
 
-            setLastSaved(new Date());
-            if (!isAutoSave) {
+            // 2. Save all item changes
+            const itemsToSave = currentGrn.items.flatMap((item: any) => {
+                if (item.isSplit && item.children) {
+                    return item.children;
+                }
+                return [item];
+            });
+
+            const savePromises = itemsToSave.map(async (item: any) => {
+                if (!item || !item.id) return true;
+
+                try {
+                    const itemPayload: any = {};
+                    const packSize = Number(item.packSize) || 1;
+
+                    // Convert pack quantities to base units before sending to API
+                    if (item.receivedQty !== undefined && item.receivedQty !== null) {
+                        const packsReceived = parseFloat(item.receivedQty) || 0;
+                        itemPayload.receivedQty = Math.round(packsReceived * packSize);
+                    }
+                    if (item.freeQty !== undefined && item.freeQty !== null) {
+                        const packsFree = parseFloat(item.freeQty) || 0;
+                        itemPayload.freeQty = Math.round(packsFree * packSize);
+                    }
+
+                    // Fields that should be saved even if empty (to allow clearing)
+                    itemPayload.batchNumber = item.batchNumber ?? '';
+                    itemPayload.expiryDate = item.expiryDate ?? null;
+                    itemPayload.location = item.location ?? '';
+                    itemPayload.manufacturerBarcode = item.manufacturerBarcode ?? '';
+                    itemPayload.hsnCode = item.hsnCode ?? '';
+
+                    // Price fields (always stored as base unit prices)
+                    if (item.mrp !== undefined) itemPayload.mrp = parseFloat(item.mrp) || 0;
+                    if (item.unitPrice !== undefined) itemPayload.unitPrice = parseFloat(item.unitPrice) || 0;
+                    if (item.discountPercent !== undefined) itemPayload.discountPercent = parseFloat(item.discountPercent) || 0;
+                    if (item.gstPercent !== undefined) itemPayload.gstPercent = parseFloat(item.gstPercent) || 0;
+
+                    if (item.discountType) itemPayload.discountType = item.discountType;
+                    if (item.isGstInclusive !== undefined) itemPayload.isGstInclusive = item.isGstInclusive;
+
+                    await grnApi.updateItem(currentGrn.id, item.id, itemPayload);
+                    return true;
+                } catch (error) {
+                    console.error(`Error saving item ${item.id}:`, error);
+                    return false;
+                }
+            });
+
+            const results = await Promise.all(savePromises);
+            const allSucceeded = results.every(res => res === true);
+
+            if (allSucceeded) {
+                // Refresh data from server to ensure perfect sync
+                const rawGrnData = await grnApi.getGRN(currentGrn.id);
+                const grnData = normalizeGRNData(rawGrnData);
+                setGrn(grnData);
+                grnRef.current = grnData;
+
+                setLastSaved(new Date());
+                setHasUnsavedChanges(false);
                 toast.success('Draft saved successfully!');
+            } else {
+                toast.warning('Some items failed to save. Please try again.');
             }
         } catch (error) {
             console.error('Error saving draft:', error);
-            if (!isAutoSave) {
-                toast.error('Failed to save draft');
-            }
+            toast.error('Failed to save draft');
         } finally {
-            if (isAutoSave) {
-                setAutoSaving(false);
-            } else {
-                setSaving(false);
-            }
+            setSaving(false);
         }
     };
 
@@ -197,12 +282,12 @@ export default function ReceiveShipmentPage() {
     const handleItemUpdate = async (itemId: string, updates: any) => {
         // CRITICAL: Block updates if a split operation is currently in flight
         if (isSplitUpdatingRef.current) {
-            console.warn('[AutoSave] Blocked: Split operation in progress.');
+            console.warn('[Update] Blocked: Split operation in progress.');
             return;
         }
 
         // Define fields that should propagate from parent to children
-        const PROPAGATABLE_FIELDS = ['batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode'];
+        const PROPAGATABLE_FIELDS = ['batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode', 'hsnCode'];
         const isPropagatingUpdate = Object.keys(updates).some(key => PROPAGATABLE_FIELDS.includes(key));
 
         // Optimistic update (immediate UI feedback) with REF update
@@ -270,227 +355,25 @@ export default function ReceiveShipmentPage() {
             return newGrnState;
         });
 
-        // Track pending updates
-        pendingUpdatesRef.current.add(itemId);
-
-        const currentGrn = grnRef.current || grn;
-
-        // If propagating, find children and add them to pending too
-        // Note: We use the 'grnRef' which is fresh enough for finding relationships
-        const isParent = currentGrn?.items?.find((i: any) => i.id === itemId)?.isSplit;
-        let childIds: string[] = [];
-
-        if (isParent && isPropagatingUpdate) {
-            childIds = currentGrn.items
-                .filter((i: any) => i.parentItemId === itemId)
-                .map((i: any) => i.id);
-            childIds.forEach((id: string) => pendingUpdatesRef.current.add(id));
-        }
-
-        // Set auto-saving state to true
-        setIsAutoSaving(true);
-        setLastSaved(null); // Clear last saved while saving
-
-        // Debounce the API call PER ITEM to ensure all updates are saved
-        const existingTimeout = updateTimeoutsRef.current.get(itemId);
-        if (existingTimeout) {
-            clearTimeout(existingTimeout);
-        }
-
-        const newTimeout = setTimeout(async () => {
-            // Remove this timeout from the map
-            updateTimeoutsRef.current.delete(itemId);
-
-            const token = tokenManager.getAccessToken();
-
-            // Function to process a single item update
-            const updateSingleItem = async (id: string, itemUpdates: any) => {
-                try {
-                    // Sanitize values - ONLY include fields explicitly being updated
-                    const sanitizedUpdates: any = {};
-                    const numericFields = ['receivedQty', 'freeQty', 'unitPrice', 'discountPercent', 'gstPercent', 'mrp'];
-                    const allowedFields = ['receivedQty', 'freeQty', 'rejectedQty', 'batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode'];
-
-                    for (const [key, value] of Object.entries(itemUpdates)) {
-                        // Skip fields not in whitelist
-                        if (!allowedFields.includes(key)) continue;
-
-                        if (numericFields.includes(key)) {
-                            // Skip undefined/null/empty string, but allow 0
-                            if (value === null || value === undefined || value === '') {
-                                continue;
-                            }
-                            const parsedValue = key.includes('Qty') ? parseInt(value as string) : parseFloat(value as string);
-                            if (!isNaN(parsedValue)) {
-                                sanitizedUpdates[key] = parsedValue;
-                            }
-                        } else {
-                            sanitizedUpdates[key] = value;
-                        }
-                    }
-
-                    // PRE-REQUEST CHECK: Ensure the item still exists in the latest state
-                    // This prevents 404 errors if a re-split happened during the debounce delay
-                    const currentSnapshot = grnRef.current || grn;
-                    const exists = currentSnapshot.items?.some((i: any) => i.id === id) ||
-                        currentSnapshot.items?.flatMap((i: any) => i.children || []).some((i: any) => i.id === id);
-
-                    if (!exists) {
-                        console.warn(`[AutoSave] Item ${id} no longer exists in state. Aborting API call.`);
-                        pendingUpdatesRef.current.delete(id);
-                        return false;
-                    }
-
-                    await grnApi.updateItem((grnRef.current || grn).id, id, sanitizedUpdates);
-
-                    // We don't need to consume the response data here because we already did optimistic updates.
-                    // The only risk is if server transforms data differently, but we'll fetch fresh on save/complete.
-                    pendingUpdatesRef.current.delete(id);
-
-                    // If no more pending updates, we are done saving
-                    if (pendingUpdatesRef.current.size === 0) {
-                        setIsAutoSaving(false);
-                        setLastSaved(new Date());
-                    }
-                    return true;
-                } catch (error: any) {
-                    console.error(`Error updating item ${id}:`, error);
-                    pendingUpdatesRef.current.delete(id);
-                    if (pendingUpdatesRef.current.size === 0) {
-                        setIsAutoSaving(false);
-                    }
-                    // Show error toast only for real failures
-                    toast.error(`Failed to save item update: ${error.message || 'Unknown error'}`);
-                    return false;
-                }
-
-
-            };
-
-            // 1. Identify the item in the LATEST state to see if it still exists
-            const freshGrn = grnRef.current || grn;
-            const currentItems = freshGrn?.items || [];
-            const targetItem = currentItems.find((i: any) => i.id === itemId) ||
-                currentItems.flatMap((i: any) => i.children || []).find((i: any) => i.id === itemId);
-
-            if (!targetItem) {
-                console.warn(`[AutoSave] Item ${itemId} was likely deleted or re-split. Skipping update.`);
-                // Clean up pending tracking just in case
-                pendingUpdatesRef.current.delete(itemId);
-                return;
-            }
-
-            // 2. Update the item itself (skip if it's a split parent header)
-            if (!targetItem.isSplit) {
-                await updateSingleItem(itemId, updates);
-            }
-
-            // 3. Handle propagation if this is a parent item and propagation is enabled
-            if (targetItem.isSplit && isPropagatingUpdate) {
-                const freshChildIds = currentItems
-                    .filter((i: any) => i.parentItemId === itemId)
-                    .map((i: any) => i.id);
-
-                if (freshChildIds.length > 0) {
-                    const childUpdates: any = {};
-                    PROPAGATABLE_FIELDS.forEach(field => {
-                        if (updates[field] !== undefined) {
-                            childUpdates[field] = updates[field];
-                        }
-                    });
-
-                    // Update all children currently registered in the state
-                    await Promise.all(freshChildIds.map((childId: string) => updateSingleItem(childId, childUpdates)));
-                }
-            }
-
-        }, 800); // Reduced from 1500ms for better UX
-
-        // Store the new timeout for this specific item
-        updateTimeoutsRef.current.set(itemId, newTimeout);
+        // Mark as having unsaved changes
+        setHasUnsavedChanges(true);
+        setLastSaved(null); // Clear last saved indicator
     };
 
     /**
-     * CRITICAL FIX: Flush all pending updates before completion
-     * This prevents data loss when users click "Receive Shipment" immediately after editing
+     * Save all changes before completion
      */
     const flushPendingUpdates = async (): Promise<boolean> => {
-        // If nothing pending, return immediately
-        if (pendingUpdatesRef.current.size === 0 && updateTimeoutsRef.current.size === 0) {
+        if (!hasUnsavedChanges) {
             return true;
         }
 
         setIsFlushing(true);
-        toast.info('Saving pending changes...', { duration: 2000 });
+        toast.info('Saving all changes...', { duration: 2000 });
 
         try {
-            // 1. Cancel all debounce timeouts to prevent duplicate saves
-            updateTimeoutsRef.current.forEach(timeout => clearTimeout(timeout));
-            updateTimeoutsRef.current.clear();
-
-            // 2. Get current state snapshot from ref (has latest optimistic updates)
-            const snapshot = grnRef.current;
-            if (!snapshot || !snapshot.items) {
-                return true;
-            }
-
-            // 3. Collect all items that need saving (both pending and all items to ensure consistency)
-            const itemsToSave = snapshot.items.flatMap((item: any) => {
-                // Include children if item is split
-                if (item.isSplit && item.children) {
-                    return item.children;
-                }
-                return [item];
-            });
-
-            // 4. Save all items with their current state
-            const numericFields = ['receivedQty', 'freeQty', 'unitPrice', 'discountPercent', 'gstPercent', 'mrp'];
-
-            const savePromises = itemsToSave.map(async (item: any) => {
-                if (!item || !item.id) return true;
-
-                try {
-                    // Build complete update payload from current state
-                    const payload: any = {};
-
-                    // Include all fields that might have pending changes
-                    if (item.receivedQty !== undefined) payload.receivedQty = parseInt(item.receivedQty) || 0;
-                    if (item.freeQty !== undefined) payload.freeQty = parseInt(item.freeQty) || 0;
-                    if (item.batchNumber) payload.batchNumber = item.batchNumber;
-                    if (item.expiryDate) payload.expiryDate = item.expiryDate;
-                    if (item.mrp !== undefined && item.mrp !== null && item.mrp !== '') {
-                        payload.mrp = parseFloat(item.mrp) || 0;
-                    }
-                    if (item.unitPrice !== undefined) payload.unitPrice = parseFloat(item.unitPrice) || 0;
-                    if (item.discountPercent !== undefined) payload.discountPercent = parseFloat(item.discountPercent) || 0;
-                    if (item.gstPercent !== undefined) payload.gstPercent = parseFloat(item.gstPercent) || 0;
-                    if (item.discountType) payload.discountType = item.discountType;
-                    if (item.location) payload.location = item.location;
-                    if (item.manufacturerBarcode) payload.manufacturerBarcode = item.manufacturerBarcode;
-
-                    await grnApi.updateItem(snapshot.id, item.id, payload);
-                    return true;
-                } catch (error) {
-                    console.error(`Error flushing item ${item.id}:`, error);
-                    return false;
-                }
-            });
-
-            const results = await Promise.all(savePromises);
-            const allSucceeded = results.every(r => r === true);
-
-            // 5. Clear pending trackers
-            pendingUpdatesRef.current.clear();
-            setIsAutoSaving(false);
-            setLastSaved(new Date());
-
-            if (allSucceeded) {
-                toast.success('All changes saved!', { duration: 1500 });
-            } else {
-                toast.warning('Some changes may not have saved. Please verify.');
-            }
-
-            return allSucceeded;
+            await handleSaveDraft(true);
+            return true;
         } catch (error) {
             console.error('Error flushing pending updates:', error);
             toast.error('Failed to save pending changes');
@@ -527,68 +410,59 @@ export default function ReceiveShipmentPage() {
             if (processedIds.has(item.id)) return;
             processedIds.add(item.id);
 
-            const receivedQty = parseFloat(item.receivedQty) || 0;
-            const freeQty = parseFloat(item.freeQty) || 0;
-            const rawUnitPrice = parseFloat(item.unitPrice) || 0;
-            const packSize = parseFloat(item.packSize) || 1;
+            // CRITICAL: After recent changes, item.unitPrice is stored as BASE UNIT price (per tablet/ml/gm)
+            // receivedQty is in BASE UNITS (e.g., 63 tablets, not 3 strips)
+            // packSize is units per pack (e.g., 21 tablets per strip)
+            // Financial calculations use BASE UNITS
+
+            const receivedQty = parseFloat(item.receivedQty) || 0; // Received in BASE UNITS (tablets)
+            const freeQty = parseFloat(item.freeQty) || 0; // Free in BASE UNITS (tablets)
+            const baseUnitPrice = parseFloat(item.unitPrice) || 0; // Price per BASE UNIT (per tablet)
+            const packSize = parseFloat(item.packSize) || 1; // Units per pack
             const discountPercent = parseFloat(item.discountPercent) || 0;
             const gstPercent = parseFloat(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
-            const isGstInclusive = item.isGstInclusive || (po?.items?.find((pi: any) => pi.id === item.poItemId)?.isGstInclusive) || false;
+            const isGstInclusive = item.isGstInclusive ?? (po?.items?.find((pi: any) => pi.id === item.poItemId)?.isGstInclusive) ?? false;
 
+            // If GST is inclusive, extract the base price (pre-GST)
             const unitPrice = isGstInclusive && gstPercent > 0
-                ? rawUnitPrice / (1 + gstPercent / 100)
-                : rawUnitPrice;
+                ? baseUnitPrice / (1 + gstPercent / 100)
+                : baseUnitPrice;
 
-            const itemGross = receivedQty * unitPrice;
-            grossAmount += itemGross;
+            // To make the formula additive and consistent: (Ex-Tax Gross) - (Ex-Tax Discount) + Tax = Total
+            // Note: receivedQty here is interpreted as "Number of Packs" (e.g. 3 strips)
+            // so we multiply by packSize to get total base units (e.g. 63 tablets)
+            const totalUnits = receivedQty * packSize;
+            const itemExTaxGross = (totalUnits * baseUnitPrice) / (isGstInclusive ? (1 + gstPercent / 100) : 1);
+            const itemExTaxDiscount = itemExTaxGross * (discountPercent / 100);
+            const itemExTaxTaxable = itemExTaxGross - itemExTaxDiscount;
+            const itemTax = itemExTaxTaxable * (gstPercent / 100);
+            const itemTotal = itemExTaxTaxable + itemTax;
 
-            let itemTaxable = 0;
-            let itemTax = 0;
-            let itemDiscount = 0;
-            let itemTotal = 0;
+            // Round line-level results to 4 decimals intermediate to avoid rounding creep
+            // But final display values to 2.
+            const itemTaxableRounded = Math.round(itemExTaxTaxable * 100) / 100;
+            const itemTaxRounded = Math.round(itemTax * 100) / 100;
+            const itemDiscountRounded = Math.round(itemExTaxDiscount * 100) / 100;
+            const itemTotalRounded = Math.round(itemTotal * 100) / 100;
+            const itemGrossRounded = Math.round(itemExTaxGross * 100) / 100;
 
-            if (discountType === 'AFTER_GST') {
-                const tax = itemGross * (gstPercent / 100);
-                const grossWithTax = itemGross + tax;
-                const discount = grossWithTax * (discountPercent / 100);
+            // SUMMARY UPDATES (Component sum):
+            grossAmount += itemGrossRounded;
+            discountAmount += itemDiscountRounded;
+            taxableAmount += itemTaxableRounded;
+            taxAmount += itemTaxRounded;
+            totalAmount += itemTotalRounded;
 
-                itemTaxable = itemGross;
-                itemTax = tax;
-                itemDiscount = discount;
-                itemTotal = grossWithTax - discount;
-
-                taxableAmount += itemTaxable;
-                taxAmount += itemTax;
-                discountAmount += itemDiscount;
-                totalAmount += itemTotal;
-            } else {
-                const discount = itemGross * (discountPercent / 100);
-                const taxable = itemGross - discount;
-                const tax = taxable * (gstPercent / 100);
-
-                itemTaxable = taxable;
-                itemTax = tax;
-                itemDiscount = discount;
-                itemTotal = taxable + tax;
-
-                taxableAmount += itemTaxable;
-                discountAmount += itemDiscount;
-                taxAmount += itemTax;
-                totalAmount += itemTotal;
-            }
-
-            // Fix: ensure rounding to 2 decimals for display consistency
-            itemTaxable = Math.round(itemTaxable * 100) / 100;
-            itemTax = Math.round(itemTax * 100) / 100;
-            itemTotal = Math.round(itemTotal * 100) / 100;
+            // Note: For inclusive, Taxable Amount in summary is indeed the stripped base.
+            // But for exclusive, it is the discounted price before tax.
 
             // Add to breakdown
             if (!breakdown[gstPercent]) {
                 breakdown[gstPercent] = { taxable: 0, tax: 0 };
             }
-            breakdown[gstPercent].taxable += itemTaxable;
-            breakdown[gstPercent].tax += itemTax;
+            breakdown[gstPercent].taxable += itemTaxableRounded;
+            breakdown[gstPercent].tax += itemTaxRounded;
 
             // Add to itemized rows
             rows.push({
@@ -596,17 +470,24 @@ export default function ReceiveShipmentPage() {
                 drugId: item.drugId,
                 batchNumber: item.batchNumber,
                 expiryDate: item.expiryDate,
-                receivedQty,
-                freeQty,
-                unitPrice: rawUnitPrice,
-                mrp: item.mrp,
+                receivedQty: totalUnits, // Base units (e.g. 63 tablets)
+                freeQty, // Base units (tablets)
+                packSize, // Units per pack
+                baseUnitPrice, // Price per base unit (per tablet) - stored value
+                packPrice: baseUnitPrice * packSize, // Price per pack (for display)
+                mrp: item.mrp, // MRP per base unit
                 discountPercent,
                 gstPercent,
-                gross: itemGross,
-                discount: itemDiscount,
-                taxable: itemTaxable,
-                tax: itemTax,
-                total: itemTotal
+                isGstInclusive,
+                gross: itemGrossRounded,
+                discount: itemDiscountRounded,
+                taxable: itemTaxableRounded,
+                tax: itemTaxRounded,
+                total: itemTotalRounded,
+                // For display
+                receivedPacks: receivedQty, // This is the pack quantity (e.g. 3)
+                freePacks: Math.round(freeQty / packSize), // Convert base units to packs for display
+                totalUnits: totalUnits + freeQty // Total base units including free
             });
         };
 
@@ -701,7 +582,8 @@ export default function ReceiveShipmentPage() {
             toast.success(`Batch distribution updated successfully!`);
 
             // Refresh GRN data
-            const grnData = await grnApi.getGRN(grn.id);
+            const rawGrnData = await grnApi.getGRN(grn.id);
+            const grnData = normalizeGRNData(rawGrnData);
             setGrn(grnData);
             grnRef.current = grnData; // Sync ref
         } catch (error: any) {
@@ -717,7 +599,8 @@ export default function ReceiveShipmentPage() {
             await grnApi.addDiscrepancy(grn.id, discrepancyData);
 
             // Refresh GRN data
-            const grnData = await grnApi.getGRN(grn.id);
+            const rawGrnData = await grnApi.getGRN(grn.id);
+            const grnData = normalizeGRNData(rawGrnData);
             setGrn(grnData);
             grnRef.current = grnData; // Sync ref
         } catch (error) {
@@ -731,7 +614,8 @@ export default function ReceiveShipmentPage() {
 
             toast.success('Batch deleted successfully');
             // Refresh GRN data
-            const grnData = await grnApi.getGRN(grn.id);
+            const rawGrnData = await grnApi.getGRN(grn.id);
+            const grnData = normalizeGRNData(rawGrnData);
             setGrn(grnData);
             grnRef.current = grnData; // Sync ref
         } catch (error) {
@@ -883,8 +767,8 @@ export default function ReceiveShipmentPage() {
     };
 
     const handleCompleteClick = async () => {
-        // CRITICAL FIX: Check for pending updates and flush them first
-        if (pendingUpdatesRef.current.size > 0 || updateTimeoutsRef.current.size > 0 || isAutoSaving) {
+        // Check for unsaved changes and save them first
+        if (hasUnsavedChanges) {
             toast.info('Saving your changes first...', { duration: 2000 });
             const flushSuccess = await flushPendingUpdates();
             if (!flushSuccess) {
@@ -972,12 +856,12 @@ export default function ReceiveShipmentPage() {
     }
 
     return (
-        <div className="min-h-screen bg-gray-50">
-            <div className="max-w-[1920px] mx-auto">
-                {/* Header Section */}
-                <div className="bg-white/95 backdrop-blur-md border-b border-gray-200 px-6 py-5 sticky top-0 z-50 shadow-sm">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                        <div className="flex items-center gap-5">
+        <div className="min-h-screen bg-gradient-to-br from-gray-50 via-blue-50/30 to-gray-50">
+            <div className="max-w-[1920px] mx-auto h-screen flex flex-col">
+                {/* Fixed Top Section: Header */}
+                <div className="bg-white/95 backdrop-blur-md border-b border-gray-200 px-6 py-4 sticky top-0 z-50 shadow-sm">
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="flex items-center gap-4">
                             <button
                                 onClick={() => {
                                     if (confirm('Do you want to discard this draft? Click OK to Discard (Delete), Cancel to Keep Draft.')) {
@@ -1002,19 +886,21 @@ export default function ReceiveShipmentPage() {
                         </div>
 
                         <div className="flex items-center gap-3">
-                            {/* Auto-Save & Sync Status */}
-                            <div className={`flex items-center gap-2 pr-4 border-r border-gray-200 mr-2 ${isAutoSaving || lastSaved ? 'opacity-100' : 'opacity-0'} transition-opacity`}>
-                                {isAutoSaving ? (
-                                    <div className="flex items-center gap-2 text-blue-600">
-                                        <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></div>
-                                        <span className="text-xs font-semibold uppercase tracking-widest">Syncing</span>
+                            {/* Save Status */}
+                            <div className={`flex items-center gap-2 pr-4 border-r border-gray-200 mr-2 transition-opacity`}>
+                                {hasUnsavedChanges ? (
+                                    <div className="flex items-center gap-2 text-yellow-600">
+                                        <div className="w-2 h-2 bg-yellow-500 rounded-full animate-pulse"></div>
+                                        <span className="text-xs font-semibold uppercase tracking-widest">Unsaved Changes</span>
                                     </div>
-                                ) : (
+                                ) : lastSaved ? (
                                     <div className="flex items-center gap-2 text-emerald-600">
                                         <HiOutlineCheck className="w-5 h-5" />
-                                        <span className="text-xs font-semibold uppercase tracking-widest">Saved</span>
+                                        <span className="text-xs font-semibold uppercase tracking-widest">
+                                            Saved {lastSaved.toLocaleTimeString()}
+                                        </span>
                                     </div>
-                                )}
+                                ) : null}
                             </div>
 
                             {/* Action Buttons */}
@@ -1029,15 +915,15 @@ export default function ReceiveShipmentPage() {
 
                                 <button
                                     onClick={() => handleSaveDraft(false)}
-                                    disabled={saving || autoSaving || completing}
-                                    className="h-11 px-6 border-2 border-gray-200 text-gray-700 hover:border-gray-900 rounded-xl font-semibold text-sm transition-all disabled:opacity-50"
+                                    disabled={saving || completing || !hasUnsavedChanges}
+                                    className="h-11 px-6 border-2 border-gray-200 text-gray-700 hover:border-gray-900 rounded-xl font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                                 >
                                     {saving ? 'Saving...' : 'Save Draft'}
                                 </button>
 
                                 <button
                                     onClick={handleCompleteClick}
-                                    disabled={saving || completing || isFlushing || isAutoSaving || !isReadyForCompletion}
+                                    disabled={saving || completing || isFlushing || !isReadyForCompletion}
                                     className={`h-11 px-8 shadow-lg rounded-xl font-semibold text-sm transition-all flex items-center gap-2 ${isReadyForCompletion ? 'bg-emerald-600 text-white shadow-emerald-500/20 hover:bg-emerald-700 active:scale-95' : 'bg-gray-100 text-gray-400 cursor-not-allowed shadow-none border border-gray-200'}`}
                                 >
                                     {isFlushing || completing || saving ? (
@@ -1057,201 +943,373 @@ export default function ReceiveShipmentPage() {
                     </div>
                 </div>
 
-                {/* 2-Column Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
-                    {/* Main Content - Full Width */}
-                    <div className="lg:col-span-9 space-y-4">
-                        {/* Invoice Metadata Section */}
-                        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-                            <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-gray-100">
-                                {/* Invoice Form */}
-                                <div className="lg:col-span-2 p-6">
-                                    <div className="flex items-center gap-2 mb-4">
-                                        <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
-                                            <HiOutlineCheck className="w-5 h-5" />
-                                        </div>
-                                        <h2 className="text-lg font-semibold text-gray-900">Purchase Invoice Details</h2>
-                                    </div>
-
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        <div className="space-y-1.5">
-                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
-                                                Invoice Number *
-                                            </label>
-                                            <input
-                                                type="text"
-                                                value={invoiceNo}
-                                                onChange={(e) => setInvoiceNo(e.target.value)}
-                                                className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all font-medium text-gray-900"
-                                                placeholder="e.g. INV/24/1001"
-                                            />
-                                        </div>
-                                        <div className="space-y-1.5">
-                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
-                                                Invoice Date *
-                                            </label>
-                                            <input
-                                                type="date"
-                                                value={invoiceDate}
-                                                onChange={(e) => setInvoiceDate(e.target.value)}
-                                                className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all font-medium text-gray-900 shadow-inner"
-                                            />
+                {/* Main Content Area - 2 Column Layout */}
+                <div className="flex-1 overflow-hidden">
+                    <div className="h-full grid grid-cols-1 lg:grid-cols-12 gap-0">
+                        {/* Left Column - Main Content (Scrollable) */}
+                        <div className="lg:col-span-8 overflow-y-auto bg-gray-50/50">
+                            <div className="p-6 space-y-6">
+                                {/* Step 1: Invoice Details */}
+                                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                                    <div className="px-6 py-4 bg-gradient-to-r from-blue-50 to-indigo-50 border-b border-gray-200">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-bold text-sm">
+                                                1
+                                            </div>
+                                            <div>
+                                                <h2 className="text-base font-bold text-gray-900">Invoice Details</h2>
+                                                <p className="text-xs text-gray-600 mt-0.5">Enter supplier invoice information</p>
+                                            </div>
                                         </div>
                                     </div>
 
-                                    <div className="mt-4 space-y-1.5">
-                                        <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
-                                            Receiving Notes
-                                        </label>
-                                        <textarea
-                                            value={notes}
-                                            onChange={(e) => setNotes(e.target.value)}
-                                            rows={2}
-                                            className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 transition-all font-medium text-gray-900"
-                                            placeholder="Mention any damage, shortages or instructions..."
+                                    <div className="p-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
+                                                    Invoice Number *
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={invoiceNo}
+                                                    onChange={(e) => setInvoiceNo(e.target.value)}
+                                                    className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all font-medium text-gray-900"
+                                                    placeholder="e.g. INV/24/1001"
+                                                />
+                                            </div>
+                                            <div className="space-y-1.5">
+                                                <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
+                                                    Invoice Date *
+                                                </label>
+                                                <input
+                                                    type="date"
+                                                    value={invoiceDate}
+                                                    onChange={(e) => setInvoiceDate(e.target.value)}
+                                                    className="w-full h-11 px-4 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all font-medium text-gray-900"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="space-y-1.5">
+                                            <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider ml-1">
+                                                Receiving Notes
+                                            </label>
+                                            <textarea
+                                                value={notes}
+                                                onChange={(e) => setNotes(e.target.value)}
+                                                rows={2}
+                                                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all font-medium text-gray-900"
+                                                placeholder="Mention any damage, shortages or instructions..."
+                                            />
+                                        </div>
+
+                                        {/* Attachments */}
+                                        <div className="mt-4 pt-4 border-t border-gray-100">
+                                            <h3 className="text-xs font-semibold text-gray-700 uppercase tracking-wider mb-3">
+                                                Attachments
+                                            </h3>
+                                            {Array.isArray((po as any).attachments) && (po as any).attachments.length > 0 && (
+                                                <div className="mb-3">
+                                                    <p className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider mb-2">
+                                                        From PO
+                                                    </p>
+                                                    <div className="space-y-2">
+                                                        {(po as any).attachments.map((att: any) => (
+                                                            <div
+                                                                key={att.id}
+                                                                className="flex items-center justify-between px-3 py-2 bg-blue-50 rounded-lg border border-blue-100 text-xs"
+                                                            >
+                                                                <span className="truncate max-w-[200px] text-gray-700">
+                                                                    {att.fileName || 'Attachment'}
+                                                                </span>
+                                                                {att.url && (
+                                                                    <a
+                                                                        href={att.url}
+                                                                        target="_blank"
+                                                                        rel="noopener noreferrer"
+                                                                        className="text-blue-600 hover:underline ml-2 whitespace-nowrap font-medium"
+                                                                    >
+                                                                        View
+                                                                    </a>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                            <CompactAttachmentUploader
+                                                poId={grn?.id}
+                                                attachments={grn?.attachments || []}
+                                                apiEndpoint="grn-attachments"
+                                                onUpload={(attachment) => {
+                                                    setGrn((prev: any) => ({
+                                                        ...prev,
+                                                        attachments: [...(prev.attachments || []), attachment]
+                                                    }));
+                                                }}
+                                                onRemove={(attachmentId) => {
+                                                    setGrn((prev: any) => ({
+                                                        ...prev,
+                                                        attachments: (prev.attachments || []).filter((att: any) => att.id !== attachmentId)
+                                                    }));
+                                                }}
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                {/* Step 2: Items Table */}
+                                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                                    <div className="px-6 py-4 bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-gray-200">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-sm">
+                                                2
+                                            </div>
+                                            <div>
+                                                <h2 className="text-base font-bold text-gray-900">Verify & Receive Items</h2>
+                                                <p className="text-xs text-gray-600 mt-0.5">Check quantities, batches, and expiry dates</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="p-4">
+                                        <ModernReceivingTable
+                                            items={grn.items}
+                                            poItems={po?.items || []}
+                                            onItemUpdate={handleItemUpdate}
+                                            onBatchSplit={handleBatchSplit}
                                         />
                                     </div>
                                 </div>
 
-                                {/* Documents Section */}
-                                <div className="lg:col-span-1 p-6 bg-gray-50/50">
-                                    <h3 className="text-sm font-semibold text-gray-900 mb-4 uppercase tracking-wider flex items-center gap-2">
-                                        <span className="w-1.5 h-6 bg-blue-500 rounded-full" />
-                                        Attachments
-                                    </h3>
-                                    <CompactAttachmentUploader
-                                        poId={grn?.id}
-                                        attachments={grn?.attachments || []}
-                                        apiEndpoint="grn-attachments"
-                                        onUpload={(attachment) => {
-                                            setGrn((prev: any) => ({
-                                                ...prev,
-                                                attachments: [...(prev.attachments || []), attachment]
-                                            }));
-                                        }}
-                                        onRemove={(attachmentId) => {
-                                            setGrn((prev: any) => ({
-                                                ...prev,
-                                                attachments: (prev.attachments || []).filter((att: any) => att.id !== attachmentId)
-                                            }));
-                                        }}
-                                    />
+                                {/* Step 3: Complete Breakdown */}
+                                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                                    <div className="px-6 py-4 bg-gradient-to-r from-purple-50 to-pink-50 border-b border-gray-200">
+                                        <div className="flex items-center gap-3">
+                                            <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold text-sm">
+                                                3
+                                            </div>
+                                            <div>
+                                                <h2 className="text-base font-bold text-gray-900">Complete Breakdown</h2>
+                                                <p className="text-xs text-gray-600 mt-0.5">Quick summary of what will be recorded</p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="p-6">
+                                        {calculatedTotals.rows.length > 0 ? (
+                                            <div className="space-y-4">
+                                                {/* Compact Table */}
+                                                <div className="overflow-x-auto">
+                                                    <table className="w-full text-xs">
+                                                        <thead className="bg-gray-50 border-b-2 border-gray-200">
+                                                            <tr>
+                                                                <th className="px-3 py-2 text-left font-bold text-gray-700">#</th>
+                                                                <th className="px-3 py-2 text-left font-bold text-gray-700">Item</th>
+                                                                <th className="px-3 py-2 text-center font-bold text-gray-700">Batch</th>
+                                                                <th className="px-3 py-2 text-right font-bold text-gray-700">Units</th>
+                                                                <th className="px-3 py-2 text-right font-bold text-gray-700">MRP</th>
+                                                                <th className="px-3 py-2 text-right font-bold text-gray-700">Rate</th>
+                                                                <th className="px-3 py-2 text-right font-bold text-gray-700">Disc%</th>
+                                                                <th className="px-3 py-2 text-right font-bold text-gray-700">GST%</th>
+                                                                <th className="px-3 py-2 text-right font-bold text-gray-700">Amount</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody className="divide-y divide-gray-100">
+                                                            {calculatedTotals.rows.map((row: any, idx: number) => {
+                                                                const poItem = po?.items?.find((pi: any) => pi.drugId === row.drugId);
+                                                                const drugName = poItem?.drug ? `${poItem.drug.name}${poItem.drug.strength ? ` ${poItem.drug.strength}` : ''}` : 'Unknown';
+
+                                                                return (
+                                                                    <tr key={row.id} className="hover:bg-gray-50 transition-colors">
+                                                                        <td className="px-3 py-3 text-gray-500 font-medium">{idx + 1}</td>
+                                                                        <td className="px-3 py-3">
+                                                                            <div className="font-semibold text-gray-900">{drugName}</div>
+                                                                            <div className="text-[10px] text-gray-500 mt-0.5">Exp: {new Date(row.expiryDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</div>
+                                                                        </td>
+                                                                        <td className="px-3 py-3 text-center">
+                                                                            <span className="font-mono text-xs font-bold text-gray-700">{row.batchNumber}</span>
+                                                                        </td>
+                                                                        <td className="px-3 py-3 text-right">
+                                                                            <div className="font-bold text-blue-700">
+                                                                                {row.receivedPacks} {row.receivedPacks === 1 ? 'pack' : 'packs'}
+                                                                            </div>
+                                                                            <div className="text-[10px] text-gray-500 font-medium">({row.receivedQty} units)</div>
+                                                                            {row.freePacks > 0 && <div className="text-[10px] text-emerald-600 font-semibold">+{row.freePacks} free packs</div>}
+                                                                        </td>
+                                                                        <td className="px-3 py-3 text-right">
+                                                                            <div className="font-semibold text-gray-900">₹{formatCurrency(row.mrp * row.packSize)}</div>
+                                                                            <div className="flex flex-col text-[9px]">
+                                                                                <span className="text-gray-400">per pack</span>
+                                                                                <span className="text-gray-400 font-medium">₹{formatCurrency(row.mrp)}/unit</span>
+                                                                            </div>
+                                                                        </td>
+                                                                        <td className="px-3 py-3 text-right">
+                                                                            <div className="font-semibold text-gray-700">₹{formatCurrency(row.packPrice)}</div>
+                                                                            <div className="flex flex-col text-[9px]">
+                                                                                <span className="text-gray-400">per pack</span>
+                                                                                <span className="text-blue-600 font-bold">₹{Number(row.baseUnitPrice).toFixed(3)}/unit</span>
+                                                                            </div>
+                                                                        </td>
+                                                                        <td className="px-3 py-3 text-right font-medium text-gray-600">{row.discountPercent}%</td>
+                                                                        <td className="px-3 py-3 text-right font-medium text-gray-600">{row.gstPercent}%</td>
+                                                                        <td className="px-3 py-3 text-right font-bold text-gray-900">₹{formatCurrency(row.taxable)}</td>
+                                                                    </tr>
+                                                                );
+                                                            })}
+                                                        </tbody>
+                                                        <tfoot className="bg-gradient-to-r from-emerald-50 to-teal-50 border-t-2 border-emerald-200">
+                                                            <tr>
+                                                                <td colSpan={3} className="px-3 py-3 text-right font-bold text-gray-700 uppercase tracking-wider">Total Received:</td>
+                                                                <td className="px-3 py-3 text-right font-bold text-blue-700">
+                                                                    {calculatedTotals.rows.reduce((sum: number, r: any) => sum + r.receivedPacks, 0)} Packs
+                                                                </td>
+                                                                <td colSpan={4} className="px-3 py-3 text-right text-[11px] text-gray-600">
+                                                                    <div className="flex flex-col gap-0.5">
+                                                                        <div className="flex justify-end gap-2">
+                                                                            <span>Item Total (Rate × Qty):</span>
+                                                                            <span className="font-bold">₹{formatCurrency(calculatedTotals.grossAmount)}</span>
+                                                                        </div>
+                                                                        {calculatedTotals.discountAmount > 0 && (
+                                                                            <div className="flex justify-end gap-2 text-red-600">
+                                                                                <span>Total Discount:</span>
+                                                                                <span className="font-bold">-₹{formatCurrency(calculatedTotals.discountAmount)}</span>
+                                                                            </div>
+                                                                        )}
+                                                                        <div className="flex justify-end gap-2 text-blue-600">
+                                                                            <span>Total GST:</span>
+                                                                            <span className="font-bold">+₹{formatCurrency(calculatedTotals.taxAmount)}</span>
+                                                                        </div>
+                                                                    </div>
+                                                                </td>
+                                                                <td className="px-3 py-3 text-right border-l border-emerald-100">
+                                                                    <div className="text-lg font-bold text-emerald-700">₹{formatCurrency(calculatedTotals.totalAmount)}</div>
+                                                                    <div className="text-[10px] text-emerald-600 uppercase font-bold tracking-wider">Final Payable</div>
+                                                                </td>
+                                                            </tr>
+                                                        </tfoot>
+                                                    </table>
+                                                </div>
+
+                                                {/* GST Summary */}
+                                                {Object.keys(calculatedTotals.breakdown).length > 0 && (
+                                                    <div className="bg-indigo-50 rounded-xl border border-indigo-200 p-4">
+                                                        <h4 className="text-xs font-bold text-indigo-900 uppercase tracking-wider mb-2">GST Summary</h4>
+                                                        <div className="grid grid-cols-3 gap-3 text-xs">
+                                                            {Object.entries(calculatedTotals.breakdown).map(([rate, values]: [string, any]) => (
+                                                                <div key={rate} className="bg-white rounded-lg p-2 border border-indigo-100">
+                                                                    <div className="text-[10px] text-gray-500 font-semibold">{rate}% GST</div>
+                                                                    <div className="font-bold text-indigo-700 mt-1">₹{formatCurrency(values.tax)}</div>
+                                                                    <div className="text-[9px] text-gray-400">on ₹{formatCurrency(values.taxable)}</div>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        ) : (
+                                            <div className="text-center py-12">
+                                                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-3">
+                                                    <HiOutlineCheck className="w-8 h-8 text-gray-400" />
+                                                </div>
+                                                <p className="text-sm text-gray-500 font-medium">No items received yet</p>
+                                                <p className="text-xs text-gray-400 mt-1">Start receiving items to see the breakdown</p>
+                                            </div>
+                                        )}
+                                    </div>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Receiving Interface */}
-                        <ModernReceivingTable
-                            items={grn.items}
-                            poItems={po?.items || []}
-                            onItemUpdate={handleItemUpdate}
-                            onBatchSplit={handleBatchSplit}
-                        />
-                    </div>
+                        {/* Right Sidebar - Summary & Context (Scrollable) */}
+                        <div className="lg:col-span-4 overflow-y-auto bg-gradient-to-b from-gray-100/50 to-gray-50 border-l border-gray-200">
+                            <div className="p-6 space-y-6">
+                                {/* PO Metadata */}
+                                <POMetadataPanel po={po} />
 
-                    {/* Right Sidebar - PO Summary + Progress */}
-                    <div className="lg:col-span-3 space-y-3">
-                        <POSummaryCard
-                            poNumber={po.poNumber}
-                            supplierName={po.supplier.name}
-                            orderDate={po.createdAt}
-                            totalItems={grn.items.filter((i: any) => !i.isSplit).length}
-                        />
-                        <LiveSummaryPanel
-                            totalItems={grn.items.filter((i: any) => !i.isSplit).length}
-                            verifiedItems={grn.items.filter((i: any) => !i.isSplit && i.receivedQty > 0 && i.batchNumber && i.batchNumber !== 'TBD').length}
-                            totalValue={calculatedTotals.totalAmount}
-                            showFinancials={true}
-                        />
-                    </div>
-                </div>
-
-                {/* Financial Breakdown - Full Width */}
-                <div className="px-4 pb-4">
-                    <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
-                        <h2 className="text-base font-semibold text-gray-900 mb-3 border-b pb-2">Financial Summary</h2>
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            {/* Left Side: Tax Breakdown Table */}
-                            <div>
-                                <h3 className="text-sm font-medium text-gray-700 mb-3 uppercase tracking-wider">GST Breakdown</h3>
-                                <div className="overflow-hidden border border-gray-200 rounded-lg">
-                                    <table className="min-w-full divide-y divide-gray-200">
-                                        <thead className="bg-gray-50">
-                                            <tr>
-                                                <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">GST Rate</th>
-                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Taxable Value</th>
-                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">CGST</th>
-                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">SGST</th>
-                                                <th scope="col" className="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Total Tax</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="bg-white divide-y divide-gray-200">
-                                            {Object.entries(calculatedTotals.breakdown).sort((a, b) => Number(a[0]) - Number(b[0])).map(([rate, data]: [string, any]) => (
-                                                <tr key={rate}>
-                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-900">{rate}%</td>
-                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">₹{formatCurrency(data.taxable)}</td>
-                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">
-                                                        <span className="text-xs text-gray-400 mr-1">({Number(rate) / 2}%)</span>
-                                                        ₹{formatCurrency(data.tax / 2)}
-                                                    </td>
-                                                    <td className="px-4 py-2 whitespace-nowrap text-sm text-gray-500 text-right">
-                                                        <span className="text-xs text-gray-400 mr-1">({Number(rate) / 2}%)</span>
-                                                        ₹{formatCurrency(data.tax / 2)}
-                                                    </td>
-                                                    <td className="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900 text-right">₹{formatCurrency(data.tax)}</td>
-                                                </tr>
-                                            ))}
-                                            {Object.keys(calculatedTotals.breakdown).length === 0 && (
-                                                <tr>
-                                                    <td colSpan={5} className="px-4 py-4 text-center text-sm text-gray-500">No taxable items in this order</td>
-                                                </tr>
-                                            )}
-                                        </tbody>
-                                        <tfoot className="bg-gray-50">
-                                            <tr>
-                                                <td className="px-4 py-2 text-sm font-semibold text-gray-900">Total</td>
-                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxableAmount)}</td>
-                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount / 2)}</td>
-                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount / 2)}</td>
-                                                <td className="px-4 py-2 text-right text-sm font-semibold text-gray-900">₹{formatCurrency(calculatedTotals.taxAmount)}</td>
-                                            </tr>
-                                        </tfoot>
-                                    </table>
-                                </div>
-                            </div>
-
-                            {/* Right Side: Final Summary Statement */}
-                            <div className="flex flex-col justify-center">
-                                <div className="bg-emerald-50/50 p-6 rounded-lg border border-emerald-100">
-                                    <h3 className="text-sm font-medium text-emerald-800 mb-4 uppercase tracking-wider border-b border-emerald-200 pb-2">Final Settlement</h3>
-
-                                    <div className="space-y-3">
+                                {/* Financial Summary */}
+                                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                                    <div className="px-6 py-4 bg-gradient-to-r from-emerald-50 to-teal-50 border-b border-gray-200">
+                                        <h3 className="text-sm font-bold text-gray-900">Financial Summary</h3>
+                                        <p className="text-xs text-gray-600 mt-0.5">Total amount to be paid</p>
+                                    </div>
+                                    <div className="p-6 space-y-3">
                                         <div className="flex justify-between items-center">
-                                            <span className="text-gray-600 text-sm">Total Gross Amount</span>
-                                            <span className="text-gray-900 font-medium">₹{formatCurrency(calculatedTotals.grossAmount)}</span>
+                                            <span className="text-sm text-gray-600">Gross Amount</span>
+                                            <span className="text-sm font-medium text-gray-900">{formatCurrency(calculatedTotals.grossAmount)}</span>
                                         </div>
-
                                         <div className="flex justify-between items-center">
-                                            <span className="text-gray-600 text-sm">Total Discount Applied</span>
-                                            <span className="text-red-600 font-medium">- ₹{formatCurrency(calculatedTotals.discountAmount)}</span>
+                                            <span className="text-sm text-gray-600">Discount</span>
+                                            <span className="text-sm font-medium text-red-600">- {formatCurrency(calculatedTotals.discountAmount)}</span>
                                         </div>
-
-                                        <div className="flex justify-between items-center py-2 border-t border-dashed border-emerald-200">
-                                            <span className="text-gray-700 font-medium text-sm">Net Taxable Value</span>
-                                            <span className="text-gray-900 font-medium">₹{formatCurrency(calculatedTotals.taxableAmount)}</span>
+                                        <div className="flex justify-between items-center pt-2 border-t border-gray-100">
+                                            <span className="text-sm font-medium text-gray-700">Taxable Amount</span>
+                                            <span className="text-sm font-semibold text-gray-900">
+                                                {formatCurrency(calculatedTotals.taxableAmount)}
+                                            </span>
                                         </div>
-
                                         <div className="flex justify-between items-center">
-                                            <span className="text-gray-600 text-sm">Total GST (CGST + SGST)</span>
-                                            <span className="text-gray-900 font-medium">+ ₹{formatCurrency(calculatedTotals.taxAmount)}</span>
+                                            <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">
+                                                {calculatedTotals.rows.every(r => r.isGstInclusive) ? 'GST (Included)' : 'GST (Estimated)'}
+                                            </span>
+                                            <span className="text-sm font-medium text-gray-900">+ {formatCurrency(calculatedTotals.taxAmount)}</span>
                                         </div>
-
-                                        <div className="flex justify-between items-center pt-4 border-t-2 border-white">
-                                            <span className="text-emerald-900 font-semibold text-lg">Grand Total Payable</span>
-                                            <span className="text-2xl font-semibold text-emerald-700">₹{formatCurrency(calculatedTotals.totalAmount)}</span>
+                                        <div className="flex justify-between items-center pt-3 border-t-2 border-emerald-100">
+                                            <span className="text-base font-bold text-emerald-900">Grand Total</span>
+                                            <span className="text-2xl font-bold text-emerald-700">{formatCurrency(calculatedTotals.totalAmount)}</span>
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* What Will Happen */}
+                                <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-2xl shadow-sm border border-blue-200 overflow-hidden">
+                                    <div className="px-6 py-4 border-b border-blue-200 bg-blue-100/50">
+                                        <h3 className="text-sm font-bold text-blue-900 flex items-center gap-2">
+                                            <HiOutlineCheck className="h-5 w-5" />
+                                            What Will Happen
+                                        </h3>
+                                    </div>
+                                    <div className="p-6">
+                                        <ul className="space-y-3 text-sm text-blue-900">
+                                            <li className="flex items-start gap-3">
+                                                <span className="w-5 h-5 rounded-full bg-blue-200 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                                    <span className="text-blue-700 text-xs font-bold">✓</span>
+                                                </span>
+                                                <span><strong>{grn.items.filter((i: any) => !i.isSplit).length} batches</strong> will be added to inventory</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="w-5 h-5 rounded-full bg-blue-200 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                                    <span className="text-blue-700 text-xs font-bold">✓</span>
+                                                </span>
+                                                <span>PO <strong>{po.poNumber}</strong> marked as received</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="w-5 h-5 rounded-full bg-blue-200 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                                    <span className="text-blue-700 text-xs font-bold">✓</span>
+                                                </span>
+                                                <span>Invoice <strong>{invoiceNo || 'pending'}</strong> recorded</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="w-5 h-5 rounded-full bg-blue-200 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                                    <span className="text-blue-700 text-xs font-bold">✓</span>
+                                                </span>
+                                                <span><strong>{formatCurrency(calculatedTotals.totalAmount)}</strong> added to accounts</span>
+                                            </li>
+                                            <li className="flex items-start gap-3">
+                                                <span className="w-5 h-5 rounded-full bg-blue-200 flex items-center justify-center flex-shrink-0 mt-0.5">
+                                                    <span className="text-blue-700 text-xs font-bold">✓</span>
+                                                </span>
+                                                <span>Items available for sale immediately</span>
+                                            </li>
+                                        </ul>
+                                    </div>
+                                </div>
+
+                                {/* Progress Summary */}
+                                <LiveSummaryPanel
+                                    totalItems={grn.items.filter((i: any) => !i.isSplit).length}
+                                    verifiedItems={grn.items.filter((i: any) => !i.isSplit && i.receivedQty > 0 && i.batchNumber && i.batchNumber !== 'TBD').length}
+                                    totalValue={calculatedTotals.totalAmount}
+                                    showFinancials={false}
+                                />
                             </div>
                         </div>
                     </div>

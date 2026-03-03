@@ -451,6 +451,13 @@ const PrescriptionForm: React.FC<PrescriptionFormProps> = ({ onSubmit, onCancel,
             }
         }
 
+        // Validate stock if negative stock is NOT allowed
+        const totalStock = drug.totalStock || drug.stock || 0;
+        if (!allowNegativeStock && totalStock <= 0) {
+            toast.error(`${drug.name} is out of stock and negative stock is not allowed.`);
+            return;
+        }
+
         // Check for duplicates (same drug + same batch)
         const existingIndex = medications.findIndex(m =>
             m.drugId === drug.id && m.batchId === drug.batchId

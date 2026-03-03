@@ -6,6 +6,7 @@ const { getGstRateForDrug } = require('../../utils/gst-utils');
 const { v4: uuidv4 } = require('uuid');
 const QRCode = require('qrcode');
 const dayjs = require('dayjs');
+const prisma = require('../../db/prisma');
 
 /**
  * Scan Service - Business logic for barcode scanning and QR code generation
@@ -133,59 +134,65 @@ class ScanService {
     async processScan({ barcode, employeeId, storeId, context = 'SALE' }) {
         logger.info(`Processing scan: ${barcode.substring(0, 20)}... by employee ${employeeId}`);
 
-        // Try to find barcode in registry
+        // Fetch store settings to check allowNegativeStock
+        const storeSettings = await prisma.storeSettings.findUnique({
+            where: { storeId },
+            select: { allowNegativeStock: true }
+        });
+        const allowNegativeStock = storeSettings?.allowNegativeStock || false;
+
+        // Try to find barcode in registry (Manufacturer barcodes)
         let barcodeData = await barcodeRepository.findByBarcode(barcode);
+        let batch;
+        let barcodeId = null;
+        let deviceType = 'BARCODE';
 
         // If not found, check if it's an internal QR code
         if (!barcodeData) {
             try {
                 const qrPayload = JSON.parse(barcode);
                 if (qrPayload.type === 'HOPERX_BATCH' && qrPayload.batchId) {
-                    const batch = await inventoryRepository.findBatchById(qrPayload.batchId);
+                    batch = await inventoryRepository.findBatchById(qrPayload.batchId);
                     if (batch) {
-                        // Log scan with null barcodeId (direct QR scan)
-                        await this.logScan(null, employeeId, storeId, context, 'QR');
-                        return this.enrichBatchData(batch);
+                        deviceType = 'QR';
                     }
                 }
             } catch (e) {
                 // Not a valid JSON QR code
             }
+        } else {
+            batch = barcodeData.batch;
+            barcodeId = barcodeData.id;
+        }
 
+        if (!batch) {
             throw ApiError.notFound('Barcode not recognized in system. Please enroll this barcode first.');
         }
 
-        logger.info(`🔍 Found barcode: ${barcode} -> Batch ID: ${barcodeData.batchId}`);
-        logger.info(`🔍 Batch Details: ${JSON.stringify({
-            id: barcodeData.batch.id,
-            drugName: barcodeData.batch.drug?.name,
-            batchNumber: barcodeData.batch.batchNumber,
-            qty: barcodeData.batch.baseUnitQuantity,
-            deleted: barcodeData.batch.deletedAt
-        })}`);
+        logger.info(`🔍 Found item: Batch ID: ${batch.id}, Drug: ${batch.drug?.name}, Qty: ${batch.baseUnitQuantity}`);
 
         // Validate batch is not deleted
-        if (barcodeData.batch.deletedAt) {
+        if (batch.deletedAt) {
             throw ApiError.badRequest('This batch has been deleted and cannot be sold');
         }
 
-        // Check stock availability
-        if (barcodeData.batch.baseUnitQuantity <= 0) {
-            throw new Error(`No stock available for ${barcodeData.batch.drug.name} (Batch: ${barcodeData.batch.batchNumber})`);
+        // Check stock availability (Respect allowNegativeStock)
+        if (!allowNegativeStock && batch.baseUnitQuantity <= 0) {
+            throw new Error(`No stock available for ${batch.drug?.name || 'item'} (Batch: ${batch.batchNumber})`);
         }
 
         // Check expiry
-        const daysToExpiry = dayjs(barcodeData.batch.expiryDate).diff(dayjs(), 'days');
+        const daysToExpiry = dayjs(batch.expiryDate).diff(dayjs(), 'days');
         if (daysToExpiry < 0) {
-            logger.warn(`⚠️ Expired batch scanned: ${barcodeData.batch.batchNumber} (expired ${Math.abs(daysToExpiry)} days ago)`);
+            logger.warn(`⚠️ Expired batch scanned: ${batch.batchNumber} (expired ${Math.abs(daysToExpiry)} days ago)`);
             // Don't block, but flag it
         }
 
         // Log scan event
-        await this.logScan(barcodeData.id, employeeId, storeId, context, 'BARCODE');
+        await this.logScan(barcodeId, employeeId, storeId, context, deviceType);
 
         // Return enriched batch data for POS
-        return this.enrichBatchData(barcodeData.batch);
+        return this.enrichBatchData(batch);
     }
 
     /**

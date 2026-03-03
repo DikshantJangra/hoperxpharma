@@ -23,7 +23,9 @@ const updateGRNItemSchema = Joi.object({
     location: Joi.string().max(100).allow('', null).optional(),
     manufacturerBarcode: Joi.string().allow('', null).optional(),
     packSize: Joi.number().integer().min(1).allow(null).optional(),
-    unit: Joi.string().max(50).allow('', null).optional()
+    unit: Joi.string().max(50).allow('', null).optional(),
+    isGstInclusive: Joi.boolean().allow(null).optional(),
+    hsnCode: Joi.string().allow('', null).optional()
 });
 
 const splitBatchSchema = Joi.object({
@@ -41,7 +43,9 @@ const splitBatchSchema = Joi.object({
             location: Joi.string().max(100).allow('', null).optional(),
             manufacturerBarcode: Joi.string().allow('', null).optional(),
             packSize: Joi.number().integer().min(1).allow(null).optional(),
-            unit: Joi.string().max(50).allow('', null).optional()
+            unit: Joi.string().max(50).allow('', null).optional(),
+            isGstInclusive: Joi.boolean().allow(null).optional(),
+            hsnCode: Joi.string().allow('', null).optional()
         })
     ).min(2).required()
 });

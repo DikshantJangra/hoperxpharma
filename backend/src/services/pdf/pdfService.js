@@ -38,18 +38,16 @@ class PDFService {
     }
 
     /**
-     * Generate Purchase Order PDF
-     * @param {Object} po - Purchase Order object with supplier and items
-     * @returns {Promise<Buffer>} - PDF buffer
+     * Helper to generate a professional PDF document (used by PO and GRN)
      */
-    async generatePOPdf(po) {
-        return new Promise((resolve, reject) => {
+    async _generateProfessionalDocument(data, type) {
+        return new Promise(async (resolve, reject) => {
             try {
-                logger.info('Generating PDF for PO:', po.poNumber);
+                logger.info(`Generating ${type} PDF for:`, data.documentNumber);
 
                 const doc = new PDFDocument({
                     size: 'A4',
-                    margin: 50,
+                    margin: 30,
                     bufferPages: true
                 });
 
@@ -61,139 +59,357 @@ class PDFService {
                 // Helper functions
                 const formatCurrency = (amount) => {
                     return new Intl.NumberFormat('en-IN', {
-                        style: 'currency',
-                        currency: 'INR',
-                        minimumFractionDigits: 2
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2
                     }).format(amount || 0);
                 };
 
                 const formatDate = (date) => {
-                    return date ? moment(date).format('DD-MMM-YYYY') : '';
+                    return date ? moment(date).format('DD-MM-YYYY') : '';
                 };
 
-                // Colors
-                const primaryColor = '#2563eb';
-                const textColor = '#1f2937';
-                const lightGray = '#f3f4f6';
+                // Colors - BLACK AND WHITE THEME
+                const primaryColor = '#000000';
+                const textColor = '#000000';
+                const textLight = '#404040';
+                const borderColor = '#CCCCCC';
 
-                // Header
-                doc.fontSize(20).fillColor(primaryColor).text('PURCHASE ORDER', { align: 'center' });
-                doc.moveDown(0.5);
-                doc.fontSize(10).fillColor(textColor).text(`PO Number: ${po.poNumber}`, { align: 'center' });
-                doc.text(`Date: ${formatDate(po.orderDate)}`, { align: 'center' });
-                doc.moveDown(1);
+                const pageWidth = doc.page.width;
+                const pageHeight = doc.page.height;
+                const margin = 30;
+                const contentWidth = pageWidth - (margin * 2);
 
-                // Company Info (Left) and Supplier Info (Right)
-                const leftX = 50;
-                const rightX = 320;
-                let currentY = doc.y;
+                // ============================================================
+                // HEADER SECTION
+                // ============================================================
+                let yPos = margin;
+                const rightColWidth = 220;
+                const colGap = 15;
+                const leftColMaxX = pageWidth - margin - rightColWidth - colGap;
 
-                // From Section
-                doc.fontSize(12).fillColor(primaryColor).text('From:', leftX, currentY);
-                doc.fontSize(10).fillColor(textColor);
-                doc.text(po.store?.displayName || po.store?.name || 'HopeRx', leftX, doc.y);
-                doc.text(`${po.store?.addressLine1 || ''}`, leftX, doc.y);
-                doc.text(`${po.store?.city || ''}, ${po.store?.state || ''} ${po.store?.pinCode || ''}`, leftX, doc.y);
-                if (po.store?.phoneNumber) doc.text(`Ph: ${po.store.phoneNumber}`, leftX, doc.y);
-                if (po.store?.gstin) doc.text(`GSTIN: ${po.store.gstin}`, leftX, doc.y);
+                // Document info (Right side)
+                let documentY = margin;
+                const qrSize = 55;
+                const qrX = pageWidth - margin - qrSize;
+                const documentTextX = pageWidth - margin - rightColWidth;
 
-                // To Section (Supplier)
-                doc.fontSize(12).fillColor(primaryColor).text('To:', rightX, currentY);
-                doc.fontSize(10).fillColor(textColor);
-                doc.text(po.supplier.name, rightX, doc.y - 12);
-                doc.text(`${po.supplier.addressLine1 || ''}`, rightX, doc.y);
-                doc.text(`${po.supplier.city || ''}`, rightX, doc.y);
-                if (po.supplier.phoneNumber) doc.text(`Ph: ${po.supplier.phoneNumber}`, rightX, doc.y);
-                if (po.supplier.gstin) doc.text(`GSTIN: ${po.supplier.gstin}`, rightX, doc.y);
+                // 1. Render QR Code (if applicable - mostly for invoices, but good for PO references too)
+                if (data.store && data.total > 0) {
+                    try {
+                        const qrCodeDataUrl = await this.generateUPIQRCode(data.store, data.total);
+                        if (qrCodeDataUrl) {
+                            const base64Data = qrCodeDataUrl.replace(/^data:image\/png;base64,/, '');
+                            const imgBuffer = Buffer.from(base64Data, 'base64');
+                            doc.image(imgBuffer, qrX, documentY, { width: qrSize, height: qrSize });
+                        }
+                    } catch (qrError) {
+                        logger.warn('Could not generate QR code:', qrError.message);
+                    }
+                }
 
-                doc.moveDown(2);
+                // 2. Render Document details
+                doc.y = documentY;
+                const detailsTextWidth = rightColWidth - (qrSize + 15);
 
-                // Table Headers
-                const tableTop = doc.y;
-                const itemX = 50;
-                const qtyX = 280;
-                const rateX = 330;
-                const gstX = 390;
-                const amountX = 450;
+                doc.fontSize(14).fillColor(textColor).font('Helvetica-Bold');
+                doc.text(type, documentTextX, doc.y, { width: detailsTextWidth, align: 'right' });
 
-                doc.fontSize(9).fillColor(primaryColor);
-                doc.text('Item', itemX, tableTop, { width: 220 });
-                doc.text('Qty', qtyX, tableTop, { width: 40 });
-                doc.text('Rate', rateX, tableTop, { width: 50 });
-                doc.text('GST%', gstX, tableTop, { width: 50 });
-                doc.text('Amount', amountX, tableTop, { width: 90, align: 'right' });
+                doc.fontSize(10).fillColor(primaryColor).font('Helvetica-Bold');
+                doc.text(data.documentNumber || '-', documentTextX, doc.y + 2, { width: detailsTextWidth, align: 'right' });
 
-                doc.moveTo(50, doc.y + 5).lineTo(545, doc.y + 5).stroke();
-                doc.moveDown(0.5);
+                doc.fontSize(9).font('Helvetica').fillColor(textColor);
+                doc.text(`Date: ${formatDate(data.date)}`, documentTextX, doc.y + 2, { width: detailsTextWidth, align: 'right' });
+
+                if (data.reference) {
+                    doc.text(`Ref: ${data.reference}`, documentTextX, doc.y, { width: detailsTextWidth, align: 'right' });
+                }
+
+                const rightSideBottom = Math.max(doc.y, margin + qrSize);
+
+                // 3. Store Info (Left section)
+                doc.y = margin;
+                let logoEndX = margin;
+                if (data.store?.logoUrl) {
+                    try {
+                        const logoBuffer = await this.fetchImage(data.store.logoUrl);
+                        if (logoBuffer) {
+                            doc.image(logoBuffer, margin, doc.y, { fit: [60, 60] });
+                            logoEndX = margin + 75;
+                        }
+                    } catch (e) { logger.warn('Could not load store logo'); }
+                }
+
+                const storeInfoX = logoEndX;
+                const leftColWidth = leftColMaxX - storeInfoX;
+
+                doc.fontSize(20).fillColor(primaryColor).font('Helvetica-Bold');
+                doc.text(data.store?.displayName || data.store?.name || 'Pharmacy', storeInfoX, margin, { width: leftColWidth });
+
+                doc.fontSize(9).fillColor(textColor).font('Helvetica');
+                const addressParts = [
+                    data.store?.addressLine1,
+                    data.store?.city,
+                    data.store?.state,
+                    data.store?.pinCode
+                ].filter(Boolean).join(', ');
+
+                if (addressParts) doc.text(addressParts, storeInfoX, doc.y, { width: leftColWidth });
+
+                if (data.store?.phoneNumber) {
+                    doc.font('Helvetica-Bold').text(`Phone: `, storeInfoX, doc.y, { continued: true });
+                    doc.font('Helvetica').text(data.store.phoneNumber);
+                }
+
+                const currentHeaderBottom = Math.max(doc.y, rightSideBottom);
+                doc.y = currentHeaderBottom + 4;
+
+                doc.fontSize(8).fillColor(textLight || textColor).font('Helvetica');
+                const regDetails = [];
+                if (data.store?.dlNumber) regDetails.push(`DL: ${data.store.dlNumber}`);
+                if (data.store?.gstin) regDetails.push(`GSTIN: ${data.store.gstin}`);
+                if (data.store?.pan) regDetails.push(`PAN: ${data.store.pan}`);
+
+                if (regDetails.length > 0) {
+                    doc.text(regDetails.join('   |   '), margin, doc.y, { width: contentWidth, align: 'left' });
+                }
+
+                // 4. Final Header Y
+                yPos = doc.y + 12;
+                doc.moveTo(margin, yPos).lineTo(pageWidth - margin, yPos).strokeColor(primaryColor).lineWidth(1.5).stroke();
+                yPos += 10;
+
+                // ============================================================
+                // SUPPLIER SECTION
+                // ============================================================
+                doc.fontSize(10).fillColor(textColor).font('Helvetica-Bold');
+                doc.text('To Supplier:', margin, yPos);
+
+                doc.fontSize(10).font('Helvetica-Bold');
+                doc.text(data.supplier?.name || 'Unknown Supplier', margin, doc.y + 2);
+
+                doc.fontSize(9).font('Helvetica').fillColor(textLight);
+                const supplierAddress = [
+                    data.supplier?.addressLine1,
+                    data.supplier?.city,
+                    data.supplier?.state,
+                ].filter(Boolean).join(', ');
+                if (supplierAddress) doc.text(supplierAddress, margin, doc.y);
+
+                if (data.supplier?.phoneNumber) doc.text(`Phone: ${data.supplier.phoneNumber}`, margin, doc.y);
+                if (data.supplier?.email) doc.text(`Email: ${data.supplier.email}`, margin, doc.y);
+                if (data.supplier?.gstin) {
+                    doc.font('Helvetica-Bold').fillColor(textColor).text(`GSTIN: ${data.supplier.gstin}`, margin, doc.y);
+                }
+
+                yPos = doc.y + 12;
+                doc.moveTo(margin, yPos).lineTo(pageWidth - margin, yPos).strokeColor(borderColor).lineWidth(0.5).stroke();
+                yPos += 8;
+
+                // ============================================================
+                // ITEMS TABLE
+                // ============================================================
+                const tableTop = yPos;
+                const colWidths = {
+                    sr: 20,
+                    item: 180,
+                    pack: 40,
+                    qty: 35,
+                    rate: 50,
+                    disc: 40,
+                    gst: 40,
+                    amount: 70
+                };
+
+                // Table Header with BLACK background
+                doc.rect(margin, tableTop, contentWidth, 18).fill(primaryColor);
+
+                doc.fontSize(8).fillColor('#FFFFFF').font('Helvetica-Bold');
+                let colX = margin + 5;
+
+                doc.text('Sr.', colX, tableTop + 5, { width: colWidths.sr });
+                colX += colWidths.sr;
+                doc.text('Item Description', colX, tableTop + 5, { width: colWidths.item });
+                colX += colWidths.item;
+                doc.text('Pack', colX, tableTop + 5, { width: colWidths.pack, align: 'center' });
+                colX += colWidths.pack;
+                doc.text('Qty', colX, tableTop + 5, { width: colWidths.qty, align: 'center' });
+                colX += colWidths.qty;
+                doc.text('Rate', colX, tableTop + 5, { width: colWidths.rate, align: 'right' });
+                colX += colWidths.rate;
+                doc.text('Disc%', colX, tableTop + 5, { width: colWidths.disc, align: 'center' });
+                colX += colWidths.disc;
+                doc.text('GST%', colX, tableTop + 5, { width: colWidths.gst, align: 'center' });
+                colX += colWidths.gst;
+                doc.text('Amount', colX, tableTop + 5, { width: colWidths.amount, align: 'right' });
+
+                yPos = tableTop + 22;
 
                 // Table Rows
                 let subtotal = 0;
-                doc.fontSize(8).fillColor(textColor);
+                let totalTaxAmount = 0;
+                let totalItems = 0;
+                doc.font('Helvetica').fillColor(textColor);
 
-                po.items.forEach((item, index) => {
-                    const qty = item.quantity;
-                    const rate = Number(item.unitPrice);
-                    const discount = item.discountPercent || 0;
+                data.items.forEach((item, index) => {
+                    const itemName = item.drug?.name || item.itemName || 'Unknown Item';
+                    const qty = Number(item.quantity) || Number(item.qty) || Number(item.quantityReceived) || 0;
+                    const rate = Number(item.unitPrice) || Number(item.purchasePrice) || 0;
+                    const discount = Number(item.discountPercent) || 0;
                     const gstRate = Number(item.gstPercent) || 0;
+                    const isInclusive = item.isGstInclusive || false;
 
-                    const lineAmount = qty * rate * (1 - discount / 100);
-                    subtotal += lineAmount;
+                    const effectiveRate = isInclusive && gstRate > 0 ? rate / (1 + gstRate / 100) : rate;
+                    const lineGross = qty * effectiveRate;
+                    const lineDisc = lineGross * (discount / 100);
+                    const lineNet = lineGross - lineDisc;
+                    const lineTax = lineNet * (gstRate / 100);
 
-                    const y = doc.y;
+                    subtotal += lineNet;
+                    totalTaxAmount += lineTax;
+                    totalItems += qty;
 
-                    // Item name (with wrapping)
-                    doc.text(item.drug?.name || 'Item', itemX, y, { width: 220, lineGap: 2 });
-                    const itemHeight = doc.y - y;
+                    const packInfo = item.packSize ? `${item.packSize}'s` : '-';
 
-                    // Other columns
-                    doc.text(qty.toString(), qtyX, y, { width: 40 });
-                    doc.text(formatCurrency(rate), rateX, y, { width: 50 });
-                    doc.text(`${gstRate}%`, gstX, y, { width: 50 });
-                    doc.text(formatCurrency(lineAmount), amountX, y, { width: 90, align: 'right' });
+                    doc.fontSize(8);
+                    colX = margin + 5;
 
-                    doc.y = y + Math.max(itemHeight, 15);
+                    const itemHeight = doc.heightOfString(itemName, { width: colWidths.item });
+                    const currentRowHeight = Math.max(14, itemHeight) + 6;
 
-                    // Add page break if needed
-                    if (doc.y > 700) {
+                    doc.text((index + 1).toString(), colX, yPos, { width: colWidths.sr });
+                    colX += colWidths.sr;
+
+                    doc.text(itemName, colX, yPos, { width: colWidths.item });
+
+                    if (item.batchNumber) {
+                        doc.fillColor(textLight).fontSize(7);
+                        doc.text(`Batch: ${item.batchNumber} | Exp: ${formatDate(item.expiryDate)}`, colX, doc.y + 2, { width: colWidths.item });
+                        doc.fillColor(textColor).fontSize(8);
+                    }
+                    colX += colWidths.item;
+
+                    doc.text(packInfo, colX, yPos, { width: colWidths.pack, align: 'center' });
+                    colX += colWidths.pack;
+                    doc.text(qty.toString(), colX, yPos, { width: colWidths.qty, align: 'center' });
+                    colX += colWidths.qty;
+                    doc.text(formatCurrency(rate), colX, yPos, { width: colWidths.rate, align: 'right' });
+                    colX += colWidths.rate;
+                    doc.text(discount > 0 ? `${discount}%` : '-', colX, yPos, { width: colWidths.disc, align: 'center' });
+                    colX += colWidths.disc;
+                    doc.text(`${gstRate}%`, colX, yPos, { width: colWidths.gst, align: 'center' });
+                    colX += colWidths.gst;
+
+                    // Display tax-exclusive line amount for clarity
+                    doc.font('Helvetica-Bold').text(formatCurrency(lineNet), colX, yPos, { width: colWidths.amount, align: 'right' });
+                    doc.font('Helvetica');
+
+                    yPos += currentRowHeight + (item.batchNumber ? 8 : 0);
+
+                    doc.moveTo(margin, yPos - 3).lineTo(pageWidth - margin, yPos - 3).strokeColor(borderColor).lineWidth(0.3).stroke();
+
+                    if (yPos > pageHeight - 120) {
                         doc.addPage();
+                        yPos = margin;
                     }
                 });
 
-                doc.moveTo(50, doc.y + 5).lineTo(545, doc.y + 5).stroke();
-                doc.moveDown(1);
+                // ============================================================
+                // FOOTER & TOTALS
+                // ============================================================
+                const footerHeight = 120;
 
-                // Totals
-                const totalsX = 380;
-                doc.fontSize(9).fillColor(textColor);
-                doc.text('Subtotal:', totalsX, doc.y);
-                doc.text(formatCurrency(subtotal), amountX, doc.y, { width: 90, align: 'right' });
-                doc.moveDown(0.5);
-
-                const totalTax = subtotal * 0.18; // Simplified - should calculate from items
-                doc.text('Tax:', totalsX, doc.y);
-                doc.text(formatCurrency(totalTax), amountX, doc.y, { width: 90, align: 'right' });
-                doc.moveDown(0.5);
-
-                doc.fontSize(11).fillColor(primaryColor);
-                doc.text('Grand Total:', totalsX, doc.y);
-                doc.text(formatCurrency(subtotal + totalTax), amountX, doc.y, { width: 90, align: 'right' });
-
-                // Footer
-                doc.fontSize(8).fillColor(textColor);
-                doc.moveDown(2);
-                if (po.paymentTerms) {
-                    doc.text(`Payment Terms: ${po.paymentTerms}`, 50);
+                if (yPos + footerHeight > pageHeight - margin) {
+                    doc.addPage();
+                    yPos = margin;
+                } else {
+                    yPos += 15;
                 }
 
-                doc.moveDown(1);
-                doc.text('This is a computer-generated document.', { align: 'center' });
+                // Split into two columns for footer
+                const leftNotesX = margin;
+                const totalsX = pageWidth - margin - 200;
+                let currentTotalY = yPos;
+
+                // --- Left Side: Notes & Terms ---
+                doc.fontSize(9).font('Helvetica-Bold').fillColor(textColor);
+                doc.text('Notes / Terms', leftNotesX, currentTotalY);
+
+                doc.fontSize(8).font('Helvetica').fillColor(textLight);
+                doc.text(data.notes || 'No standard terms apply.', leftNotesX, doc.y + 4, { width: 250 });
+
+                if (data.paymentTerms) {
+                    doc.text(`Payment Terms: ${data.paymentTerms}`, leftNotesX, doc.y + 4, { width: 250 });
+                }
+
+                // --- Right Side: Calculations ---
+                doc.fontSize(9).font('Helvetica').fillColor(textColor);
+
+                // Subtotal
+                doc.text('Taxable Subtotal:', totalsX, currentTotalY, { width: 100 });
+                doc.text(formatCurrency(subtotal), totalsX + 100, currentTotalY, { width: 100, align: 'right' });
+                currentTotalY += 15;
+
+                // Tax Amount
+                doc.text('Tax (GST):', totalsX, currentTotalY, { width: 100 });
+                doc.text(`+ ${formatCurrency(totalTaxAmount)}`, totalsX + 100, currentTotalY, { width: 100, align: 'right' });
+                currentTotalY += 15;
+
+                // Border before Grand Total
+                doc.moveTo(totalsX, currentTotalY - 2).lineTo(pageWidth - margin, currentTotalY - 2).strokeColor(primaryColor).lineWidth(1).stroke();
+
+                // Grand Total
+                const grandTotal = data.total > 0 ? data.total : (subtotal + totalTaxAmount);
+                doc.fontSize(12).font('Helvetica-Bold').fillColor(primaryColor);
+                doc.text('Grand Total:', totalsX, currentTotalY + 4, { width: 100 });
+                doc.text(`Rs. ${formatCurrency(grandTotal)}`, totalsX + 100, currentTotalY + 4, { width: 100, align: 'right' });
+
+                // Footer Note
+                doc.fontSize(8).font('Helvetica-Oblique').fillColor(borderColor);
+                doc.text('This is a computer-generated document. No signature is required.', margin, pageHeight - margin - 15, { align: 'center', width: contentWidth });
 
                 doc.end();
             } catch (error) {
-                logger.error('PDF Generation Error:', error);
+                logger.error(`PDF Generation Error (${type}):`, error);
                 reject(error);
             }
         });
+    }
+
+    /**
+     * Generate Purchase Order PDF
+     * @param {Object} po - Purchase Order object with supplier and items
+     * @returns {Promise<Buffer>} - PDF buffer
+     */
+    async generatePOPdf(po) {
+        return this._generateProfessionalDocument({
+            documentNumber: po.poNumber,
+            date: po.orderDate || po.createdAt,
+            reference: po.status,
+            store: po.store,
+            supplier: po.supplier,
+            items: po.items,
+            notes: po.notes,
+            paymentTerms: po.paymentTerms,
+            total: po.total
+        }, 'PURCHASE ORDER');
+    }
+
+    /**
+     * Generate GRN PDF
+     * @param {Object} grn - Goods Receipt Note object
+     * @returns {Promise<Buffer>} - PDF buffer
+     */
+    async generateGRNPdf(grn) {
+        return this._generateProfessionalDocument({
+            documentNumber: grn.grnNumber,
+            date: grn.receivedDate || grn.createdAt,
+            reference: grn.supplierInvoiceNo ? `Invoice: ${grn.supplierInvoiceNo}` : `PO: ${grn.po?.poNumber || 'N/A'}`,
+            store: grn.store,
+            supplier: grn.supplier,
+            items: grn.items,
+            notes: grn.notes,
+            total: grn.total
+        }, 'GOODS RECEIPT NOTE');
     }
 
     /**

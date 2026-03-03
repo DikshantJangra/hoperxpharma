@@ -30,6 +30,7 @@ import { SaltOCRService } from "@/lib/salt-intelligence/ocr-service";
 import { useAuthStore } from "@/lib/store/auth-store";
 import ImageCropper from "@/components/camera/ImageCropper";
 import { AnimatePresence } from "framer-motion";
+import { medicineCacheService } from "@/lib/cache/medicineCacheService";
 
 interface SaltEntry {
   id: string;
@@ -403,6 +404,28 @@ export default function AddCustomItemInline({
       const response = await (apiClient as any)[method](endpoint, payload);
       const newDrug = response.data || response;
 
+      // Add to local cache immediately for instant search availability
+      const compositionText = salts
+        .map((s) => `${s.name} ${s.strengthValue || ''}${s.strengthUnit || ''}`)
+        .join(', ');
+
+      await medicineCacheService.addCustomMedicine({
+        id: newDrug.id,
+        name: newDrug.name,
+        genericName: formData.genericName || null,
+        strength: formData.strength || null,
+        form: formData.form || null,
+        manufacturerName: formData.manufacturer || null,
+        compositionText: compositionText || null,
+        primaryBarcode: null,
+        packSize: `${formData.packSize} ${formData.defaultUnit}`,
+        schedule: formData.schedule || null,
+        requiresPrescription: formData.requiresPrescription || false,
+        usageCount: 0
+      });
+
+      console.log('✅ Custom medicine added to local cache:', newDrug.name);
+
       onAdd({
         drugId: newDrug.id,
         description: newDrug.name,
@@ -415,7 +438,7 @@ export default function AddCustomItemInline({
         discountPercent: 0,
       });
 
-      toast.success(editMode ? "Item updated" : "Item added to catalog");
+      toast.success(editMode ? "Item updated and synced to cache" : "Item added to catalog and available in search");
     } catch (error: any) {
       toast.error(error.message || "Failed to save item");
     } finally {

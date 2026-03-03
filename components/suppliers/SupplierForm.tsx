@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
-import { FiSave, FiX, FiUploadCloud } from 'react-icons/fi';
+import { FiSave, FiX, FiCheckCircle } from 'react-icons/fi';
 import { useKeyboardNavigation } from '@/hooks/useKeyboardNavigation';
+import { useGSTINVerify } from '@/hooks/useGSTINVerify';
+import { GSTINInput } from './GSTINInput';
+import { GSTINCaptchaModal } from './GSTINCaptchaModal';
 
 interface SupplierFormProps {
     initialData?: any;
@@ -34,6 +37,18 @@ export default function SupplierForm({ initialData, onSave, onCancel, variant = 
 
     // Enable enhanced keyboard navigation (Enter key)
     const { handleKeyDown } = useKeyboardNavigation();
+
+    // GSTIN verification hook
+    const handleVerifySuccess = (data: any) => {
+        setFormData((prev: any) => ({
+            ...prev,
+            name: data.legalName || prev.name,
+            addressLine1: data.address || prev.addressLine1,
+            state: data.stateJurisdiction || prev.state,
+        }));
+    };
+
+    const gstinHook = useGSTINVerify(handleVerifySuccess);
 
     const handleChange = (field: string, value: any) => {
         setFormData((prev: any) => ({ ...prev, [field]: value }));
@@ -152,6 +167,24 @@ export default function SupplierForm({ initialData, onSave, onCancel, variant = 
             </div>
 
             <div className={`space-y-8 ${variant === 'drawer' ? 'flex-1 overflow-y-auto p-6' : ''}`}>
+                {/* Info Banner */}
+                {!initialData && (
+                    <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg p-4">
+                        <div className="flex items-start gap-3">
+                            <div className="flex-shrink-0 w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
+                                <FiCheckCircle className="text-blue-600" size={18} />
+                            </div>
+                            <div className="flex-1">
+                                <h4 className="text-sm font-semibold text-blue-900 mb-1">Quick Setup with GSTIN</h4>
+                                <p className="text-xs text-blue-800">
+                                    Enter a valid GSTIN and click "Verify & Auto-fill" to automatically populate supplier name, address, and state from the GST portal. 
+                                    Or skip verification and fill the form manually.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                
                 {/* Section 1: Basic Info */}
                 <section>
                     <h3 className="text-sm font-semibold text-gray-900 uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
@@ -183,17 +216,13 @@ export default function SupplierForm({ initialData, onSave, onCancel, variant = 
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-1">GSTIN</label>
-                            <input
-                                type="text"
-                                name="gstin"
-                                className={`w-full px-3 py-2 border rounded-md focus:ring-emerald-500 focus:border-emerald-500 ${errors.gstin ? 'border-red-500' : 'border-gray-300'}`}
+                            <GSTINInput
                                 value={formData.gstin}
-                                onChange={e => handleChange('gstin', e.target.value.toUpperCase())}
-                                placeholder="27AAAAA0000A1Z5"
-                                maxLength={15}
+                                onChange={(value) => handleChange('gstin', value)}
+                                onVerifyClick={gstinHook.startVerification}
+                                verifyState={gstinHook.state}
+                                error={errors.gstin}
                             />
-                            {errors.gstin && <p className="text-red-500 text-xs mt-1">{errors.gstin}</p>}
                         </div>
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-1">Drug License No.</label>
@@ -398,6 +427,9 @@ export default function SupplierForm({ initialData, onSave, onCancel, variant = 
                     <span>Save Supplier</span>
                 </button>
             </div>
+
+            {/* GSTIN Verification Modal */}
+            <GSTINCaptchaModal gstin={formData.gstin} hook={gstinHook} />
         </div>
     );
 }

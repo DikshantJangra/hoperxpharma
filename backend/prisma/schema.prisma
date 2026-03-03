@@ -1531,6 +1531,7 @@ model GRNItem {
   parentItemId        String?
   packUnit            String                    @default("Strip")
   packSize            Int                       @default(1)
+  hsnCode             String?
   manufacturerBarcode String?
   grn                 GoodsReceivedNote         @relation(fields: [grnId], references: [id], onDelete: Cascade)
   drug                Drug                      @relation(fields: [drugId], references: [id])

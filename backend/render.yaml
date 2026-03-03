@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: hoperxpharma-backend
+    env: node
+    region: oregon
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: LOG_LEVEL
+        value: warn
+      # Disable memory-intensive features on free tier
+      - key: DISABLE_SCHEDULER
+        value: true
+      - key: DISABLE_PAYMENT_JOBS
+        value: true
+      - key: DISABLE_BEHAVIORAL_JOBS
+        value: true
+      - key: ENABLE_WORKERS
+        value: false
+      - key: ENABLE_TYPESENSE_KEEPALIVE
+        value: false
+      # Database and other secrets should be added via Render dashboard
+    healthCheckPath: /api/v1/health

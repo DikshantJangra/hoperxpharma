@@ -61,191 +61,16 @@ class MedicineCacheService {
      * Check if local cache exists and get metadata
      */
     async getCacheInfo() {
-        const [count, version, lastSync] = await Promise.all([
+        const [count, lastSync] = await Promise.all([
             db.medicines.count(),
-            db.metadata.get('version'),
             db.metadata.get('lastSync')
         ]);
 
         return {
             count,
-            version: version?.value,
             lastSync: lastSync?.value ? new Date(lastSync.value) : null,
             hasCache: count > 0
         };
-    }
-
-    /**
-     * Check for updates from server
-     */
-    async checkForUpdates() {
-        try {
-            const serverVersion = await apiClient.get('/medicines/version');
-            const localVersion = await db.metadata.get('version');
-
-            if (!localVersion) {
-                // No local cache - need full download
-                return {
-                    needsUpdate: true,
-                    type: 'full' as const,
-                    serverCount: serverVersion.data.count
-                };
-            }
-
-            if (localVersion.value !== serverVersion.data.version) {
-                // Data changed - incremental update available
-                return {
-                    needsUpdate: true,
-                    type: 'incremental' as const,
-                    since: localVersion.value,
-                    serverCount: serverVersion.data.count
-                };
-            }
-
-            // Cache is up to date
-            return {
-                needsUpdate: false,
-                type: 'current' as const,
-                serverCount: serverVersion.data.count
-            };
-        } catch (error) {
-            console.error('Failed to check for updates:', error);
-            throw error;
-        }
-    }
-
-    /**
-     * Load all medicines from server (full download)
-     */
-    async loadAllMedicines(onProgress?: (loaded: number, total: number) => void) {
-        if (this.isLoading) {
-            console.log('Already loading medicines...');
-            return;
-        }
-
-        this.isLoading = true;
-        this.onProgressCallback = onProgress;
-
-        try {
-            let page = 1;
-            const limit = 10000; // 10K medicines per chunk
-            let totalLoaded = 0;
-            let total = 0;
-
-            console.log('📥 Starting medicine download...');
-
-            while (true) {
-                const response = await apiClient.get(`/medicines/export?page=${page}&limit=${limit}`);
-
-                if (!response.data || !Array.isArray(response.data)) {
-                    throw new Error('Invalid response format');
-                }
-
-                const medicines = response.data;
-                total = response.pagination.total;
-
-                // Store in IndexedDB
-                await db.medicines.bulkPut(medicines);
-
-                totalLoaded += medicines.length;
-                this.loadProgress = (totalLoaded / total) * 100;
-
-                // Update progress
-                if (onProgress) {
-                    onProgress(totalLoaded, total);
-                }
-
-                console.log(`📦 Loaded ${totalLoaded.toLocaleString()} / ${total.toLocaleString()} medicines (${Math.round(this.loadProgress)}%)`);
-
-                if (!response.pagination.hasMore) {
-                    break;
-                }
-
-                page++;
-            }
-
-            // Save version metadata
-            const versionResponse = await apiClient.get('/medicines/version');
-            await db.metadata.put({
-                key: 'version',
-                value: versionResponse.data.version,
-                updatedAt: new Date()
-            });
-
-            await db.metadata.put({
-                key: 'lastSync',
-                value: new Date().toISOString(),
-                updatedAt: new Date()
-            });
-
-            console.log(`✅ Successfully loaded ${totalLoaded.toLocaleString()} medicines`);
-
-            return { loaded: totalLoaded, total };
-        } catch (error) {
-            console.error('Failed to load medicines:', error);
-            throw error;
-        } finally {
-            this.isLoading = false;
-            this.loadProgress = 0;
-        }
-    }
-
-    /**
-     * Sync with server (incremental updates)
-     */
-    async syncWithServer() {
-        const check = await this.checkForUpdates();
-
-        if (!check.needsUpdate) {
-            console.log('✅ Medicine cache is up to date');
-            return { synced: 0, type: 'none' as const };
-        }
-
-        if (check.type === 'full') {
-            // Full download needed
-            console.log('🔄 No local cache - performing full download');
-            const result = await this.loadAllMedicines();
-            return { synced: result?.loaded || 0, type: 'full' as const };
-        }
-
-        // Incremental update
-        console.log('🔄 Syncing incremental updates...');
-        const updates = await apiClient.get(`/medicines/updates?since=${check.since}`);
-
-        if (!updates.data || !Array.isArray(updates.data.updates)) {
-            throw new Error('Invalid updates response');
-        }
-
-        const updateRecords = updates.data.updates;
-        let added = 0;
-        let removed = 0;
-
-        // Apply updates
-        for (const medicine of updateRecords) {
-            if (medicine.status === 'DISCONTINUED') {
-                await db.medicines.delete(medicine.id);
-                removed++;
-            } else {
-                await db.medicines.put(medicine);
-                added++;
-            }
-        }
-
-        // Update version
-        await db.metadata.put({
-            key: 'version',
-            value: updates.data.version,
-            updatedAt: new Date()
-        });
-
-        await db.metadata.put({
-            key: 'lastSync',
-            value: new Date().toISOString(),
-            updatedAt: new Date()
-        });
-
-        console.log(`✅ Synced ${updateRecords.length} changes (${added} added/updated, ${removed} removed)`);
-        return { synced: updateRecords.length, type: 'incremental' as const, added, removed };
     }
 
     /**
@@ -325,6 +150,65 @@ class MedicineCacheService {
             estimatedBytes,
             estimatedMB: Math.round(estimatedMB * 10) / 10 // Round to 1 decimal
         };
+    }
+
+    /**
+     * Add a single custom medicine to the cache immediately
+     * Used when user creates a custom drug
+     */
+    async addCustomMedicine(medicine: CachedMedicine) {
+        try {
+            await db.medicines.put(medicine);
+            console.log(`✅ Added custom medicine to cache: ${medicine.name}`);
+            return true;
+        } catch (error) {
+            console.error('Failed to add custom medicine to cache:', error);
+            return false;
+        }
+    }
+
+    /**
+     * Update a medicine in the cache
+     */
+    async updateMedicine(id: string, updates: Partial<CachedMedicine>) {
+        try {
+            const existing = await db.medicines.get(id);
+            if (existing) {
+                await db.medicines.put({ ...existing, ...updates });
+                console.log(`✅ Updated medicine in cache: ${id}`);
+                return true;
+            }
+            return false;
+        } catch (error) {
+            console.error('Failed to update medicine in cache:', error);
+            return false;
+        }
+    }
+
+    /**
+     * Remove a medicine from the cache
+     */
+    async removeMedicine(id: string) {
+        try {
+            await db.medicines.delete(id);
+            console.log(`✅ Removed medicine from cache: ${id}`);
+            return true;
+        } catch (error) {
+            console.error('Failed to remove medicine from cache:', error);
+            return false;
+        }
+    }
+
+    /**
+     * Get a single medicine by ID
+     */
+    async getMedicineById(id: string) {
+        try {
+            return await db.medicines.get(id);
+        } catch (error) {
+            console.error('Failed to get medicine from cache:', error);
+            return null;
+        }
     }
 }
 

@@ -167,42 +167,14 @@ export function useMedicineCache() {
         return medicineCacheService.search(query, { limit });
     }, [cacheStatus.hasCache]);
 
-    // Initialize with auto-download
+    // Initialize - just load cache status, NO auto-download
     useEffect(() => {
         const initialize = async () => {
             await refreshCacheStatus();
-            const updateCheck = await checkForUpdates();
-
-            // Auto-download if no cache exists
-            if (updateCheck?.type === 'full') {
-                console.log('🔄 No medicine cache found. Auto-downloading...');
-                loadMedicines().catch(err => {
-                    console.error('Auto-download failed:', err);
-                });
-            }
-            // Auto-sync if updates available
-            else if (updateCheck?.needsUpdate && updateCheck?.type === 'incremental') {
-                console.log('🔄 Updates available. Auto-syncing...');
-                syncCache().catch(err => {
-                    console.error('Auto-sync failed:', err);
-                });
-            }
+            console.log('📦 Medicine cache initialized (client-side only)');
         };
 
         initialize();
-
-        // Check for updates every 6 hours and auto-sync
-        const interval = setInterval(async () => {
-            const updateCheck = await checkForUpdates();
-            if (updateCheck?.needsUpdate && updateCheck?.type === 'incremental') {
-                console.log('🔄 Auto-syncing incremental updates...');
-                syncCache().catch(err => {
-                    console.error('Background sync failed:', err);
-                });
-            }
-        }, 6 * 60 * 60 * 1000);
-
-        return () => clearInterval(interval);
     }, []); // Run once on mount
 
     return {

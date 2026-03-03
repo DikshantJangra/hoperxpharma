@@ -39,22 +39,35 @@ database.connect().then(() => {
     alertEventListener.initialize();
     logger.info('✅ Alert event system initialized');
 
-    // Initialize Scheduler
-    const schedulerService = require('./services/schedulerService');
-    schedulerService.init();
+    // Initialize Scheduler (only if not disabled)
+    if (process.env.DISABLE_SCHEDULER !== 'true') {
+        const schedulerService = require('./services/schedulerService');
+        schedulerService.init();
+        logger.info('✅ Scheduler service initialized');
+    } else {
+        logger.info('⏸️  Scheduler disabled');
+    }
 
-    // Initialize Payment Background Jobs
-    const { initializeJobs } = require('./jobs');
-    initializeJobs();
-    logger.info('✅ Payment background jobs initialized');
+    // Initialize Payment Background Jobs (only if not disabled)
+    if (process.env.DISABLE_PAYMENT_JOBS !== 'true') {
+        const { initializeJobs } = require('./jobs');
+        initializeJobs();
+        logger.info('✅ Payment background jobs initialized');
+    } else {
+        logger.info('⏸️  Payment jobs disabled');
+    }
 
-    // Initialize Indian Pharmacy System Background Jobs
-    const { startDailyBehavioralScoringJob } = require('./jobs/dailyBehavioralScoringJob');
-    startDailyBehavioralScoringJob();
-    logger.info('✅ Indian Pharmacy behavioral scoring job scheduled');
+    // Initialize Indian Pharmacy System Background Jobs (only if not disabled)
+    if (process.env.DISABLE_BEHAVIORAL_JOBS !== 'true') {
+        const { startDailyBehavioralScoringJob } = require('./jobs/dailyBehavioralScoringJob');
+        startDailyBehavioralScoringJob();
+        logger.info('✅ Indian Pharmacy behavioral scoring job scheduled');
+    } else {
+        logger.info('⏸️  Behavioral jobs disabled');
+    }
 
     // Initialize Typesense Keep-Alive (Production Only)
-    if (validatedEnv.NODE_ENV === 'production' && validatedEnv.TYPESENSE_HOST) {
+    if (validatedEnv.NODE_ENV === 'production' && validatedEnv.TYPESENSE_HOST && process.env.ENABLE_TYPESENSE_KEEPALIVE === 'true') {
         const { checkTypesenseHealth } = require('./lib/typesense/client');
         
         // Ping Typesense every 10 minutes to prevent spin-down on free tier

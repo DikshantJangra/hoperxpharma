@@ -5,6 +5,8 @@ const { normalizeGSTRate, getGstRateForDrug } = require('../../utils/gst-utils')
 const { GSTEventType } = require('../../lib/gst/GSTEngine');
 const gstEventBus = require('../../lib/gst/GSTEventBus');
 const drugRepository = require('../../repositories/drugRepository');
+const emailService = require('../email/emailService');
+const poEmailTemplate = require('../../templates/email/purchaseOrderTemplate');
 
 /**
  * Purchase Order Service - Business logic for PO management
@@ -573,6 +575,100 @@ class PurchaseOrderService {
         logger.info(`Purchase order deleted: ${po.poNumber} (ID: ${id})`);
 
         return { success: true };
+    }
+
+    /**
+     * Send PO via Email
+     */
+    async sendPOEmail({ poId, storeId, userId, recipientEmail, subject, ccEmails, bccEmails }) {
+        // Fetch the PO with all details
+        const po = await purchaseOrderRepository.findPOById(poId);
+
+        if (!po) {
+            throw ApiError.notFound('Purchase order not found');
+        }
+
+        // Verify the PO belongs to the user's store
+        if (po.storeId !== storeId) {
+            throw ApiError.forbidden('You do not have permission to send this purchase order');
+        }
+
+        // Get store details
+        const prisma = require('../../db/prisma');
+        const store = await prisma.store.findUnique({
+            where: { id: storeId },
+            select: {
+                name: true,
+                addressLine1: true,
+                addressLine2: true,
+                city: true,
+                state: true,
+                pinCode: true,
+                phoneNumber: true,
+                email: true,
+                gstin: true,
+                licenseNumber: true
+            }
+        });
+
+        if (!store) {
+            throw ApiError.notFound('Store not found');
+        }
+
+        // Generate email HTML from template
+        const emailHtml = poEmailTemplate.generatePOEmail({
+            po,
+            store,
+            recipientEmail
+        });
+
+        // Prepare email subject
+        const emailSubject = subject || `Purchase Order ${po.poNumber} from ${store.name}`;
+
+        // Prepare PDF Attachment
+        const pdfService = require('../pdf/pdfService');
+        const pdfBuffer = await pdfService.generatePOPdf(po);
+
+        // Send email using email service
+        try {
+            const result = await emailService.sendEmail(storeId, {
+                to: recipientEmail,
+                cc: ccEmails,
+                bcc: bccEmails,
+                subject: emailSubject,
+                bodyHtml: emailHtml,
+                attachments: [
+                    {
+                        filename: `PO-${po.poNumber}.pdf`,
+                        content: pdfBuffer,
+                        contentType: 'application/pdf'
+                    }
+                ]
+            }, userId, {
+                type: 'PURCHASE_ORDER',
+                poId: po.id,
+                poNumber: po.poNumber,
+                supplierId: po.supplierId
+            });
+
+            logger.info(`PO email sent successfully: ${po.poNumber} to ${recipientEmail}`);
+
+            return {
+                success: true,
+                emailId: result.id,
+                sentTo: recipientEmail,
+                poNumber: po.poNumber
+            };
+        } catch (error) {
+            logger.error(`Failed to send PO email: ${error.message}`, { poId, recipientEmail, error });
+
+            // Check if it's a Gmail configuration error
+            if (error.message?.includes('Gmail') || error.message?.includes('OAuth') || error.message?.includes('email account')) {
+                throw ApiError.serviceUnavailable('Email service not configured. Please set up Gmail integration in settings.');
+            }
+
+            throw ApiError.internal(`Failed to send email: ${error.message}`);
+        }
     }
 }
 

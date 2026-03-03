@@ -209,27 +209,21 @@ class PurchaseOrderRepository {
             });
 
             // For each item, ensure the drug exists in the Drug table
-            // If drugId doesn't exist, create it from the item description
             const itemsWithValidDrugs = await Promise.all(
                 items.map(async (item) => {
                     let targetDrugId = item.drugId;
 
-                    // 1. Check if drugId is already a store drug ID
-                    let drug = await tx.drug.findUnique({
-                        where: { id: targetDrugId }
+                    // 1. Check if drugId exists as store drug or by canonicalId
+                    let drug = await tx.drug.findFirst({
+                        where: {
+                            OR: [
+                                { id: targetDrugId },
+                                { storeId: poData.storeId, canonicalId: targetDrugId }
+                            ]
+                        }
                     });
 
-                    // 2. If not found, it might be a catalog medicine ID (canonicalId)
-                    if (!drug) {
-                        drug = await tx.drug.findFirst({
-                            where: {
-                                storeId: poData.storeId,
-                                canonicalId: targetDrugId // The drugId passed from FE if search was from catalog
-                            }
-                        });
-                    }
-
-                    // 3. If still not found, search by name (custom item fallback)
+                    // 2. If not found, search by name
                     if (!drug && item.description) {
                         const name = item.description.split(' - ')[0];
                         drug = await tx.drug.findFirst({
@@ -240,11 +234,9 @@ class PurchaseOrderRepository {
                         });
                     }
 
-                    // 4. If drug doesn't exist for this store, create it
+                    // 3. If drug doesn't exist, create it
                     if (!drug) {
                         const name = (item.description || 'Unknown Medicine').split(' - ')[0];
-
-                        // Check if we have a catalog record for this ID to get better defaults
                         const medicineMaster = await tx.medicineMaster.findUnique({
                             where: { id: item.drugId }
                         });
@@ -266,12 +258,11 @@ class PurchaseOrderRepository {
                     return {
                         ...item,
                         drugId: drug.id,
-                        lineTotal: item.totalAmount // Ensure field name matches DB if necessary
                     };
                 })
             );
 
-            // Transform items to match Prisma schema
+            // Create all PO items
             const poItems = await Promise.all(
                 itemsWithValidDrugs.map((item) => {
                     const qty = item.quantity || item.qty || 0;
@@ -280,13 +271,10 @@ class PurchaseOrderRepository {
                     const gstPercent = Number(item.gstRate || item.gstPercent || 0);
                     const isGstInclusive = item.isGstInclusive || false;
 
-                    // Calculate gross amount (qty × price × (1 - disc%))
                     const gross = qty * unitPrice * (1 - discountPercent / 100);
-                    // lineNet = pre-GST taxable amount
                     const lineNet = isGstInclusive && gstPercent > 0
                         ? gross / (1 + gstPercent / 100)
                         : gross;
-                    // lineTotal = lineNet + GST
                     const lineTotal = lineNet + (lineNet * gstPercent / 100);
 
                     return tx.purchaseOrderItem.create({
@@ -307,6 +295,9 @@ class PurchaseOrderRepository {
             );
 
             return { po, items: poItems };
+        }, {
+            maxWait: 10000,
+            timeout: 15000,
         });
     }
 

@@ -18,6 +18,28 @@ interface ReceivingCardProps {
     onUpdate: (updates: any) => void;
     onScan: () => void;
     onSplit?: (splitData?: any[]) => void;
+    financialSummary?: {
+        orderedQty: number;
+        prevReceivedQty: number;
+        receivedQty: number;
+        freeQty: number;
+        remainingQty: number;
+        rawUnitPrice: number;
+        baseUnitPrice: number;
+        discountPercent: number;
+        discountType: string;
+        gstPercent: number;
+        isGstInclusive: boolean;
+        packSize: number;
+        receivedPacks: number;
+        gross: number;
+        discount: number;
+        taxable: number;
+        tax: number;
+        total: number;
+    };
+    payloadPreview?: Record<string, any>;
+    isNewItem?: boolean;
 }
 
 export default function ReceivingCard({
@@ -29,13 +51,163 @@ export default function ReceivingCard({
     onExpand,
     onUpdate,
     onScan,
-    onSplit
+    onSplit,
+    financialSummary,
+    payloadPreview,
+    isNewItem
 }: ReceivingCardProps) {
     const [isEditingSplit, setIsEditingSplit] = useState(false);
     const [transientSplits, setTransientSplits] = useState<any[]>([]);
     const [showPricing, setShowPricing] = useState(false);
     const [showBatchInfo, setShowBatchInfo] = useState(false);
     const [expiryInput, setExpiryInput] = useState('');
+    const [showPayloadPreview, setShowPayloadPreview] = useState(false);
+    const [priceUnit, setPriceUnit] = useState<'pack' | 'base'>('pack'); // Toggle for price entry
+    const [displayPrice, setDisplayPrice] = useState(''); // Display price in selected unit
+    const [isTypingPrice, setIsTypingPrice] = useState(false); // Track if user is actively typing
+    const [mrpUnit, setMrpUnit] = useState<'pack' | 'base'>('pack'); // Toggle for MRP entry
+    const [displayMrp, setDisplayMrp] = useState(''); // Display MRP in selected unit
+    const [isTypingMrp, setIsTypingMrp] = useState(false); // Track if user is actively typing MRP
+
+    // --- UNIT HELPERS ---
+    const getBaseUnit = () => {
+        if (item.drug?.baseUnit) return item.drug.baseUnit.toLowerCase();
+        if (item.drug?.form) {
+            const form = item.drug.form.toLowerCase();
+            if (form.includes('tablet') || form.includes('capsule')) return 'tablet';
+            if (form.includes('syrup') || form.includes('suspension')) return 'ml';
+            if (form.includes('cream') || form.includes('ointment')) return 'gm';
+            if (form.includes('injection')) return 'ml';
+        }
+        return 'unit';
+    };
+
+    const getPackUnit = () => {
+        let packUnit = item.unit || item.packUnit || 'strip';
+        const baseUnit = getBaseUnit();
+        packUnit = packUnit.toLowerCase();
+
+        if (packUnit === baseUnit || packUnit === 'tablet' || packUnit === 'capsule' || packUnit === 'unit') {
+            if (item.drug?.form) {
+                const form = item.drug.form.toLowerCase();
+                if (form.includes('tablet') || form.includes('capsule')) return 'strip';
+                if (form.includes('syrup') || form.includes('suspension')) return 'bottle';
+                if (form.includes('cream') || form.includes('ointment')) return 'tube';
+                if (form.includes('injection')) return 'vial';
+            }
+            return 'pack';
+        }
+        return packUnit;
+    };
+    // --------------------
+
+    // Sync display price when item.unitPrice changes or priceUnit toggles
+    // BUT NOT when user is actively typing
+    useEffect(() => {
+        if (isTypingPrice) return; // Don't update while user is typing
+
+        const packSize = Number(item.packSize) || 1;
+        const storedBasePrice = Number(item.unitPrice);
+
+        // Only update if there's an actual value (not 0, not undefined, not null)
+        if (!storedBasePrice || storedBasePrice === 0) {
+            setDisplayPrice('');
+            return;
+        }
+
+        if (priceUnit === 'pack') {
+            // Convert base unit price to pack price for display
+            setDisplayPrice((storedBasePrice * packSize).toFixed(2));
+        } else {
+            // Show base unit price directly
+            setDisplayPrice(storedBasePrice.toFixed(2));
+        }
+    }, [item.unitPrice, item.packSize, priceUnit, isTypingPrice]);
+
+    // Sync display MRP when item.mrp changes or mrpUnit toggles
+    // BUT NOT when user is actively typing
+    useEffect(() => {
+        if (isTypingMrp) return; // Don't update while user is typing
+
+        const packSize = Number(item.packSize) || 1;
+        const storedBaseMrp = Number(item.mrp);
+
+        // Only update if there's an actual value (not 0, not undefined, not null)
+        if (!storedBaseMrp || storedBaseMrp === 0) {
+            setDisplayMrp('');
+            return;
+        }
+
+        if (mrpUnit === 'pack') {
+            // Convert base unit MRP to pack MRP for display
+            setDisplayMrp((storedBaseMrp * packSize).toFixed(2));
+        } else {
+            // Show base unit MRP directly
+            setDisplayMrp(storedBaseMrp.toFixed(2));
+        }
+    }, [item.mrp, item.packSize, mrpUnit, isTypingMrp]);
+
+    const handlePriceChange = (value: string) => {
+        setIsTypingPrice(true);
+        setDisplayPrice(value);
+
+        const packSize = Number(item.packSize) || 1;
+        const enteredPrice = parseFloat(value);
+
+        // If empty or invalid, clear the field
+        if (!value || value === '' || isNaN(enteredPrice)) {
+            handleFieldChange('unitPrice', '');
+            return;
+        }
+
+        // Always store as base unit price
+        let baseUnitPrice = 0;
+        if (priceUnit === 'pack') {
+            // User entered pack price, convert to base unit price
+            baseUnitPrice = packSize > 0 ? enteredPrice / packSize : enteredPrice;
+        } else {
+            // User entered base unit price directly
+            baseUnitPrice = enteredPrice;
+        }
+
+        handleFieldChange('unitPrice', baseUnitPrice.toString());
+    };
+
+    const handlePriceBlur = () => {
+        // When user finishes typing, mark as not typing
+        setIsTypingPrice(false);
+    };
+
+    const handleMrpChange = (value: string) => {
+        setIsTypingMrp(true);
+        setDisplayMrp(value);
+
+        const packSize = Number(item.packSize) || 1;
+        const enteredMrp = parseFloat(value);
+
+        // If empty or invalid, clear the field
+        if (!value || value === '' || isNaN(enteredMrp)) {
+            handleFieldChange('mrp', '');
+            return;
+        }
+
+        // Always store as base unit MRP
+        let baseUnitMrp = 0;
+        if (mrpUnit === 'pack') {
+            // User entered pack MRP, convert to base unit MRP
+            baseUnitMrp = packSize > 0 ? enteredMrp / packSize : enteredMrp;
+        } else {
+            // User entered base unit MRP directly
+            baseUnitMrp = enteredMrp;
+        }
+
+        handleFieldChange('mrp', baseUnitMrp.toString());
+    };
+
+    const handleMrpBlur = () => {
+        // When user finishes typing, mark as not typing
+        setIsTypingMrp(false);
+    };
 
     const startEditingSplit = () => {
         if (item.children && item.children.length > 0) {
@@ -60,6 +232,7 @@ export default function ReceivingCard({
                 discountPercent: item.discountPercent || 0,
                 discountType: item.discountType || 'BEFORE_GST',
                 gstPercent: item.gstPercent || 0,
+                isGstInclusive: item.isGstInclusive ?? false,
                 location: item.location || '',
             };
 
@@ -174,6 +347,7 @@ export default function ReceivingCard({
             discountPercent: lastSplit ? lastSplit.discountPercent : (item.discountPercent || 0),
             discountType: lastSplit ? lastSplit.discountType : 'BEFORE_GST',
             gstPercent: lastSplit ? lastSplit.gstPercent : (item.gstPercent || 0),
+            isGstInclusive: lastSplit ? lastSplit.isGstInclusive : (item.isGstInclusive ?? false),
             location: lastSplit ? lastSplit.location : (item.location || ''),
             manufacturerBarcode: ''
         }]);
@@ -219,10 +393,58 @@ export default function ReceivingCard({
                     </div>
                     {item.drug?.genericName && <p className="text-[11px] text-gray-500 mt-1 ml-9 truncate italic opacity-70">{item.drug.genericName}</p>}
                     <div className="flex items-center gap-5 mt-2 ml-9">
-                        <div className="flex flex-col"><span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Ordered</span><span className="text-sm font-medium text-gray-600">{item.orderedQty} {(item.packUnit || 'units').toLowerCase()}</span></div>
-                        <div className="h-6 w-px bg-gray-100" /><div className="flex flex-col"><span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Received</span><span className={`text-sm font-semibold ${item.receivedQty > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>{item.receivedQty || 0} {(item.packUnit || 'units').toLowerCase()}</span></div>
-                        {item.freeQty > 0 && <><div className="h-6 w-px bg-gray-100" /><div className="flex flex-col"><span className="text-[9px] text-emerald-500 uppercase font-medium tracking-wider">Free</span><span className="text-sm font-semibold text-emerald-500">+{item.freeQty}</span></div></>}
+                        <div className="flex flex-col">
+                            <span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Ordered</span>
+                            <span className="text-sm font-medium text-gray-600">
+                                {(() => {
+                                    const ps = Number(item.packSize) || 1;
+                                    const tu = item.orderedQty; // Already in units (e.g. 63)
+                                    const op = tu / ps; // Derived packs (e.g. 3)
+                                    const bu = getBaseUnit();
+                                    const pu = getPackUnit();
+                                    return ps > 1 ? `${tu} ${bu}s (${op.toFixed(1)} ${pu}s)` : `${tu} ${pu}s`;
+                                })()}
+                            </span>
+                        </div>
+                        <div className="h-6 w-px bg-gray-100" />
+                        <div className="flex flex-col">
+                            <span className="text-[9px] text-gray-400 uppercase font-medium tracking-wider">Received</span>
+                            <span className={`text-sm font-semibold ${item.receivedQty > 0 ? 'text-emerald-600' : 'text-gray-400'}`}>
+                                {(() => {
+                                    const ps = Number(item.packSize) || 1;
+                                    const rq = Number(item.receivedQty) || 0; // Packs entered
+                                    const tu = rq * ps; // Total units received
+                                    const bu = getBaseUnit();
+                                    const pu = getPackUnit();
+                                    return ps > 1 ? `${tu} ${bu}s (${rq} ${pu}s)` : `${rq} ${pu}s`;
+                                })()}
+                            </span>
+                        </div>
+                        {item.freeQty > 0 && (
+                            <>
+                                <div className="h-6 w-px bg-gray-100" />
+                                <div className="flex flex-col">
+                                    <span className="text-[9px] text-emerald-500 uppercase font-medium tracking-wider">Free</span>
+                                    <span className="text-sm font-semibold text-emerald-500">+{item.freeQty}</span>
+                                </div>
+                            </>
+                        )}
                     </div>
+                    {financialSummary && (
+                        <div className="mt-1.5 ml-9 flex flex-wrap items-center gap-4">
+                            <span className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">
+                                Prev: {financialSummary.prevReceivedQty || 0} units
+                            </span>
+                            <span className="text-[10px] text-gray-500 uppercase tracking-widest font-semibold">
+                                Remaining: {financialSummary.remainingQty} units ({(financialSummary.remainingQty / (Number(item.packSize) || 1)).toFixed(1)} {getPackUnit()}s)
+                            </span>
+                        </div>
+                    )}
+                    {isNewItem && (
+                        <div className="mt-1.5 ml-9 inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold uppercase tracking-widest border border-emerald-100">
+                            NEW INVENTORY ITEM
+                        </div>
+                    )}
                 </div>
                 <div className="flex items-center gap-3">
                     {onSplit && (
@@ -428,6 +650,7 @@ export default function ReceivingCard({
                                                 unitPrice: Number(x.unitPrice) || 0,
                                                 discountType: x.discountType || 'BEFORE_GST',
                                                 gstPercent: Number(x.gstPercent) || 0,
+                                                isGstInclusive: x.isGstInclusive ?? false,
                                                 manufacturerBarcode: x.manufacturerBarcode || '',
                                                 location: x.location || '',
                                                 packSize: Number(x.packSize) || 1,
@@ -486,7 +709,7 @@ export default function ReceivingCard({
                                             </div>
 
                                             <div className="col-span-3 space-y-1.5">
-                                                <Label className="text-xs font-semibold text-gray-700">Quantity ({item.unit || item.packUnit || 'Strips'})</Label>
+                                                <Label className="text-xs font-semibold text-gray-700">Quantity ({getPackUnit()}{item.receivedQty !== 1 ? 's' : ''})</Label>
                                                 <input
                                                     type="number"
                                                     value={item.receivedQty || ''}
@@ -527,22 +750,330 @@ export default function ReceivingCard({
                                         </div>
                                     )}
                                     <div className="space-y-5">
-                                        <div className="flex items-center justify-between"><Label className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">Pricing & Commercials</Label><button onClick={() => setShowPricing(!showPricing)} className="text-[11px] font-semibold text-blue-600 flex items-center gap-1 hover:text-blue-800 transition-colors">{showPricing ? 'COMPACT' : 'FULL DETAILS'}<HiChevronDown className={`transition-transform ${showPricing ? 'rotate-180' : ''}`} /></button></div>
-                                        <div className="grid grid-cols-2 gap-6">
-                                            <div className="space-y-2"><Label className="text-sm font-medium text-gray-700">MRP *</Label><div className="relative group"><span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-semibold">₹</span><input type="number" value={item.mrp || ''} onChange={(e) => handleFieldChange('mrp', e.target.value)} className="w-full h-11 pl-8 pr-4 font-semibold text-gray-900 bg-white border border-gray-200 rounded-xl focus:border-blue-500 transition-all outline-none" step="0.01" /></div></div>
-                                            <div className="space-y-2"><Label className="text-sm font-medium text-gray-700">Purchase Rate</Label><div className="relative group"><span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-semibold">₹</span><input type="number" value={item.unitPrice || ''} onChange={(e) => handleFieldChange('unitPrice', e.target.value)} className="w-full h-11 pl-8 pr-4 font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl focus:border-blue-500 transition-all outline-none" step="0.01" /></div></div>
-                                            {showPricing && (
-                                                <div className="col-span-2 grid grid-cols-2 gap-6 animate-in fade-in duration-300">
-                                                    <div className="space-y-2"><Label className="text-sm font-medium text-gray-700">Discount %</Label><input type="number" value={item.discountPercent || ''} onChange={(e) => handleFieldChange('discountPercent', e.target.value)} className="w-full h-10 px-4 bg-white border border-gray-200 rounded-xl outline-none" step="0.01" /></div>
-                                                    <div className="space-y-2"><Label className="text-sm font-medium text-gray-700">GST %</Label><select value={item.gstPercent || 5} onChange={(e) => handleFieldChange('gstPercent', parseFloat(e.target.value))} className="w-full h-10 px-4 bg-white border border-gray-200 rounded-xl outline-none appearance-none">{[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}% GST</option>)}</select></div>
+                                        <Label className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">Pricing & Commercials</Label>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <Label className="text-sm font-medium text-gray-700">MRP *</Label>
+                                                    <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMrpUnit('pack')}
+                                                            className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all ${mrpUnit === 'pack'
+                                                                ? 'bg-emerald-600 text-white shadow-sm'
+                                                                : 'text-gray-500 hover:text-gray-700'
+                                                                }`}
+                                                        >
+                                                            Per {(() => {
+                                                                let packUnit = item.packUnit?.toLowerCase() || 'strip';
+                                                                const baseUnit = item.drug?.baseUnit?.toLowerCase() || 'tablet';
+
+                                                                if (packUnit === baseUnit || packUnit === 'tablet' || packUnit === 'capsule') {
+                                                                    if (item.drug?.form) {
+                                                                        const form = item.drug.form.toLowerCase();
+                                                                        if (form.includes('tablet') || form.includes('capsule')) {
+                                                                            packUnit = 'strip';
+                                                                        } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                            packUnit = 'bottle';
+                                                                        } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                            packUnit = 'tube';
+                                                                        } else if (form.includes('injection')) {
+                                                                            packUnit = 'vial';
+                                                                        }
+                                                                    } else {
+                                                                        packUnit = 'strip';
+                                                                    }
+                                                                }
+                                                                return packUnit;
+                                                            })()}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setMrpUnit('base')}
+                                                            className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all ${mrpUnit === 'base'
+                                                                ? 'bg-emerald-600 text-white shadow-sm'
+                                                                : 'text-gray-500 hover:text-gray-700'
+                                                                }`}
+                                                        >
+                                                            Per {(() => {
+                                                                let baseUnit = 'tablet';
+                                                                if (item.drug?.baseUnit) {
+                                                                    baseUnit = item.drug.baseUnit.toLowerCase();
+                                                                } else if (item.drug?.form) {
+                                                                    const form = item.drug.form.toLowerCase();
+                                                                    if (form.includes('tablet') || form.includes('capsule')) {
+                                                                        baseUnit = 'tablet';
+                                                                    } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                        baseUnit = 'ml';
+                                                                    } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                        baseUnit = 'gm';
+                                                                    } else if (form.includes('injection')) {
+                                                                        baseUnit = 'ml';
+                                                                    }
+                                                                }
+                                                                return baseUnit;
+                                                            })()}
+                                                        </button>
+                                                    </div>
                                                 </div>
-                                            )}
+                                                <div className="relative group">
+                                                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-semibold">₹</span>
+                                                    <input
+                                                        type="number"
+                                                        value={displayMrp}
+                                                        onChange={(e) => handleMrpChange(e.target.value)}
+                                                        onFocus={() => setIsTypingMrp(true)}
+                                                        onBlur={handleMrpBlur}
+                                                        onWheel={(e) => e.currentTarget.blur()}
+                                                        className="w-full h-11 pl-8 pr-4 font-semibold text-gray-900 bg-white border border-gray-200 rounded-xl focus:border-blue-500 transition-all outline-none"
+                                                        step="0.01"
+                                                        placeholder="0.00"
+                                                    />
+                                                </div>
+                                                {mrpUnit === 'pack' && Number(item.packSize) > 1 && displayMrp && (
+                                                    <p className="text-[10px] text-gray-500 mt-1 ml-1">
+                                                        = ₹{((parseFloat(displayMrp) || 0) / (Number(item.packSize) || 1)).toFixed(2)} per {(() => {
+                                                            let baseUnit = 'tablet';
+                                                            if (item.drug?.baseUnit) {
+                                                                baseUnit = item.drug.baseUnit.toLowerCase();
+                                                            } else if (item.drug?.form) {
+                                                                const form = item.drug.form.toLowerCase();
+                                                                if (form.includes('tablet') || form.includes('capsule')) {
+                                                                    baseUnit = 'tablet';
+                                                                } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                    baseUnit = 'ml';
+                                                                } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                    baseUnit = 'gm';
+                                                                } else if (form.includes('injection')) {
+                                                                    baseUnit = 'ml';
+                                                                }
+                                                            }
+                                                            return baseUnit;
+                                                        })()} (stored in system)
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <Label className="text-sm font-medium text-gray-700">Purchase Rate *</Label>
+                                                    <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPriceUnit('pack')}
+                                                            className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all ${priceUnit === 'pack'
+                                                                ? 'bg-blue-600 text-white shadow-sm'
+                                                                : 'text-gray-500 hover:text-gray-700'
+                                                                }`}
+                                                        >
+                                                            Per {(() => {
+                                                                // Determine pack unit - fix if wrongly set to base unit
+                                                                let packUnit = item.packUnit?.toLowerCase() || 'strip';
+                                                                const baseUnit = item.drug?.baseUnit?.toLowerCase() || 'tablet';
+
+                                                                if (packUnit === baseUnit || packUnit === 'tablet' || packUnit === 'capsule') {
+                                                                    // If pack unit is wrongly set to base unit, infer from form
+                                                                    if (item.drug?.form) {
+                                                                        const form = item.drug.form.toLowerCase();
+                                                                        if (form.includes('tablet') || form.includes('capsule')) {
+                                                                            packUnit = 'strip';
+                                                                        } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                            packUnit = 'bottle';
+                                                                        } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                            packUnit = 'tube';
+                                                                        } else if (form.includes('injection')) {
+                                                                            packUnit = 'vial';
+                                                                        }
+                                                                    } else {
+                                                                        packUnit = 'strip';
+                                                                    }
+                                                                }
+                                                                return packUnit;
+                                                            })()}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setPriceUnit('base')}
+                                                            className={`px-2 py-1 text-[10px] font-bold uppercase tracking-wider rounded transition-all ${priceUnit === 'base'
+                                                                ? 'bg-blue-600 text-white shadow-sm'
+                                                                : 'text-gray-500 hover:text-gray-700'
+                                                                }`}
+                                                        >
+                                                            Per {(() => {
+                                                                let baseUnit = 'tablet';
+                                                                if (item.drug?.baseUnit) {
+                                                                    baseUnit = item.drug.baseUnit.toLowerCase();
+                                                                } else if (item.drug?.form) {
+                                                                    const form = item.drug.form.toLowerCase();
+                                                                    if (form.includes('tablet') || form.includes('capsule')) {
+                                                                        baseUnit = 'tablet';
+                                                                    } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                        baseUnit = 'ml';
+                                                                    } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                        baseUnit = 'gm';
+                                                                    } else if (form.includes('injection')) {
+                                                                        baseUnit = 'ml';
+                                                                    }
+                                                                }
+                                                                return baseUnit;
+                                                            })()}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div className="relative group">
+                                                    <span className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400 font-semibold">₹</span>
+                                                    <input
+                                                        type="number"
+                                                        value={displayPrice}
+                                                        onChange={(e) => handlePriceChange(e.target.value)}
+                                                        onFocus={() => setIsTypingPrice(true)}
+                                                        onBlur={handlePriceBlur}
+                                                        onWheel={(e) => e.currentTarget.blur()}
+                                                        className="w-full h-11 pl-8 pr-4 font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl focus:border-blue-500 transition-all outline-none"
+                                                        step="0.01"
+                                                        placeholder="0.00"
+                                                    />
+                                                </div>
+                                                {priceUnit === 'pack' && Number(item.packSize) > 1 && displayPrice && (
+                                                    <p className="text-[10px] text-gray-500 mt-1 ml-1">
+                                                        = ₹{((parseFloat(displayPrice) || 0) / (Number(item.packSize) || 1)).toFixed(2)} per {(() => {
+                                                            let baseUnit = 'tablet';
+                                                            if (item.drug?.baseUnit) {
+                                                                baseUnit = item.drug.baseUnit.toLowerCase();
+                                                            } else if (item.drug?.form) {
+                                                                const form = item.drug.form.toLowerCase();
+                                                                if (form.includes('tablet') || form.includes('capsule')) {
+                                                                    baseUnit = 'tablet';
+                                                                } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                    baseUnit = 'ml';
+                                                                } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                    baseUnit = 'gm';
+                                                                } else if (form.includes('injection')) {
+                                                                    baseUnit = 'ml';
+                                                                }
+                                                            }
+                                                            return baseUnit;
+                                                        })()} (stored in system)
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label className="text-sm font-medium text-gray-700">Discount %</Label>
+                                                <input
+                                                    type="number"
+                                                    value={item.discountPercent || ''}
+                                                    onChange={(e) => handleFieldChange('discountPercent', e.target.value)}
+                                                    onWheel={(e) => e.currentTarget.blur()}
+                                                    className="w-full h-10 px-4 bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none"
+                                                    step="0.01"
+                                                    placeholder="0"
+                                                />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label className="text-sm font-medium text-gray-700">GST % *</Label>
+                                                <div className="flex gap-2">
+                                                    <select
+                                                        value={item.gstPercent !== undefined && item.gstPercent !== null ? item.gstPercent : 5}
+                                                        onChange={(e) => handleFieldChange('gstPercent', parseFloat(e.target.value))}
+                                                        className="flex-1 h-10 px-4 bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none appearance-none"
+                                                    >
+                                                        {[0, 5, 12, 18, 28].map(r => <option key={r} value={r}>{r}% GST</option>)}
+                                                    </select>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleFieldChange('isGstInclusive', !item.isGstInclusive)}
+                                                        className={`px-3 h-10 rounded-xl border transition-all text-[10px] font-bold uppercase tracking-tight ${item.isGstInclusive
+                                                            ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                                            : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                                                            }`}
+                                                        title={item.isGstInclusive ? "Price includes GST" : "Price excludes GST"}
+                                                    >
+                                                        {item.isGstInclusive ? 'Inc' : 'Exc'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div className="space-y-2 col-span-2">
+                                                <Label className="text-sm font-medium text-gray-700">HSN Code</Label>
+                                                <input
+                                                    type="text"
+                                                    value={item.hsnCode || item.drug?.hsnCode || ''}
+                                                    onChange={(e) => handleFieldChange('hsnCode', e.target.value)}
+                                                    className="w-full h-10 px-4 font-mono font-semibold bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none"
+                                                    placeholder="e.g., 30049099"
+                                                    maxLength={8}
+                                                />
+                                            </div>
                                         </div>
+                                        {financialSummary && (
+                                            <div className="mt-2 bg-gray-50 border border-gray-200 rounded-2xl p-4 space-y-1.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[10px] font-semibold text-gray-500 uppercase tracking-widest">
+                                                        This GRN calculation
+                                                    </span>
+                                                    <span className="text-sm font-semibold text-gray-900">
+                                                        ₹{financialSummary.total.toFixed(2)}
+                                                    </span>
+                                                </div>
+                                                <div className="text-[11px] text-gray-700">
+                                                    (
+                                                    {financialSummary.receivedPacks > 0 && financialSummary.packSize > 1
+                                                        ? `${financialSummary.receivedPacks} ${getPackUnit()}${financialSummary.receivedPacks !== 1 ? 's' : ''} × ₹${(financialSummary.baseUnitPrice * financialSummary.packSize).toFixed(3)}`
+                                                        : `${financialSummary.receivedQty} ${getBaseUnit()}s × ₹${financialSummary.baseUnitPrice.toFixed(3)}`
+                                                    }
+                                                    ) − ₹{financialSummary.discount.toFixed(2)} + ₹{financialSummary.tax.toFixed(2)} = ₹{financialSummary.total.toFixed(2)}
+                                                </div>
+                                                <div className="text-[10px] text-gray-500">
+                                                    Base rate{' '}
+                                                    {financialSummary.isGstInclusive
+                                                        ? 'derived ex‑GST'
+                                                        : 'ex‑GST'}{' '}
+                                                    ₹{financialSummary.baseUnitPrice.toFixed(3)}/unit, GST{' '}
+                                                    {financialSummary.gstPercent}% (
+                                                    {financialSummary.discountType === 'AFTER_GST'
+                                                        ? 'discount after GST'
+                                                        : 'discount before GST'}
+                                                    )
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
                                     <div className="pt-6 border-t border-gray-100 flex items-end gap-4">
                                         <div className="flex-1 space-y-2"><Label className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest block">Barcode</Label><div className="relative group"><input type="text" value={item.manufacturerBarcode || ''} onChange={(e) => handleFieldChange('manufacturerBarcode', e.target.value)} className="w-full h-12 pl-4 pr-12 font-mono text-xs bg-gray-50 border border-gray-200 rounded-2xl focus:bg-white focus:border-blue-500 transition-all outline-none" placeholder="Scan SKU" /><button onClick={(e) => { e.stopPropagation(); onScan(); }} className="absolute right-2 top-2 bottom-2 w-8 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-blue-600 hover:scale-110 transition-all"><HiOutlineQrCode size={20} /></button></div></div>
-                                        <button onClick={(e) => { e.stopPropagation(); onExpand(); }} className={`h-12 px-10 font-semibold rounded-2xl transition-all flex items-center gap-2 ${isMandatoryComplete() ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg' : 'bg-gray-100 text-gray-300 cursor-not-allowed'}`} disabled={!isMandatoryComplete()}><HiCheck size={22} />DONE</button>
+                                        <button
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                onExpand();
+                                            }}
+                                            className={`h-12 px-10 font-semibold rounded-2xl transition-all flex items-center gap-2 ${isMandatoryComplete()
+                                                ? 'bg-gradient-to-br from-emerald-500 to-emerald-600 text-white shadow-lg'
+                                                : 'bg-gray-100 text-gray-300 cursor-not-allowed'
+                                                }`}
+                                            disabled={!isMandatoryComplete()}
+                                        >
+                                            <HiCheck size={22} />
+                                            DONE
+                                        </button>
                                     </div>
+                                    {payloadPreview && (
+                                        <div className="mt-4 pt-4 border-t border-gray-100">
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setShowPayloadPreview((prev) => !prev);
+                                                }}
+                                                className="text-[11px] font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1"
+                                            >
+                                                {showPayloadPreview
+                                                    ? 'Hide backend payload'
+                                                    : 'View backend payload'}
+                                            </button>
+                                            {showPayloadPreview && (
+                                                <pre className="mt-2 bg-gray-900 text-[10px] text-gray-50 rounded-2xl p-3 overflow-x-auto">
+                                                    {JSON.stringify(payloadPreview, null, 2)}
+                                                </pre>
+                                            )}
+                                        </div>
+                                    )}
                                 </>
                             )}
                         </div>

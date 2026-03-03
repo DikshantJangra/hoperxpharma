@@ -24,6 +24,129 @@ interface ModernReceivingTableProps {
     onBatchSplit?: (itemId: string, splitData: any[]) => void;
 }
 
+type LineFinancialSummary = {
+    orderedQty: number;
+    prevReceivedQty: number;
+    receivedQty: number;
+    freeQty: number;
+    remainingQty: number;
+    rawUnitPrice: number;
+    baseUnitPrice: number;
+    discountPercent: number;
+    discountType: string;
+    gstPercent: number;
+    isGstInclusive: boolean;
+    packSize: number;
+    receivedPacks: number;
+    gross: number;
+    discount: number;
+    taxable: number;
+    tax: number;
+    total: number;
+};
+
+const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => {
+    const poItem =
+        poItems.find((pi: any) => pi.id === item.poItemId) ||
+        poItems.find((pi: any) => pi.drugId === item.drugId) ||
+        {};
+
+    const orderedQty =
+        Number(item.orderedQty ?? poItem.orderedQty ?? poItem.quantity ?? 0);
+    const prevReceivedQty = Number(item.poItem?.totalReceivedQty ?? 0);
+    const receivedQty = parseFloat(item.receivedQty) || 0;
+    const freeQty = parseFloat(item.freeQty) || 0;
+
+    const rawUnitPrice = parseFloat(item.unitPrice) || 0;
+    const discountPercent = parseFloat(item.discountPercent) || 0;
+    const gstPercent = parseFloat(item.gstPercent) || 0;
+    const discountType = item.discountType || 'BEFORE_GST';
+
+    const isGstInclusive = item.isGstInclusive ?? poItem?.isGstInclusive ?? false;
+
+    // ex-tax unit price
+    const baseUnitPrice =
+        isGstInclusive && gstPercent > 0
+            ? rawUnitPrice / (1 + gstPercent / 100)
+            : rawUnitPrice;
+
+    const packSize = parseFloat(item.packSize) || 1;
+    const receivedPacks = parseFloat(item.receivedQty) || 0; // The primary input is for packs
+    const totalReceivedUnits = receivedPacks * packSize;
+
+    // To make the formula additive: (Ex-Tax Gross) - (Ex-Tax Discount) + Tax = Total
+    // Gross = Number of Packs * Units per Pack * Price per Unit
+    const exTaxGross = totalReceivedUnits * baseUnitPrice;
+    const exTaxDiscount = exTaxGross * (discountPercent / 100);
+    const exTaxTaxable = exTaxGross - exTaxDiscount;
+    const itemTax = exTaxTaxable * (gstPercent / 100);
+    const itemTotal = exTaxTaxable + itemTax;
+
+    // Round only for display-level numbers
+    const round2 = (v: number) => Math.round(v * 100) / 100;
+
+    // orderedQty is total units from PO (e.g. 63)
+    // receivedQty is entered as packs (e.g. 3)
+    // totalReceivedUnits = receivedQty * packSize (already calculated above)
+    const totalFreeUnits = freeQty * packSize;
+
+    const remainingUnits = Math.max(
+        0,
+        orderedQty - (prevReceivedQty + totalReceivedUnits)
+    );
+
+    return {
+        orderedQty,
+        prevReceivedQty,
+        receivedQty: totalReceivedUnits, // Now returning total units for consistent comparison
+        receivedPacks,
+        freeQty: totalFreeUnits,
+        remainingQty: remainingUnits,
+        rawUnitPrice,
+        baseUnitPrice: Math.round(baseUnitPrice * 10000) / 10000,
+        discountPercent,
+        discountType,
+        gstPercent,
+        isGstInclusive,
+        packSize,
+        gross: round2(exTaxGross),
+        discount: round2(exTaxDiscount),
+        taxable: round2(exTaxTaxable),
+        tax: round2(itemTax),
+        total: round2(itemTotal)
+    };
+};
+
+const buildPayloadPreview = (item: any, overrides: any = {}) => {
+    const source = { ...item, ...overrides };
+    const fields = [
+        'receivedQty',
+        'freeQty',
+        'rejectedQty',
+        'batchNumber',
+        'expiryDate',
+        'mrp',
+        'unitPrice',
+        'discountPercent',
+        'discountType',
+        'gstPercent',
+        'location',
+        'manufacturerBarcode',
+        'isGstInclusive'
+    ];
+
+    const payload: Record<string, any> = {};
+
+    fields.forEach((field) => {
+        const value = (source as any)[field];
+        if (value !== undefined && value !== null && value !== '') {
+            payload[field] = value;
+        }
+    });
+
+    return payload;
+};
+
 export default function ModernReceivingTable({ items, poItems, onItemUpdate, onBatchSplit }: ModernReceivingTableProps) {
     const [expandedItem, setExpandedItem] = useState<string | null>(null);
     const [completedItems, setCompletedItems] = useState<Set<string>>(new Set());
@@ -280,7 +403,49 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
                                                     >
                                                         <div className="flex flex-col">
                                                             <span className="font-bold text-gray-900 group-hover/result:text-blue-700">{getDrugName(item.drugId)}</span>
-                                                            <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">Ordered: {item.orderedQty} units</span>
+                                                            <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider">
+                                                                Ordered: {(() => {
+                                                                    const packSize = Number(item.packSize) || 1;
+                                                                    const totalUnits = item.orderedQty * packSize;
+
+                                                                    // Determine base unit
+                                                                    let baseUnit = 'tablet';
+                                                                    if (item.drug?.baseUnit) {
+                                                                        baseUnit = item.drug.baseUnit.toLowerCase();
+                                                                    } else if (item.drug?.form) {
+                                                                        const form = item.drug.form.toLowerCase();
+                                                                        if (form.includes('tablet') || form.includes('capsule')) {
+                                                                            baseUnit = 'tablet';
+                                                                        } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                            baseUnit = 'ml';
+                                                                        } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                            baseUnit = 'gm';
+                                                                        }
+                                                                    }
+
+                                                                    // Determine pack unit - fix if wrongly set to base unit
+                                                                    let packUnit = item.packUnit?.toLowerCase() || 'strip';
+                                                                    if (packUnit === baseUnit || packUnit === 'tablet' || packUnit === 'capsule') {
+                                                                        if (item.drug?.form) {
+                                                                            const form = item.drug.form.toLowerCase();
+                                                                            if (form.includes('tablet') || form.includes('capsule')) {
+                                                                                packUnit = 'strip';
+                                                                            } else if (form.includes('syrup') || form.includes('suspension') || form.includes('solution')) {
+                                                                                packUnit = 'bottle';
+                                                                            } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+                                                                                packUnit = 'tube';
+                                                                            }
+                                                                        } else {
+                                                                            packUnit = 'strip';
+                                                                        }
+                                                                    }
+
+                                                                    if (packSize > 1) {
+                                                                        return `${totalUnits} ${baseUnit}${totalUnits !== 1 ? 's' : ''}`;
+                                                                    }
+                                                                    return `${item.orderedQty} ${packUnit}${item.orderedQty !== 1 ? 's' : ''}`;
+                                                                })()}
+                                                            </span>
                                                         </div>
                                                         <div className="flex items-center gap-2">
                                                             {isItemComplete(item) ? (
@@ -316,78 +481,118 @@ export default function ModernReceivingTable({ items, poItems, onItemUpdate, onB
             {/* Item List Area */}
             <div className="space-y-4">
                 {filteredItems.length > 0 ? (
-                    filteredItems.map((item) => (
-                        <div key={item.id} id={`item-${item.id}`} className="scroll-mt-24">
-                            {item.isSplit && item.children && expandedItem !== item.id ? (
-                                <div className="space-y-3">
-                                    {/* Parent Summary Card - Show only when NOT expanded */}
-                                    <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 flex items-center justify-between shadow-sm">
-                                        <div className="flex items-center gap-3">
-                                            <div className="p-2 bg-blue-100 rounded-lg text-blue-600">
-                                                <HiOutlineCog size={20} />
-                                            </div>
-                                            <div>
-                                                <h3 className="font-bold text-blue-900 leading-tight">{getDrugName(item.drugId)}</h3>
-                                                <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-widest mt-0.5">
-                                                    DISTRIBUTED INTO {item.children.length} BATCHES
-                                                </p>
-                                            </div>
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <button
-                                                onClick={() => {
-                                                    setExpandedItem(item.id);
-                                                    setTimeout(() => {
-                                                        const el = document.getElementById(`item-${item.id}`);
-                                                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                                    }, 100);
-                                                }}
-                                                className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200"
-                                            >
-                                                Modify
-                                            </button>
-                                            <button
-                                                onClick={() => handleExpand(item.id)}
-                                                className="px-3 py-1.5 bg-white border border-blue-200 text-blue-600 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-blue-50 transition-all"
-                                            >
-                                                Expand
-                                            </button>
-                                        </div>
-                                    </div>
+                    filteredItems.map((item) => {
+                        const summary = computeLineSummary(item, poItems);
+                        const payloadPreview = buildPayloadPreview(item, {
+                            isGstInclusive: summary.isGstInclusive
+                        });
+                        const isNewItem =
+                            inventoryStatus[item.id]?.exists === false &&
+                            item.batchNumber &&
+                            item.batchNumber !== 'TBD';
 
-                                    {/* Children List */}
-                                    <div className="flex flex-col gap-3 pl-6 border-l-2 border-dashed border-blue-100">
-                                        {item.children.map((child: any) => (
-                                            <div key={child.id} id={`item-${child.id}`} className="scroll-mt-24">
-                                                <ReceivingCard
-                                                    item={child}
-                                                    drugName={`↳ Batch Entry`}
-                                                    isExpanded={expandedItem === child.id}
-                                                    isComplete={isItemComplete(child)}
-                                                    inventoryStatus={inventoryStatus[child.id]}
-                                                    onExpand={() => handleExpand(child.id)}
-                                                    onUpdate={(updates) => handleUpdate(child.id, updates)}
-                                                    onScan={() => handleScan(child.id)}
-                                                />
+                        return (
+                            <div key={item.id} id={`item-${item.id}`} className="scroll-mt-24">
+                                {item.isSplit && item.children && expandedItem !== item.id ? (
+                                    <div className="space-y-3">
+                                        {/* Parent Summary Card - Show only when NOT expanded */}
+                                        <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-4 flex items-center justify-between shadow-sm">
+                                            <div className="flex items-center gap-3">
+                                                <div className="p-2 bg-blue-100 rounded-lg text-blue-600">
+                                                    <HiOutlineCog size={20} />
+                                                </div>
+                                                <div>
+                                                    <h3 className="font-bold text-blue-900 leading-tight">{getDrugName(item.drugId)}</h3>
+                                                    <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-widest mt-0.5">
+                                                        DISTRIBUTED INTO {item.children.length} BATCHES
+                                                    </p>
+                                                </div>
                                             </div>
-                                        ))}
+                                            <div className="flex gap-2">
+                                                <button
+                                                    onClick={() => {
+                                                        setExpandedItem(item.id);
+                                                        setTimeout(() => {
+                                                            const el = document.getElementById(`item-${item.id}`);
+                                                            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                                        }, 100);
+                                                    }}
+                                                    className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-blue-700 transition-all shadow-md shadow-blue-200"
+                                                >
+                                                    Modify
+                                                </button>
+                                                <button
+                                                    onClick={() => handleExpand(item.id)}
+                                                    className="px-3 py-1.5 bg-white border border-blue-200 text-blue-600 rounded-lg text-[11px] font-bold uppercase tracking-wider hover:bg-blue-50 transition-all"
+                                                >
+                                                    Expand
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        {/* Children List */}
+                                        <div className="flex flex-col gap-3 pl-6 border-l-2 border-dashed border-blue-100">
+                                            {item.children.map((child: any) => {
+                                                const childSummary = computeLineSummary(
+                                                    child,
+                                                    poItems
+                                                );
+                                                const childPayloadPreview = buildPayloadPreview(
+                                                    child,
+                                                    { isGstInclusive: childSummary.isGstInclusive }
+                                                );
+                                                const isChildNew =
+                                                    inventoryStatus[child.id]?.exists === false &&
+                                                    child.batchNumber &&
+                                                    child.batchNumber !== 'TBD';
+
+                                                return (
+                                                    <div
+                                                        key={child.id}
+                                                        id={`item-${child.id}`}
+                                                        className="scroll-mt-24"
+                                                    >
+                                                        <ReceivingCard
+                                                            item={child}
+                                                            drugName={`↳ Batch Entry`}
+                                                            isExpanded={expandedItem === child.id}
+                                                            isComplete={isItemComplete(child)}
+                                                            inventoryStatus={inventoryStatus[child.id]}
+                                                            onExpand={() => handleExpand(child.id)}
+                                                            onUpdate={(updates) =>
+                                                                handleUpdate(child.id, updates)
+                                                            }
+                                                            onScan={() => handleScan(child.id)}
+                                                            financialSummary={childSummary}
+                                                            payloadPreview={childPayloadPreview}
+                                                            isNewItem={isChildNew}
+                                                        />
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
                                     </div>
-                                </div>
-                            ) : (
-                                <ReceivingCard
-                                    item={item}
-                                    drugName={getDrugName(item.drugId)}
-                                    isExpanded={expandedItem === item.id}
-                                    isComplete={isItemComplete(item)}
-                                    inventoryStatus={inventoryStatus[item.id]}
-                                    onExpand={() => handleExpand(item.id)}
-                                    onUpdate={(updates) => handleUpdate(item.id, updates)}
-                                    onScan={() => handleScan(item.id)}
-                                    onSplit={(splitData) => splitData && handleBatchSplit(item.id, splitData)}
-                                />
-                            )}
-                        </div>
-                    ))
+                                ) : (
+                                    <ReceivingCard
+                                        item={item}
+                                        drugName={getDrugName(item.drugId)}
+                                        isExpanded={expandedItem === item.id}
+                                        isComplete={isItemComplete(item)}
+                                        inventoryStatus={inventoryStatus[item.id]}
+                                        onExpand={() => handleExpand(item.id)}
+                                        onUpdate={(updates) => handleUpdate(item.id, updates)}
+                                        onScan={() => handleScan(item.id)}
+                                        onSplit={(splitData) =>
+                                            splitData && handleBatchSplit(item.id, splitData)
+                                        }
+                                        financialSummary={summary}
+                                        payloadPreview={payloadPreview}
+                                        isNewItem={isNewItem}
+                                    />
+                                )}
+                            </div>
+                        );
+                    })
                 ) : (
                     <div className="bg-white rounded-2xl border-2 border-dashed border-gray-200 p-12 text-center">
                         <div className="flex flex-col items-center gap-3">

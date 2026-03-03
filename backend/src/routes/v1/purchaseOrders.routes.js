@@ -31,7 +31,7 @@ router.get('/', requireStoreAccess, validate(poQuerySchema, 'query'), poControll
 router.get('/stats', requireStoreAccess, poController.getPOStats);
 router.get('/inventory/suggestions', requireStoreAccess, poController.getInventorySuggestions);
 router.post('/validate', poController.validatePO);
-router.get('/:id/preview.pdf', requireStoreAccess, poController.getPreviewPdf);
+router.get('/:id/pdf', requireStoreAccess, poController.getPreviewPdf);
 router.get('/:id', requireStoreAccess, poController.getPOById);
 router.post('/', requireStoreAccess, validate(poCreateSchema), poController.createPO);
 router.put('/:id', requireStoreAccess, validate(poCreateSchema), poController.updatePO);
@@ -40,6 +40,11 @@ router.put('/:id/approve', requirePharmacist, poController.approvePO);
 router.put('/:id/send', requirePharmacist, poController.sendPO);
 router.post('/:id/receipts', requireStoreAccess, validate(receiptCreateSchema), poController.createReceipt);
 router.delete('/:id', requirePharmacist, poController.deletePO);
+
+/**
+ * Email PO to supplier
+ */
+router.post('/:id/send-email', requireStoreAccess, poController.sendPOEmail);
 
 
 /**

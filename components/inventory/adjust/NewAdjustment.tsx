@@ -5,68 +5,100 @@ import { FiSearch, FiPlus, FiX } from 'react-icons/fi';
 import AdjustmentTable from './AdjustmentTable';
 import AdjustmentSummary from './AdjustmentSummary';
 import ConfirmationModal from './ConfirmationModal';
+import { useStoreSettings } from '@/hooks/useStoreSettings';
+import { inventoryApi } from '@/lib/api/inventory';
+import { scanApi } from '@/lib/api/scan';
+import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
+import { toast } from 'sonner';
 
 const SearchResultSkeleton = () => (
-    <div className="p-3 animate-pulse border-b border-[#f1f5f9] last:border-0">
-        <div className="flex items-center justify-between">
-            <div className='space-y-1'>
-                <div className="h-4 bg-gray-200 rounded w-48"></div>
-                <div className="h-3 bg-gray-100 rounded w-32"></div>
-            </div>
-            <div className="h-8 w-16 bg-gray-200 rounded-lg"></div>
-        </div>
+  <div className="p-3 animate-pulse border-b border-[#f1f5f9] last:border-0">
+    <div className="flex items-center justify-between">
+      <div className='space-y-1'>
+        <div className="h-4 bg-gray-200 rounded w-48"></div>
+        <div className="h-3 bg-gray-100 rounded w-32"></div>
+      </div>
+      <div className="h-8 w-16 bg-gray-200 rounded-lg"></div>
     </div>
+  </div>
 )
 
 export default function NewAdjustment() {
+  const { allowNegativeStock } = useStoreSettings();
   const [searchQuery, setSearchQuery] = useState('');
-  const [availableItems, setAvailableItems] = useState<any[]>([]);
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [adjustmentItems, setAdjustmentItems] = useState<any[]>([]);
   const [showConfirmation, setShowConfirmation] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
 
+  // Real Search Logic
   useEffect(() => {
-    setIsLoading(true);
-    const timer = setTimeout(() => {
-        setAvailableItems([]);
-        setIsLoading(false);
-    }, 1500)
-    return () => clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === '/' && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault();
-        document.getElementById('adjust-search')?.focus();
+    const timer = setTimeout(async () => {
+      if (searchQuery.length >= 2) {
+        setIsLoading(true);
+        try {
+          // Use searchForPOS which is batch-aware and returns enriched data
+          const response = await inventoryApi.searchForPOS(searchQuery);
+          const results = Array.isArray(response) ? response : (response?.data || []);
+          setSearchResults(results);
+        } catch (error) {
+          console.error('Search error:', error);
+          toast.error('Failed to search inventory');
+        } finally {
+          setIsLoading(false);
+        }
+      } else {
+        setSearchResults([]);
       }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+    }, 300);
 
-  useEffect(() => {
-    if (searchQuery.length > 0) {
-      const filtered = availableItems.filter(item =>
-        item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.sku.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-      setSearchResults(filtered);
-    } else {
-      setSearchResults([]);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const handleScan = async (barcode: string) => {
+    const toastId = toast.loading('Scanning batch...');
+    try {
+      const scannedItem = await scanApi.processScan(barcode);
+      toast.dismiss(toastId);
+
+      if (scannedItem) {
+        addItem(scannedItem);
+        toast.success(`Added ${scannedItem.drugName} (Batch: ${scannedItem.batchNumber})`);
+      }
+    } catch (error: any) {
+      toast.dismiss(toastId);
+      toast.error(error.message || 'Scan failed');
     }
-  }, [searchQuery, availableItems]);
+  };
+
+  useBarcodeScanner({
+    onScan: handleScan
+  });
 
   const addItem = (item: any) => {
+    // Check if already in list (match batchId if present)
+    const existingIndex = adjustmentItems.findIndex(i =>
+      i.id === (item.id || item.drugId) && (item.batchId ? i.batchId === item.batchId : true)
+    );
+
+    if (existingIndex >= 0) {
+      toast.warning(`${item.name || item.drugName} already added to adjustment list`);
+      return;
+    }
+
     setAdjustmentItems(prev => [...prev, {
-      ...item,
-      batchId: null,
-      currentQty: 0,
-      newQty: 0,
+      id: item.id || item.drugId,
+      name: item.name || item.drugName,
+      pack: item.pack || item.form || 'Unit',
+      sku: item.sku || item.batchNumber || 'N/A',
+      batchId: item.batchId || null,
+      batchNumber: item.batchNumber || null,
+      currentQty: Number(item.totalStock || item.baseUnitQuantity || 0),
+      newQty: Number(item.totalStock || item.baseUnitQuantity || 0),
       delta: 0,
       reason: '',
       evidence: null,
+      unit: item.baseUnit || item.unit || 'Units',
     }]);
     setSearchQuery('');
     setSearchResults([]);
@@ -119,16 +151,16 @@ export default function NewAdjustment() {
 
             {/* Search Results */}
             {isLoading ? (
-                <div className="mt-2 bg-white border border-[#e2e8f0] rounded-lg shadow-lg max-h-64 overflow-y-auto">
-                    <SearchResultSkeleton/>
-                    <SearchResultSkeleton/>
-                    <SearchResultSkeleton/>
-                </div>
+              <div className="mt-2 bg-white border border-[#e2e8f0] rounded-lg shadow-lg max-h-64 overflow-y-auto">
+                <SearchResultSkeleton />
+                <SearchResultSkeleton />
+                <SearchResultSkeleton />
+              </div>
             ) : searchResults.length > 0 && (
               <div className="mt-2 bg-white border border-[#e2e8f0] rounded-lg shadow-lg max-h-64 overflow-y-auto">
                 {searchResults.map((item) => (
                   <div
-                    key={item.id}
+                    key={item.batchId ? `${item.id}-${item.batchId}` : item.id}
                     onClick={() => addItem(item)}
                     className="p-3 hover:bg-[#f8fafc] cursor-pointer border-b border-[#f1f5f9] last:border-0"
                   >
@@ -136,7 +168,7 @@ export default function NewAdjustment() {
                       <div>
                         <div className="font-medium text-[#0f172a]">{item.name}</div>
                         <div className="text-xs text-[#64748b] mt-0.5">
-                          {item.pack} • SKU: {item.sku} • Stock: {item.stock} • {item.batches} batches
+                          {item.form} • Batch: {item.batchNumber || 'N/A'} • Stock: {item.totalStock}
                         </div>
                       </div>
                       <button className="px-3 py-1.5 bg-[#0ea5a3] text-white rounded-lg text-sm hover:bg-[#0d9391] flex items-center gap-1" disabled={isLoading}>

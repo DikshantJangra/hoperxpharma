@@ -108,17 +108,18 @@ function NewSalePageContent() {
             // CRITICAL: We have the SPECIFIC batch from the scan, so we populate batchId directly.
             // This allows `addToBasket` to bypass the Batch Selection Modal.
             const productToAdd = {
-                id: scannedItem.drugId, // Ensure we map drugId to id
-                drugId: scannedItem.drugId, // Explicitly add drugId
+                id: scannedItem.drugId,
+                drugId: scannedItem.drugId,
                 name: scannedItem.drugName,
                 mrp: Number(scannedItem.mrp),
                 gstRate: Number(scannedItem.gstRate),
                 manufacturer: scannedItem.manufacturer || 'Unknown',
                 type: 'RX',
                 requiresPrescription: true,
-                stock: Number(scannedItem.baseUnitQuantity),
-                batches: 1,
+                stock: Number(scannedItem.baseUnitQuantity) || 0,
+                batches: 1, // Treat as single batch because we scanned exactly ONE
                 batchCount: 1,
+
                 // Pass conversion details
                 conversionFactor: Number(scannedItem.conversionFactor) || 1,
                 baseUnit: scannedItem.baseUnit || 'Tablet',
@@ -133,7 +134,7 @@ function NewSalePageContent() {
                 barcode: barcode
             };
 
-            console.log('📦 Add Payload:', productToAdd);
+            console.log('📦 Add Scanned Payload:', productToAdd);
 
             // Validate critical fields
             if (!productToAdd.id || !productToAdd.batchId) {
@@ -142,9 +143,9 @@ function NewSalePageContent() {
                 return;
             }
 
+            // Note: addToBasket internally handles allowNegativeStock for quantity increments
             addToBasket(productToAdd);
-            console.log('✅ addToBasket called');
-            toast.success('Added to basket!');
+            toast.success(`Added ${productToAdd.name} (Batch: ${productToAdd.batchNumber})`);
 
         } catch (error: any) {
             toast.dismiss(toastId);

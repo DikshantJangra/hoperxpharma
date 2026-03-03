@@ -26,6 +26,12 @@ router.get('/', authenticate, requireStoreAccess, grnController.getGRNs);
 // Get GRNs by PO
 router.get('/po/:poId', authenticate, grnController.getGRNsByPO);
 
+// Get GRN PDF
+router.get('/:id/pdf', authenticate, requireStoreAccess, grnController.getGRNPdf);
+
+// Send GRN via Email
+router.post('/:id/email', authenticate, requireStoreAccess, grnController.sendGRNEmail);
+
 // Get GRN by ID
 router.get('/:id', authenticate, grnController.getGRN);
 

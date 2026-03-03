@@ -36,8 +36,6 @@ export default function MedicineCommandPalette({
     const { syncStatus } = useMedicineCache();
 
     const [selectedIndex, setSelectedIndex] = useState(0);
-    const [customDrugs, setCustomDrugs] = useState<Medicine[]>([]);
-    const [loadingCustomDrugs, setLoadingCustomDrugs] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const resultsRef = useRef<HTMLDivElement>(null);
 
@@ -48,66 +46,17 @@ export default function MedicineCommandPalette({
         }
     }, [isOpen]);
 
-    // Search custom drugs when query changes
-    useEffect(() => {
-        const searchCustomDrugs = async () => {
-            if (!query || query.trim().length < 2 || !storeId) {
-                setCustomDrugs([]);
-                return;
-            }
-
-            setLoadingCustomDrugs(true);
-            try {
-                const response = await apiClient.get(`/drugs?storeId=${storeId}&status=ACTIVE`);
-                const drugs = response.data || response || [];
-                
-                // Filter drugs by query
-                const filtered = drugs.filter((drug: any) => {
-                    const searchStr = query.toLowerCase();
-                    return (
-                        drug.name?.toLowerCase().includes(searchStr) ||
-                        drug.genericName?.toLowerCase().includes(searchStr) ||
-                        drug.manufacturer?.toLowerCase().includes(searchStr)
-                    );
-                }).map((drug: any) => ({
-                    id: drug.id,
-                    name: drug.name,
-                    genericName: drug.genericName,
-                    price: drug.price || 0,
-                    manufacturerName: drug.manufacturer,
-                    packSize: `${drug.packSize || 1} ${drug.defaultUnit || 'Unit'}`,
-                    composition: drug.saltLinks?.map((s: any) => 
-                        `${s.name || s.saltName} ${s.strengthValue || ''}${s.strengthUnit || ''}`
-                    ).join(', '),
-                    form: drug.form,
-                    discontinued: false,
-                    isCustom: true
-                }));
-                
-                setCustomDrugs(filtered);
-            } catch (error) {
-                console.error('Failed to search custom drugs:', error);
-                setCustomDrugs([]);
-            } finally {
-                setLoadingCustomDrugs(false);
-            }
-        };
-
-        const timer = setTimeout(searchCustomDrugs, 200);
-        return () => clearTimeout(timer);
-    }, [query, storeId]);
-
     // Reset selection when results change
     useEffect(() => {
         setSelectedIndex(0);
-    }, [results, customDrugs]);
+    }, [results]);
 
     // Keyboard navigation
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if (!isOpen) return;
 
-            const displayItems = query ? [...customDrugs, ...results] : recentMedicines;
+            const displayItems = query ? results : recentMedicines;
             const maxIndex = displayItems.length - 1;
 
             switch (e.key) {
@@ -134,7 +83,7 @@ export default function MedicineCommandPalette({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isOpen, query, results, customDrugs, recentMedicines, selectedIndex, onClose]);
+    }, [isOpen, query, results, recentMedicines, selectedIndex, onClose]);
 
     // Scroll selected item into view
     useEffect(() => {
@@ -155,9 +104,8 @@ export default function MedicineCommandPalette({
 
     if (!isOpen) return null;
 
-    const displayItems = query ? [...customDrugs, ...results] : recentMedicines;
+    const displayItems = query ? results : recentMedicines;
     const showRecent = !query && recentMedicines.length > 0;
-    const hasCustomDrugs = customDrugs.length > 0;
 
     return (
         <>
@@ -206,7 +154,7 @@ export default function MedicineCommandPalette({
                         )}
 
                         {/* Searching State */}
-                        {indexLoaded && (loading || loadingCustomDrugs) && query && (
+                        {indexLoaded && loading && query && (
                             <div className="px-4 py-8 text-center">
                                 <div className="inline-flex items-center gap-2 text-sm text-gray-500">
                                     <div className="w-4 h-4 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
@@ -216,56 +164,8 @@ export default function MedicineCommandPalette({
                         )}
 
                         {/* Results */}
-                        {indexLoaded && !loading && !loadingCustomDrugs && (
+                        {indexLoaded && !loading && (
                             <div className="max-h-[60vh] overflow-y-auto" ref={resultsRef}>
-                                {/* Custom Drugs Section */}
-                                {hasCustomDrugs && (
-                                    <>
-                                        <div className="px-4 py-2 text-xs font-medium text-emerald-700 uppercase tracking-wide bg-emerald-50 sticky top-0 flex items-center gap-2">
-                                            <FiPackage size={14} />
-                                            Your Custom Items ({customDrugs.length})
-                                        </div>
-                                        {customDrugs.map((medicine, index) => (
-                                            <button
-                                                key={`custom-${medicine.id}`}
-                                                onClick={() => handleSelect(medicine)}
-                                                className={`w-full px-4 py-3 text-left transition-colors border-b border-gray-50 ${index === selectedIndex
-                                                    ? 'bg-emerald-50 border-l-2 border-l-emerald-500'
-                                                    : 'hover:bg-gray-50'
-                                                    }`}
-                                            >
-                                                <div className="flex items-start justify-between gap-3">
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center gap-2">
-                                                            <div className="font-medium text-gray-900 truncate">
-                                                                {medicine.name}
-                                                            </div>
-                                                            <span className="shrink-0 px-1.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-700 rounded uppercase">
-                                                                Custom
-                                                            </span>
-                                                        </div>
-                                                        {medicine.composition && (
-                                                            <div className="text-sm text-gray-600 truncate mt-0.5">
-                                                                {medicine.composition}
-                                                            </div>
-                                                        )}
-                                                        <div className="flex items-center gap-3 mt-1.5 text-xs text-gray-500">
-                                                            {medicine.manufacturerName && <span className="truncate">{medicine.manufacturerName}</span>}
-                                                            {medicine.manufacturerName && <span>•</span>}
-                                                            <span className="shrink-0">{medicine.packSize}</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="shrink-0 text-right">
-                                                        <div className="font-semibold text-emerald-600">
-                                                            ₹{medicine.price?.toFixed(2) || '0.00'}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </>
-                                )}
-
                                 {/* Section Header for Catalog */}
                                 {(showRecent || results.length > 0) && (
                                     <div className="px-4 py-2 text-xs font-medium text-gray-500 uppercase tracking-wide bg-gray-50 sticky top-0">
@@ -275,19 +175,18 @@ export default function MedicineCommandPalette({
                                                 Recent
                                             </div>
                                         ) : (
-                                            `Master Catalog (${results.length} result${results.length !== 1 ? 's' : ''})`
+                                            `Medicine Catalog (${results.length} result${results.length !== 1 ? 's' : ''})`
                                         )}
                                     </div>
                                 )}
 
                                 {/* Medicine Items */}
                                 {(showRecent ? recentMedicines : results).map((medicine, index) => {
-                                    const adjustedIndex = hasCustomDrugs && !showRecent ? index + customDrugs.length : index;
                                     return (
                                         <button
                                             key={medicine.id}
                                             onClick={() => handleSelect(medicine)}
-                                            className={`w-full px-4 py-3 text-left transition-colors border-b border-gray-50 last:border-0 ${adjustedIndex === selectedIndex
+                                            className={`w-full px-4 py-3 text-left transition-colors border-b border-gray-50 last:border-0 ${index === selectedIndex
                                                 ? 'bg-emerald-50 border-l-2 border-l-emerald-500'
                                                 : 'hover:bg-gray-50'
                                                 }`}

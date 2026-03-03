@@ -124,80 +124,63 @@ class GRNService {
             return fullDraftGrn;
         }
 
-        // Retry logic for GRN creation (handle unique constraint failures)
-        let grn;
-        for (let attempt = 0; attempt < 3; attempt++) {
-            try {
-                // Generate GRN number
-                const grnNumber = await grnRepository.generateGRNNumber(po.storeId);
+        // Prepare GRN items from PO items
+        // Use 1 year from now as placeholder (user must update during receiving)
+        const placeholderExpiry = new Date();
+        placeholderExpiry.setFullYear(placeholderExpiry.getFullYear() + 1);
 
-                // Prepare GRN items from PO items
-                // Use 1 year from now as placeholder (user must update during receiving)
-                const placeholderExpiry = new Date();
-                placeholderExpiry.setFullYear(placeholderExpiry.getFullYear() + 1);
+        // Fetch latest batch info for all drugs in parallel to pre-fill known values
+        const drugIds = po.items.map(i => i.drugId);
+        const latestBatches = await Promise.all(
+            drugIds.map(drugId => require('../../repositories/inventoryRepository').findLatestBatchForDrug(po.storeId, drugId))
+        );
 
-                // Fetch latest batch info for all drugs in parallel to pre-fill known values
-                const drugIds = po.items.map(i => i.drugId);
-                const latestBatches = await Promise.all(
-                    drugIds.map(drugId => require('../../repositories/inventoryRepository').findLatestBatchForDrug(po.storeId, drugId))
-                );
+        // Create a map for quick lookup: drugId -> latestBatch
+        const batchMap = {};
+        po.items.forEach((item, index) => {
+            batchMap[item.drugId] = latestBatches[index];
+        });
 
-                // Create a map for quick lookup: drugId -> latestBatch
-                const batchMap = {};
-                po.items.forEach((item, index) => {
-                    batchMap[item.drugId] = latestBatches[index];
-                });
+        const grnItems = po.items.map(poItem => {
+            const latestBatch = batchMap[poItem.drugId];
 
-                const grnItems = po.items.map(poItem => {
-                    const latestBatch = batchMap[poItem.drugId];
+            return {
+                poItemId: poItem.id,
+                drugId: poItem.drugId,
+                orderedQty: poItem.quantity,
+                receivedQty: poItem.quantity - (poItem.receivedQty || 0), // Default to remaining qty
+                freeQty: 0,
+                rejectedQty: 0,
+                // SMART PRE-FILL: Use last known batch number if available, else 'TBD'
+                batchNumber: latestBatch ? latestBatch.batchNumber : 'TBD',
+                expiryDate: null, // Empty - user will fill during receiving
+                mrp: poItem.drug?.mrp || 0, // Get from drug master or to be filled by user
+                unitPrice: poItem.unitPrice,
+                discountPercent: poItem.discountPercent,
+                discountType: 'BEFORE_GST', // Default discount type
+                gstPercent: poItem.gstPercent,
+                isGstInclusive: poItem.isGstInclusive || false,
+                packUnit: poItem.packUnit || 'Strip', // NEW: Copy from PO
+                packSize: poItem.packSize || 1,      // NEW: Copy from PO
+                manufacturerBarcode: latestBatch ? latestBatch.manufacturerBarcode : null, // SMART PRE-FILL
+                lineTotal: 0 // Will be calculated
+            };
+        });
 
-                    return {
-                        poItemId: poItem.id,
-                        drugId: poItem.drugId,
-                        orderedQty: poItem.quantity,
-                        receivedQty: poItem.quantity - (poItem.receivedQty || 0), // Default to remaining qty
-                        freeQty: 0,
-                        rejectedQty: 0,
-                        // SMART PRE-FILL: Use last known batch number if available, else 'TBD'
-                        batchNumber: latestBatch ? latestBatch.batchNumber : 'TBD',
-                        expiryDate: null, // Empty - user will fill during receiving
-                        mrp: poItem.drug?.mrp || 0, // Get from drug master or to be filled by user
-                        unitPrice: poItem.unitPrice,
-                        discountPercent: poItem.discountPercent,
-                        discountType: 'BEFORE_GST', // Default discount type
-                        gstPercent: poItem.gstPercent,
-                        packUnit: poItem.packUnit || 'Strip', // NEW: Copy from PO
-                        packSize: poItem.packSize || 1,      // NEW: Copy from PO
-                        manufacturerBarcode: latestBatch ? latestBatch.manufacturerBarcode : null, // SMART PRE-FILL
-                        lineTotal: 0 // Will be calculated
-                    };
-                });
+        // Create GRN - GRN number is now generated inside the transaction
+        const grn = await grnRepository.createGRN({
+            // Don't pass grnNumber - it will be auto-generated inside transaction
+            poId: po.id,
+            storeId: po.storeId,
+            supplierId: po.supplierId,
+            receivedBy: receivedBy || userId,
+            subtotal: 0,
+            taxAmount: 0,
+            total: 0,
+            items: grnItems
+        });
 
-                // Create GRN
-                grn = await grnRepository.createGRN({
-                    grnNumber,
-                    poId: po.id,
-                    storeId: po.storeId,
-                    supplierId: po.supplierId,
-                    receivedBy: receivedBy || userId,
-                    subtotal: 0,
-                    taxAmount: 0,
-                    total: 0,
-                    items: grnItems
-                });
-
-                logger.info(`GRN initialized: ${grnNumber} for PO ${po.poNumber}`);
-                break; // Success, exit retry loop
-            } catch (error) {
-                if (error.code === 'P2002' && attempt < 2) {
-                    // Unique constraint violation, retry
-                    logger.warn(`GRN number collision, retrying... (attempt ${attempt + 1})`);
-                    await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
-                    continue;
-                }
-                throw error; // Re-throw if not a unique constraint error or max retries reached
-            }
-        }
+        logger.info(`GRN initialized: ${grn.grnNumber} for PO ${po.poNumber}`);
 
         return grn;
     }
@@ -235,22 +218,26 @@ class GRNService {
             ? unitPrice / (1 + gstPercent / 100)
             : unitPrice;
 
-        // Calculate line total based on discount type
+        // Calculate line total based on discount logic
         let lineTotal;
+        const rawUnitPrice = Number(unitPrice) || 0;
+        const lineValue = receivedQty * rawUnitPrice;
 
-        if (discountType === 'AFTER_GST') {
-            // After GST: Apply discount on (amount + GST)
-            const grossAmount = receivedQty * effectiveUnitPrice;
-            const taxAmount = grossAmount * (gstPercent / 100);
-            const subtotalWithTax = grossAmount + taxAmount;
-            const discountAmount = subtotalWithTax * ((discountPercent || 0) / 100);
-            lineTotal = subtotalWithTax - discountAmount;
+        if (isGstInclusive) {
+            // INCLUSIVE: (Rate * Qty) - Discount
+            const discountAmt = lineValue * (discountPercent / 100);
+            lineTotal = lineValue - discountAmt;
         } else {
-            // Before GST (default): Apply discount first, then GST
-            const netAmount = receivedQty * effectiveUnitPrice * (1 - (discountPercent || 0) / 100);
-            const taxAmount = netAmount * (gstPercent / 100);
-            lineTotal = netAmount + taxAmount;
+            // EXCLUSIVE: (Ex-tax Rate * Qty) - Discount + Tax
+            const itemBaseValue = receivedQty * (Number(effectiveUnitPrice) || 0);
+            const discountAmt = itemBaseValue * (discountPercent / 100);
+            const taxableAmt = itemBaseValue - discountAmt;
+            const taxAmt = taxableAmt * (gstPercent / 100);
+            lineTotal = taxableAmt + taxAmt;
         }
+
+        // Round line total
+        lineTotal = Math.round(lineTotal * 100) / 100;
 
         // Update item
         const updatedItem = await grnRepository.updateGRNItem(grnId, itemId, {
@@ -318,9 +305,30 @@ class GRNService {
                 proportionalOrderedQty = Math.round(originalItem.orderedQty * qtyRatio);
             }
 
-            const netAmount = split.receivedQty * split.unitPrice * (1 - (split.discountPercent || 0) / 100);
-            const taxAmount = netAmount * (split.gstPercent / 100);
-            const lineTotal = netAmount + taxAmount;
+            const isGstInclusive = split.isGstInclusive ?? (originalItem.isGstInclusive || false);
+            const gstPercent = split.gstPercent;
+            const discountPercent = split.discountPercent || 0;
+            const rawUnitPrice = split.unitPrice;
+
+            const effectiveUnitPrice = isGstInclusive && gstPercent > 0
+                ? rawUnitPrice / (1 + gstPercent / 100)
+                : rawUnitPrice;
+
+            const lineValue = split.receivedQty * rawUnitPrice;
+
+            let lineTotal;
+            if (isGstInclusive) {
+                const discountAmt = lineValue * (discountPercent / 100);
+                lineTotal = lineValue - discountAmt;
+            } else {
+                const itemBaseValue = split.receivedQty * effectiveUnitPrice;
+                const discountAmt = itemBaseValue * (discountPercent / 100);
+                const taxableAmt = itemBaseValue - discountAmt;
+                const taxAmt = taxableAmt * (gstPercent / 100);
+                lineTotal = taxableAmt + taxAmt;
+            }
+
+            lineTotal = Math.round(lineTotal * 100) / 100;
 
             const newItem = await grnRepository.createGRNItem({
                 grnId,
@@ -337,6 +345,7 @@ class GRNService {
                 discountPercent: split.discountPercent || 0,
                 discountType: split.discountType || 'BEFORE_GST',
                 gstPercent: split.gstPercent,
+                isGstInclusive: split.isGstInclusive !== undefined ? split.isGstInclusive : (originalItem.isGstInclusive || false),
                 location: split.location || null,
                 manufacturerBarcode: split.manufacturerBarcode || null,
                 parentItemId: itemId,  // Link to parent
@@ -664,6 +673,102 @@ class GRNService {
     }
 
     /**
+     * Send GRN via Email
+     */
+    async sendGRNEmail({ grnId, storeId, userId, recipientEmail, subject, ccEmails, bccEmails }) {
+        // Fetch the GRN with all details
+        const grn = await grnRepository.getGRNById(grnId);
+
+        if (!grn) {
+            throw ApiError.notFound('GRN not found');
+        }
+
+        // Verify the GRN belongs to the user's store
+        if (grn.storeId !== storeId) {
+            throw ApiError.forbidden('You do not have permission to send this GRN');
+        }
+
+        // Get store details
+        const prisma = require('../../db/prisma');
+        const store = await prisma.store.findUnique({
+            where: { id: storeId },
+            select: {
+                name: true,
+                addressLine1: true,
+                addressLine2: true,
+                city: true,
+                state: true,
+                pinCode: true,
+                phoneNumber: true,
+                email: true,
+                gstin: true,
+                licenseNumber: true
+            }
+        });
+
+        if (!store) {
+            throw ApiError.notFound('Store not found');
+        }
+
+        // Generate email HTML from template
+        const grnEmailTemplate = require('../../templates/email/grnTemplate');
+        const emailHtml = grnEmailTemplate.generateGRNEmail({
+            grn,
+            store,
+            recipientEmail
+        });
+
+        // Prepare email subject
+        const emailSubject = subject || `Goods Receipt Note ${grn.grnNumber} from ${store.name}`;
+
+        // Prepare PDF Attachment
+        const pdfService = require('../pdf/pdfService');
+        const pdfBuffer = await pdfService.generateGRNPdf(grn);
+
+        // Send email using email service
+        const emailService = require('../email/emailService');
+        try {
+            const result = await emailService.sendEmail(storeId, {
+                to: recipientEmail,
+                cc: ccEmails,
+                bcc: bccEmails,
+                subject: emailSubject,
+                bodyHtml: emailHtml,
+                attachments: [
+                    {
+                        filename: `GRN-${grn.grnNumber}.pdf`,
+                        content: pdfBuffer,
+                        contentType: 'application/pdf'
+                    }
+                ]
+            }, userId, {
+                type: 'GRN',
+                id: grn.id,
+                grnNumber: grn.grnNumber,
+                supplierId: grn.supplierId
+            });
+
+            logger.info(`GRN email sent successfully: ${grn.grnNumber} to ${recipientEmail}`);
+
+            return {
+                success: true,
+                emailId: result.logId || result.messageId, // emailService returns logId and messageId
+                sentTo: recipientEmail,
+                grnNumber: grn.grnNumber
+            };
+        } catch (error) {
+            logger.error(`Failed to send GRN email: ${error.message}`, { grnId, recipientEmail, error });
+
+            // Check if it's a Gmail configuration error
+            if (error.message?.includes('Gmail') || error.message?.includes('OAuth') || error.message?.includes('email account')) {
+                throw ApiError.serviceUnavailable('Email service not configured. Please set up Gmail integration in settings.');
+            }
+
+            throw ApiError.internal(`Failed to send email: ${error.message}`);
+        }
+    }
+
+    /**
      * Get GRNs with filters
      */
     async getGRNs(filters) {
@@ -683,41 +788,45 @@ class GRNService {
 
         const processItem = (item) => {
             const receivedQty = Number(item.receivedQty) || 0;
-            const unitPrice = Number(item.unitPrice) || 0;
-            const packSize = Number(item.packSize) || 1;
+            const rawUnitPrice = Number(item.unitPrice) || 0;
             const discountPercent = Number(item.discountPercent) || 0;
             const gstPercent = Number(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
-            const isGstInclusive = item.isGstInclusive || false;
+            const isGstInclusive = item.isGstInclusive ?? false;
+
+            const packSize = Number(item.packSize) || 1;
+            const totalUnits = receivedQty; // DB stores base units (tablets)
 
             // If unit price is GST-inclusive, back-calculate the pre-GST price first
             const effectiveUnitPrice = isGstInclusive && gstPercent > 0
-                ? unitPrice / (1 + gstPercent / 100)
-                : unitPrice;
+                ? rawUnitPrice / (1 + gstPercent / 100)
+                : rawUnitPrice;
 
-            const grossAmount = receivedQty * effectiveUnitPrice;
+            const lineValue = totalUnits * rawUnitPrice;
 
-            if (discountType === 'AFTER_GST') {
-                // After GST: Tax is on Gross. Discount is on (Gross + Tax).
-                const tax = grossAmount * (gstPercent / 100);
-                const grossWithTax = grossAmount + tax;
-                const discount = grossWithTax * (discountPercent / 100);
+            let itemTaxable = 0;
+            let itemTax = 0;
 
-                // Distribute discount proportionally across taxable and tax
-                const netTaxable = grossAmount * (1 - discountPercent / 100);
-                const netTax = tax * (1 - discountPercent / 100);
+            if (isGstInclusive) {
+                // INCLUSIVE: Total is face value - discount, then extract tax
+                const discountAmt = lineValue * (discountPercent / 100);
+                const finalTotal = lineValue - discountAmt;
 
-                subtotal += netTaxable;
-                taxAmount += netTax;
+                itemTaxable = finalTotal / (1 + gstPercent / 100);
+                itemTax = finalTotal - itemTaxable;
             } else {
-                // Before GST (Default): Discount is on Gross. Tax is on (Gross - Discount).
-                const discount = grossAmount * (discountPercent / 100);
-                const taxable = grossAmount - discount;
-                const tax = taxable * (gstPercent / 100);
+                // EXCLUSIVE: Base value - discount, then add tax on top
+                const itemBaseValue = receivedQty * effectiveUnitPrice;
+                const discountAmt = itemBaseValue * (discountPercent / 100);
+                const taxableAmt = itemBaseValue - discountAmt;
 
-                subtotal += taxable;
-                taxAmount += tax;
+                itemTaxable = taxableAmt;
+                itemTax = taxableAmt * (gstPercent / 100);
             }
+
+            // Round per item to match frontend
+            subtotal += Math.round(itemTaxable * 100) / 100;
+            taxAmount += Math.round(itemTax * 100) / 100;
         };
 
         for (const item of grn.items) {

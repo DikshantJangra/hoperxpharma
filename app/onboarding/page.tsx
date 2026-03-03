@@ -9,7 +9,13 @@ export default function OnboardingPage() {
     const router = useRouter();
 
     useEffect(() => {
-        // Redirect logic
+        // If onboarding is complete, redirect to dashboard
+        if (state.isComplete) {
+            router.replace('/dashboard/overview');
+            return;
+        }
+
+        // Redirect logic for incomplete onboarding
         if (!state.mode) {
             router.push('/onboarding/welcome');
         } else if (state.mode === 'DEMO') {
@@ -18,7 +24,7 @@ export default function OnboardingPage() {
             // Redirect to saved step
             router.push(`/onboarding/step-${state.currentStep}`);
         }
-    }, [state.currentStep, state.mode, router]);
+    }, [state.isComplete, state.currentStep, state.mode, router]);
 
     return (
         <div className="min-h-screen flex items-center justify-center">

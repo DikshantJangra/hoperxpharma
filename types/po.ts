@@ -35,6 +35,7 @@ export interface POLine {
 
 export interface PurchaseOrder {
   poId?: string;
+  poNumber?: string;
   status: 'draft' | 'pending_approval' | 'approved' | 'sent' | 'partially_received' | 'received' | 'closed' | 'cancelled';
   supplier?: Supplier;
   storeId: string;

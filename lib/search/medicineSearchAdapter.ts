@@ -1,46 +1,18 @@
 /**
  * Medicine Search Adapter
  * 
- * Provides backward-compatible interface using the new API
+ * Uses ONLY local IndexedDB cache (client-side only, no server load)
  */
 
-import { medicineApi } from '@/lib/api/medicineApi';
 import type { Medicine, MedicineSearchResult } from '@/types/medicine';
+import { medicineCacheService } from '@/lib/cache/medicineCacheService';
 
 class MedicineSearchAdapter {
   private indexLoaded = false;
   private totalCount = 0;
-  private cacheInitialized = false;
 
   /**
-   * Initialize cache in background (non-blocking)
-   */
-  private async initializeCacheInBackground() {
-    if (this.cacheInitialized) return;
-    this.cacheInitialized = true;
-
-    try {
-      const { medicineCacheService } = await import('@/lib/cache/medicineCacheService');
-      const cacheInfo = await medicineCacheService.getCacheInfo();
-
-      if (!cacheInfo.hasCache) {
-        console.log('📥 No cache found - downloading medicines in background...');
-        // Start download in background (don't await)
-        medicineCacheService.loadAllMedicines((loaded, total) => {
-          console.log(`📦 Cache progress: ${loaded}/${total}`);
-        }).catch(err => console.error('Cache download failed:', err));
-      } else {
-        console.log(`✅ Cache ready: ${cacheInfo.count.toLocaleString()} medicines`);
-        // Sync in background
-        medicineCacheService.syncWithServer().catch(err => console.error('Cache sync failed:', err));
-      }
-    } catch (error) {
-      console.error('Cache initialization failed:', error);
-    }
-  }
-
-  /**
-   * Load the index (fetch stats from API)
+   * Load the index (check local cache only)
    */
   async loadIndex(): Promise<void> {
     if (this.indexLoaded) {
@@ -49,25 +21,23 @@ class MedicineSearchAdapter {
     }
 
     try {
-      console.log('🔄 Loading medicine index from API...');
-      const stats = await medicineApi.getStats();
-      console.log('📊 API Stats response:', stats);
+      console.log('🔄 Loading medicine index from local cache...');
+      const cacheInfo = await medicineCacheService.getCacheInfo();
 
-      this.totalCount = stats.totalDocuments || stats.numDocuments || 0;
+      this.totalCount = cacheInfo.count;
       this.indexLoaded = true;
 
-      console.log(`✅ Connected to medicine API (${this.totalCount.toLocaleString()} medicines)`);
-
-      // Initialize cache in background (non-blocking)
-      this.initializeCacheInBackground();
+      console.log(`✅ Local cache ready (${this.totalCount.toLocaleString()} medicines)`);
     } catch (error) {
-      console.error('❌ Failed to connect to medicine API:', error);
-      throw error;
+      console.error('❌ Failed to load local cache:', error);
+      // Don't throw - allow empty cache
+      this.indexLoaded = true;
+      this.totalCount = 0;
     }
   }
 
   /**
-   * Search for medicines (hybrid: local cache first, API fallback)
+   * Search for medicines (local cache only)
    */
   async search(query: string, options?: {
     limit?: number;
@@ -82,68 +52,29 @@ class MedicineSearchAdapter {
     }
 
     try {
-      // ALWAYS try local cache first (ultra-fast)
-      const { medicineCacheService } = await import('@/lib/cache/medicineCacheService');
-
-      try {
-        const results = await medicineCacheService.search(query, { limit: options?.limit });
-        if (results.length > 0) {
-          console.log('🚀 Cache hit:', results.length, 'results');
-          // Transform to match expected format
-          return results.map(result => ({
-            id: result.id,
-            name: result.name,
-            genericName: result.genericName || undefined,
-            price: 0,
-            manufacturerName: result.manufacturerName || undefined,
-            packSize: result.packSize || undefined,
-            composition: result.compositionText || undefined,
-            type: result.form || undefined,
-            discontinued: false,
-            score: 1,
-            match: {}
-          }));
-        }
-      } catch (cacheError) {
-        console.warn('Cache search failed, using API:', cacheError);
-      }
-
-      // Fallback to API search only if cache fails or returns no results
-      console.log('📡 Using API search');
-      const searchResponse = await medicineApi.search({
-        q: query,
-        limit: options?.limit || 50,
-        discontinued: options?.includeDiscontinued,
-      });
-
-      // Handle both formats: direct array or MedicineSearchResponse object
-      const results = Array.isArray(searchResponse) ? searchResponse : (searchResponse as any).results || [];
-
-      if (!Array.isArray(results)) {
-        console.error('Unexpected API response format:', searchResponse);
-        return [];
-      }
-
+      // Search ONLY in local cache
+      const results = await medicineCacheService.search(query, options);
+      
       return results.map((result: any) => ({
-        id: result.id || result.canonicalId,
+        id: result.id,
         name: result.name,
-        price: result.defaultPrice || 0,
-        manufacturerName: result.manufacturerName, // Correct mapping
+        price: result.price || 0,
+        manufacturerName: result.manufacturerName,
         packSize: result.packSize,
         composition: result.compositionText,
-        type: result.form,
-        discontinued: result.status === 'DISCONTINUED',
-        score: result.score || 1,
-        match: result.match || {}
+        form: result.form,
+        discontinued: result.discontinued || false,
+        score: result.searchScore || 1,
+        match: {}
       }));
     } catch (error) {
-      console.error('Search error:', error);
+      console.error('Local search error:', error);
       return [];
     }
   }
 
   /**
-   * Search by composition (salt/active ingredient)
+   * Search by composition (local cache only)
    */
   async searchByComposition(salt: string): Promise<MedicineSearchResult[]> {
     if (!this.indexLoaded) {
@@ -151,17 +82,23 @@ class MedicineSearchAdapter {
     }
 
     try {
-      const results = await medicineApi.searchByComposition(salt);
+      // Search in local cache by composition
+      const results = await medicineCacheService.search(salt, { limit: 50 });
+      
+      // Filter to only those that actually contain the salt
+      const filtered = results.filter((r: any) => 
+        r.compositionText?.toLowerCase().includes(salt.toLowerCase())
+      );
 
-      return results.map((result: any) => ({
-        id: result.id || result.canonicalId,
+      return filtered.map((result: any) => ({
+        id: result.id,
         name: result.name,
-        price: result.defaultPrice || 0,
-        manufacturer: result.manufacturerName,
+        price: result.price || 0,
+        manufacturerName: result.manufacturerName,
         packSize: result.packSize,
         composition: result.compositionText,
-        type: result.form,
-        discontinued: result.status === 'DISCONTINUED',
+        form: result.form,
+        discontinued: result.discontinued || false,
         score: 1,
         match: { composition: [salt] }
       }));
@@ -172,7 +109,7 @@ class MedicineSearchAdapter {
   }
 
   /**
-   * Search by manufacturer
+   * Search by manufacturer (local cache only)
    */
   async searchByManufacturer(manufacturer: string): Promise<MedicineSearchResult[]> {
     if (!this.indexLoaded) {
@@ -180,17 +117,23 @@ class MedicineSearchAdapter {
     }
 
     try {
-      const results = await medicineApi.searchByManufacturer(manufacturer);
+      // Search in local cache
+      const results = await medicineCacheService.search(manufacturer, { limit: 50 });
+      
+      // Filter to only those from this manufacturer
+      const filtered = results.filter((r: any) => 
+        r.manufacturerName?.toLowerCase().includes(manufacturer.toLowerCase())
+      );
 
-      return results.map((result: any) => ({
-        id: result.id || result.canonicalId,
+      return filtered.map((result: any) => ({
+        id: result.id,
         name: result.name,
-        price: result.defaultPrice || 0,
-        manufacturer: result.manufacturerName,
+        price: result.price || 0,
+        manufacturerName: result.manufacturerName,
         packSize: result.packSize,
         composition: result.compositionText,
-        type: result.form,
-        discontinued: result.status === 'DISCONTINUED',
+        form: result.form,
+        discontinued: result.discontinued || false,
         score: 1,
         match: { manufacturer: [manufacturer] }
       }));
@@ -201,22 +144,22 @@ class MedicineSearchAdapter {
   }
 
   /**
-   * Get medicine by ID
+   * Get medicine by ID (local cache only)
    */
   async getMedicineById(id: string): Promise<Medicine | null> {
     try {
-      const result = await medicineApi.getMedicineById(id);
+      const result = await medicineCacheService.getMedicineById(id);
       if (!result) return null;
 
       return {
-        id: result.id || result.canonicalId,
+        id: result.id,
         name: result.name,
-        price: result.defaultPrice || 0,
-        manufacturerName: result.manufacturerName,
-        packSize: result.packSize,
-        composition: result.compositionText,
-        type: result.form,
-        discontinued: result.status === 'DISCONTINUED',
+        price: 0, // Price not stored in cache
+        manufacturerName: result.manufacturerName || undefined,
+        packSize: result.packSize || undefined,
+        composition: result.compositionText || undefined,
+        form: result.form || undefined,
+        discontinued: false,
       };
     } catch (error) {
       console.error('Get medicine by ID error:', error);
@@ -225,11 +168,10 @@ class MedicineSearchAdapter {
   }
 
   /**
-   * Get random medicines (not supported by API, return empty)
+   * Get random medicines (from local cache)
    */
   async getRandomMedicines(count: number = 10): Promise<Medicine[]> {
-    // This feature is not supported by the new API
-    // Could be implemented by fetching recent medicines or popular medicines
+    // Not implemented for local cache
     return [];
   }
 

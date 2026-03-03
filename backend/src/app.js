@@ -23,10 +23,15 @@ const qualityMonitorWorker = require('./workers/qualityMonitorWorker');
 
 const app = express();
 
-// Start background workers
-whatsappRetryWorker.startWorker(60000);          // Check queue every minute
-sessionExpiryWorker.startWorker(5 * 60 * 1000);  // Check session expiry every 5 min
-qualityMonitorWorker.startWorker(6 * 60 * 60 * 1000); // Check quality every 6 hours
+// Start background workers (only in production or if explicitly enabled)
+if (process.env.ENABLE_WORKERS === 'true' || process.env.NODE_ENV === 'production') {
+    whatsappRetryWorker.startWorker(60000);          // Check queue every minute
+    sessionExpiryWorker.startWorker(5 * 60 * 1000);  // Check session expiry every 5 min
+    qualityMonitorWorker.startWorker(6 * 60 * 60 * 1000); // Check quality every 6 hours
+    logger.info('✅ Background workers started');
+} else {
+    logger.info('⏸️  Background workers disabled (set ENABLE_WORKERS=true to enable)');
+}
 
 // Trust proxy - Required for production deployment behind reverse proxy (Render, etc.)
 // Number 1 means trust the first proxy in front of the app

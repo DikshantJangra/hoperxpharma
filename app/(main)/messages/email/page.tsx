@@ -59,6 +59,25 @@ export default function EmailPage() {
     return () => clearTimeout(timer);
   }, []);
 
+  // Check for pre-filled email data from PO
+  useEffect(() => {
+    const composeData = sessionStorage.getItem('composeEmailData');
+    if (composeData) {
+      try {
+        const data = JSON.parse(composeData);
+        setToRecipients([{ email: data.to, name: data.to }]);
+        setSubject(data.subject || '');
+        setBody(data.body || '');
+        setIsComposeOpen(true);
+        
+        // Clear the data after loading
+        sessionStorage.removeItem('composeEmailData');
+      } catch (error) {
+        console.error('Failed to parse compose email data:', error);
+      }
+    }
+  }, []);
+
   // Check for OAuth callback params on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -374,6 +393,11 @@ export default function EmailPage() {
         isOpen={isComposeOpen}
         onClose={() => setIsComposeOpen(false)}
         accounts={emailAccounts}
+        initialData={{
+          to: toRecipients,
+          subject: subject,
+          body: body
+        }}
         onSend={async (data) => {
           // Map redesign data to existing send handler
           setToRecipients(data.to.map((t: any) => ({ email: t.email, name: t.name })));
