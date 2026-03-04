@@ -185,6 +185,36 @@ class DrugService {
         // Extract batchDetails if provided
         const { batchDetails, ...drugDataWithoutBatch } = drugData;
 
+        // Auto-set baseUnit if not provided, based on form type
+        if (!drugDataWithoutBatch.baseUnit && drugDataWithoutBatch.form) {
+            const form = (drugDataWithoutBatch.form || '').toLowerCase();
+            
+            if (form.includes('tablet') || form.includes('capsule')) {
+                drugDataWithoutBatch.baseUnit = 'tablet';
+            } else if (form.includes('syrup') || form.includes('suspension') || 
+                       form.includes('liquid') || form.includes('solution') || 
+                       form.includes('drop') || form.includes('injection')) {
+                drugDataWithoutBatch.baseUnit = 'ml';
+            } else if (form.includes('cream') || form.includes('ointment') || 
+                       form.includes('gel') || form.includes('paste') || 
+                       form.includes('lotion') || form.includes('powder')) {
+                drugDataWithoutBatch.baseUnit = 'gm';
+            } else if (form.includes('patch')) {
+                drugDataWithoutBatch.baseUnit = 'patch';
+            } else if (form.includes('suppository')) {
+                drugDataWithoutBatch.baseUnit = 'suppository';
+            } else if (form.includes('inhaler')) {
+                drugDataWithoutBatch.baseUnit = 'puff';
+            } else if (form.includes('pen')) {
+                drugDataWithoutBatch.baseUnit = 'unit';
+            } else {
+                // Default fallback
+                drugDataWithoutBatch.baseUnit = 'unit';
+            }
+            
+            logger.info(`Auto-set baseUnit to '${drugDataWithoutBatch.baseUnit}' for form '${drugDataWithoutBatch.form}'`);
+        }
+
         // If hsnCodeId is provided, fetch and populate tax rate from HSN code
         if (drugDataWithoutBatch.hsnCodeId) {
             const gstRepository = require('../../repositories/gstRepository');

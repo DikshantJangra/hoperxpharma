@@ -853,6 +853,7 @@ model InventoryBatch {
   quantityInStock          Int?
   mrp                      Decimal                   @db.Decimal(10, 2)
   purchasePrice            Decimal                   @db.Decimal(10, 2)
+  gstPercent               Decimal?                  @db.Decimal(5, 2)
   supplierId               String?
   location                 String?
   createdAt                DateTime                  @default(now())

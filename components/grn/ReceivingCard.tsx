@@ -83,7 +83,7 @@ export default function ReceivingCard({
     };
 
     const getPackUnit = () => {
-        let packUnit = item.unit || item.packUnit || 'strip';
+        let packUnit = item.unit || item.packUnit || 'Strip';
         const baseUnit = getBaseUnit();
         packUnit = packUnit.toLowerCase();
 
@@ -651,28 +651,14 @@ export default function ReceivingCard({
                                                     <span className="text-[10px] font-bold text-slate-800 uppercase tracking-widest">Setup</span>
                                                 </div>
 
-                                                <div className="space-y-1.5">
-                                                    <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">Unit</Label>
-                                                    <select
-                                                        value={split.unit || 'Unit'}
-                                                        onChange={(e) => updateSplit(idx, 'unit', e.target.value)}
-                                                        className="w-full h-10 px-3 text-sm font-semibold bg-slate-50 border border-slate-200 rounded-xl outline-none transition-all focus:bg-white focus:border-blue-500"
-                                                    >
-                                                        {['Box', 'Strip', 'Tablet', 'Capsule', 'Bottle', 'Unit'].map(u => (
-                                                            <option key={u} value={u}>{u}</option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-
-                                                <div className="space-y-1.5">
-                                                    <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">Pack Size</Label>
-                                                    <input
-                                                        type="number"
-                                                        value={split.packSize || ''}
-                                                        onChange={(e) => updateSplit(idx, 'packSize', e.target.value)}
-                                                        className="w-full h-10 px-3 text-sm font-semibold bg-slate-50 border border-slate-200 rounded-xl outline-none text-center focus:bg-white focus:border-blue-500"
-                                                        placeholder="10"
-                                                    />
+                                                <div className="col-span-2 space-y-1.5">
+                                                    <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">Pack</Label>
+                                                    <div className="text-sm font-medium text-slate-900">
+                                                        {split.unit || 'Strip'} of {split.packSize || 10}
+                                                    </div>
+                                                    <div className="text-[9px] text-slate-400 ml-1">
+                                                        {split.packSize || 10} {getBaseUnitForSplit()}s each {split.unit || 'Strip'}
+                                                    </div>
                                                 </div>
 
                                                 <div className="space-y-1.5 col-span-2">
@@ -917,32 +903,18 @@ export default function ReceivingCard({
                                         <Label className="text-[11px] font-semibold text-gray-400 uppercase tracking-widest">Inventory Setup</Label>
 
                                         <div className="grid grid-cols-12 gap-5 items-end">
-                                            <div className="col-span-4 space-y-1.5">
-                                                <Label className="text-xs font-semibold text-gray-700">Packaging Unit</Label>
-                                                <select
-                                                    value={item.unit || item.packUnit || 'Strip'}
-                                                    onChange={(e) => handleFieldChange('unit', e.target.value)}
-                                                    className="w-full h-10 px-3 text-sm font-semibold bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none"
-                                                >
-                                                    {['Box', 'Strip', 'Tablet', 'Capsule', 'Bottle', 'Unit'].map(u => (
-                                                        <option key={u} value={u}>{u}</option>
-                                                    ))}
-                                                </select>
-                                            </div>
-
-                                            <div className="col-span-2 space-y-1.5">
-                                                <Label className="text-xs font-semibold text-gray-700 text-center">Pack Size</Label>
-                                                <input
-                                                    type="number"
-                                                    value={item.packSize || ''}
-                                                    onChange={(e) => handleFieldChange('packSize', e.target.value)}
-                                                    className="w-full h-10 px-3 text-sm font-semibold bg-white border border-gray-200 rounded-xl text-center focus:border-blue-500 outline-none"
-                                                    placeholder="10"
-                                                />
+                                            <div className="col-span-6 space-y-1.5">
+                                                <Label className="text-xs font-semibold text-gray-400 uppercase tracking-widest">Pack</Label>
+                                                <div className="text-sm font-medium text-gray-900">
+                                                    {item.unit || item.packUnit || 'Strip'} of {item.packSize || 10} {getBaseUnit()}s
+                                                </div>
+                                                <div className="text-[10px] text-gray-400 mt-0.5">
+                                                    {item.packSize || 10} {getBaseUnit()}s each {item.unit || item.packUnit || 'Strip'}
+                                                </div>
                                             </div>
 
                                             <div className="col-span-3 space-y-1.5">
-                                                <Label className="text-xs font-semibold text-gray-700">Quantity ({getPackUnit()}{item.receivedQty !== 1 ? 's' : ''})</Label>
+                                                <Label className="text-xs font-semibold text-gray-700">Quantity of {getPackUnit()}{item.receivedQty !== 1 ? 's' : ''}</Label>
                                                 <input
                                                     type="number"
                                                     value={item.receivedQty || ''}
@@ -953,7 +925,7 @@ export default function ReceivingCard({
                                             </div>
 
                                             <div className="col-span-3 space-y-1.5">
-                                                <Label className="text-xs font-semibold text-emerald-600">Free / Sample</Label>
+                                                <Label className="text-xs font-semibold text-emerald-600">Free Quantity</Label>
                                                 <input
                                                     type="number"
                                                     value={item.freeQty || ''}

@@ -3,8 +3,12 @@ const drugService = require('../../services/drugService');
 const ApiError = require('../../utils/ApiError');
 const prisma = require('../../db/prisma');
 const { authenticate } = require('../../middlewares/auth');
+const drugSyncRoutes = require('./drugSync.routes');
 
 const router = express.Router();
+
+// Mount sync routes
+router.use('/', drugSyncRoutes);
 
 /**
  * GET /api/v1/drugs/search

@@ -25,6 +25,27 @@ class GRNCompletionService {
      * Complete a GRN - Main orchestration method
      */
     async complete(grnId, status, userId) {
+        // IDEMPOTENCY CHECK: If GRN is already completed, return it instead of failing
+        const existingGrn = await this.prisma.goodsReceivedNote.findUnique({
+            where: { id: grnId },
+            include: {
+                items: {
+                    include: { children: true }
+                },
+                po: true
+            }
+        });
+
+        if (!existingGrn) {
+            throw new Error('GRN not found');
+        }
+
+        // If already completed, return success (idempotent operation)
+        if (existingGrn.status === 'COMPLETED' || existingGrn.status === 'RECEIVED') {
+            logger.info(`GRN ${existingGrn.grnNumber} already completed - returning existing record (idempotent)`);
+            return existingGrn;
+        }
+
         return await this.prisma.$transaction(async (tx) => {
             // 1. Load and validate GRN
             const grn = await this._loadAndValidateGRN(grnId, tx);
@@ -51,8 +72,8 @@ class GRNCompletionService {
 
             return completedGRN;
         }, {
-            maxWait: 10000,
-            timeout: 15000
+            maxWait: 20000,  // Increased from 10s to 20s
+            timeout: 60000   // Increased from 15s to 60s
         });
     }
 
@@ -173,12 +194,12 @@ class GRNCompletionService {
             return item.isSplit ? (item.children || []) : [item];
         });
 
-        // Validate: No TBD batches
-        const tbdItems = allItems.filter(item => item.batchNumber === 'TBD');
-        if (tbdItems.length > 0) {
+        // Validate: No empty or TBD batches
+        const invalidBatchItems = allItems.filter(item => !item.batchNumber || item.batchNumber === 'TBD' || item.batchNumber.trim() === '');
+        if (invalidBatchItems.length > 0) {
             throw new Error(
-                `Cannot complete GRN: ${tbdItems.length} item(s) still have batch number "TBD". ` +
-                `Please update all batch numbers before completing.`
+                `Cannot complete GRN: ${invalidBatchItems.length} item(s) have missing batch numbers. ` +
+                `Please enter batch numbers for all items before completing.`
             );
         }
 
@@ -195,28 +216,22 @@ class GRNCompletionService {
      * Create  or update a single inventory batch
      */
     async _createInventoryBatch(item, grn, totalQty, userId, tx) {
-        // Calculate base unit quantity with unit conversion
-        let baseUnitQty = totalQty;
-        let receivedUnit = 'unit';
-        let receivedQuantity = totalQty;
+        // CRITICAL: totalQty is ALREADY in base units from the database
+        // GRN items are stored with receivedQty/freeQty in BASE UNITS (tablets/ml/gm)
+        // DO NOT multiply by packSize again - that causes 21x multiplication bugs!
+        
+        const baseUnitQty = totalQty; // Already in base units
+        const packUnit = item.packUnit || grn.po?.items?.find(pi => pi.id === item.poItemId)?.packUnit || 'unit';
+        const packSize = item.packSize || grn.po?.items?.find(pi => pi.id === item.poItemId)?.packSize || 1;
+        
+        // Calculate how many packs this represents (for display/tracking)
+        const receivedQuantity = Math.round(totalQty / packSize);
 
-        try {
-            const grnUnitHelper = require('../../repositories/grnUnitConversionHelper');
-            const packUnit = item.packUnit || grn.po?.items?.find(pi => pi.id === item.poItemId)?.packUnit || 'unit';
-            const packSize = item.packSize || grn.po?.items?.find(pi => pi.id === item.poItemId)?.packSize || 1;
+        logger.info(`Creating inventory batch: ${totalQty} base units (${receivedQuantity} ${packUnit}) for batch ${item.batchNumber}`);
 
-            const conversion = await grnUnitHelper.calculateBaseUnitQty(
-                { drugId: item.drugId, receivedQty: item.receivedQty, freeQty: item.freeQty },
-                packUnit,
-                packSize
-            );
-
-            baseUnitQty = conversion.baseUnitQty;
-            receivedUnit = conversion.receivedUnit;
-            receivedQuantity = conversion.receivedQuantity;
-        } catch (error) {
-            logger.warn(`Unit conversion failed for batch ${item.batchNumber}, using 1:1:`, error.message);
-        }
+        // Calculate purchase price per base unit for accurate inventory value math
+        // Inventory math uses: baseUnitQuantity * purchasePrice
+        const purchasePricePerBaseUnit = item.unitPrice; // Already per base unit
 
         // Upsert batch
         const batch = await tx.inventoryBatch.upsert({
@@ -230,9 +245,13 @@ class GRNCompletionService {
             update: {
                 baseUnitQuantity: { increment: baseUnitQty },
                 mrp: item.mrp,
-                purchasePrice: item.unitPrice,
+                purchasePrice: purchasePricePerBaseUnit,
+                gstPercent: item.gstPercent,
                 location: item.location || undefined,
-                manufacturerBarcode: item.manufacturerBarcode || undefined
+                manufacturerBarcode: item.manufacturerBarcode || undefined,
+                // Update pack configuration if provided
+                receivedUnit: packUnit,
+                tabletsPerStrip: packSize
             },
             create: {
                 storeId: grn.storeId,
@@ -241,10 +260,12 @@ class GRNCompletionService {
                 expiryDate: item.expiryDate,
                 baseUnitQuantity: baseUnitQty,
                 baseUnitReserved: 0,
-                receivedUnit,
-                receivedQuantity,
+                receivedUnit: packUnit,
+                receivedQuantity: receivedQuantity,
+                tabletsPerStrip: packSize,
                 mrp: item.mrp,
-                purchasePrice: item.unitPrice,
+                purchasePrice: purchasePricePerBaseUnit,
+                gstPercent: item.gstPercent,
                 supplierId: grn.supplierId,
                 location: item.location || null,
                 manufacturerBarcode: item.manufacturerBarcode || null
@@ -261,9 +282,9 @@ class GRNCompletionService {
             data: {
                 batchId: batch.id,
                 movementType: 'IN',
-                quantity: totalQty,
-                baseUnitQuantity: baseUnitQty,
-                movementUnit: receivedUnit,
+                quantity: receivedQuantity, // Quantity in packs
+                baseUnitQuantity: baseUnitQty, // Quantity in base units (tablets/ml/gm)
+                movementUnit: packUnit,
                 originalQuantity: receivedQuantity,
                 reason: `GRN ${grn.grnNumber}`,
                 referenceType: 'grn',

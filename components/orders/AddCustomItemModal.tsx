@@ -54,7 +54,7 @@ export default function AddCustomItemModal({ isOpen, onClose, onAdd, initialName
                 packUnit: newDrug.defaultUnit || formData.packUnit,
                 unit: (newDrug.defaultUnit || formData.packUnit).toLowerCase(),
                 price: Number(formData.price),
-                gstPercent: Number(newDrug.gstRate || formData.gstPercent),
+                gstPercent: newDrug.gstRate !== undefined && newDrug.gstRate !== null ? Number(newDrug.gstRate) : Number(formData.gstPercent),
                 currentStock: 0,
                 isCustom: false // It is now a real persisted drug
             });

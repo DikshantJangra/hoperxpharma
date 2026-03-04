@@ -206,7 +206,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
           supplierId: latestBatch?.supplierId || '',
           packUnit: drug.defaultUnit || latestBatch?.receivedUnit || 'Strip',
           packSize: latestBatch?.tabletsPerStrip || 1,
-          gstRate: drug.gstRate || 12,
+          gstRate: drug.gstRate !== undefined && drug.gstRate !== null ? drug.gstRate : 12,
           hsnCode: drug.hsnCode || ''
         };
       });
@@ -276,7 +276,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
       packSize: item.packSize ? Number(item.packSize) : 1,
       unit: 'strip',
       pricePerUnit: item.purchaseRate || 0,
-      gstPercent: item.gstRate || 12,
+      gstPercent: item.gstRate !== undefined && item.gstRate !== null ? item.gstRate : 12,
       discountPercent: 0,
       isGstInclusive: false
     });
@@ -297,7 +297,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
       packSize: item.packSize ? Number(item.packSize) : 1,
       unit: (item.packUnit || 'strip').toLowerCase(),
       pricePerUnit: item.lastPurchasePrice || 0,
-      gstPercent: item.gstRate || 12,
+      gstPercent: item.gstRate !== undefined && item.gstRate !== null ? item.gstRate : 12,
       discountPercent: 0,
       isGstInclusive: false,
       // Add reference info in notes for receiving process

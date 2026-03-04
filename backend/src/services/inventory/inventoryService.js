@@ -41,10 +41,26 @@ class InventoryService {
                     ? d.inventory.reduce((sum, batch) => sum + (batch.baseUnitQuantity || 0), 0)
                     : 0;
 
+                // CRITICAL FIX: Calculate GST from actual inventory batches, not drug master
+                // Use the most recent batch's GST or fallback to drug master
+                let actualGstRate = d.gstRate ? Number(d.gstRate) : 0;
+                if (d.inventory && d.inventory.length > 0) {
+                    // Find the most recent batch with GST data
+                    const batchWithGst = d.inventory
+                        .filter(b => b.gstPercent !== null && b.gstPercent !== undefined)
+                        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+                    
+                    if (batchWithGst) {
+                        actualGstRate = Number(batchWithGst.gstPercent);
+                    }
+                }
+
                 // Return raw Prisma data with stock calculation
                 // IMPORTANT: Frontend expects these exact fields
+                // CRITICAL: Convert Decimal types to numbers for JSON serialization
                 return {
                     ...d,
+                    gstRate: actualGstRate,
                     totalStock,
                     batches: d.inventory || [],
                     batchCount: d.inventory ? d.inventory.length : 0
@@ -62,8 +78,21 @@ class InventoryService {
                     ? d.inventory.reduce((sum, batch) => sum + (batch.baseUnitQuantity || 0), 0)
                     : 0;
 
+                // CRITICAL FIX: Calculate GST from actual inventory batches
+                let actualGstRate = d.gstRate ? Number(d.gstRate) : 0;
+                if (d.inventory && d.inventory.length > 0) {
+                    const batchWithGst = d.inventory
+                        .filter(b => b.gstPercent !== null && b.gstPercent !== undefined)
+                        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0];
+                    
+                    if (batchWithGst) {
+                        actualGstRate = Number(batchWithGst.gstPercent);
+                    }
+                }
+
                 return {
                     ...d,
+                    gstRate: actualGstRate,
                     totalStock,
                     batches: d.inventory || []
                 };
@@ -430,15 +459,50 @@ class InventoryService {
             throw ApiError.notFound('Batch not found');
         }
 
-        const batch = Batch.fromPrisma(existing);
-
-        // Apply updates (carefully - some fields shouldn't change)
-        if (updates.location) batch.location = updates.location;
-        if (updates.mrp) batch.sellingPrice = new Money(updates.mrp);
-        if (updates.costPrice) batch.costPrice = new Money(updates.costPrice);
+        // Build update object with all allowed fields
+        const updateData = {};
+        
+        // Location
+        if (updates.location !== undefined) {
+            updateData.location = updates.location;
+        }
+        
+        // Pricing
+        if (updates.mrp !== undefined) {
+            updateData.mrp = updates.mrp;
+        }
+        if (updates.purchasePrice !== undefined) {
+            updateData.purchasePrice = updates.purchasePrice;
+        }
+        if (updates.costPrice !== undefined) {
+            updateData.purchasePrice = updates.costPrice; // Map costPrice to purchasePrice
+        }
+        
+        // Expiry
+        if (updates.expiryDate !== undefined) {
+            updateData.expiryDate = updates.expiryDate;
+        }
+        
+        // Pack configuration
+        if (updates.receivedUnit !== undefined) {
+            updateData.receivedUnit = updates.receivedUnit;
+        }
+        if (updates.tabletsPerStrip !== undefined) {
+            updateData.tabletsPerStrip = updates.tabletsPerStrip;
+        }
+        
+        // Supplier
+        if (updates.supplierId !== undefined) {
+            updateData.supplierId = updates.supplierId;
+        }
+        
+        // Barcode
+        if (updates.manufacturerBarcode !== undefined) {
+            updateData.manufacturerBarcode = updates.manufacturerBarcode;
+        }
 
         // Persist
-        const updated = await inventoryRepository.updateBatch(id, batch.toPrisma());
+        const updated = await inventoryRepository.updateBatch(id, updateData);
 
         // CQRS: Emit event for read-model synchronization
         eventBus.emitEvent(INVENTORY_EVENTS.BATCH_UPDATED, {

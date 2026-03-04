@@ -8,7 +8,7 @@
  */
 
 import Dexie, { Table } from 'dexie';
-import { apiClient } from '@/lib/api-client';
+import { medicineSyncApi, MedicineUpdate } from '@/lib/api/medicineSync';
 
 // Type definitions
 interface CachedMedicine {
@@ -208,6 +208,102 @@ class MedicineCacheService {
         } catch (error) {
             console.error('Failed to get medicine from cache:', error);
             return null;
+        }
+    }
+
+    /**
+     * Sync updates from server
+     * Fetches medicines created/updated since last sync
+     */
+    async syncUpdates(): Promise<{ added: number; updated: number; deleted: number }> {
+        try {
+            // Get last sync time
+            const lastSyncMeta = await db.metadata.get('lastSync');
+            const lastSync = lastSyncMeta?.value ? new Date(lastSyncMeta.value) : undefined;
+
+            // Fetch updates from server
+            const updates = await medicineSyncApi.getUpdates(lastSync);
+
+            let added = 0;
+            let updated = 0;
+            let deleted = 0;
+
+            // Apply updates to cache
+            for (const update of updates) {
+                if (update.action === 'deleted') {
+                    await db.medicines.delete(update.id);
+                    deleted++;
+                } else {
+                    const existing = await db.medicines.get(update.id);
+                    if (existing) {
+                        await db.medicines.put({
+                            id: update.id,
+                            name: update.name,
+                            genericName: update.genericName,
+                            strength: update.strength,
+                            form: update.form,
+                            manufacturerName: update.manufacturerName,
+                            compositionText: update.compositionText,
+                            primaryBarcode: update.primaryBarcode,
+                            packSize: update.packSize,
+                            schedule: update.schedule,
+                            requiresPrescription: update.requiresPrescription,
+                            usageCount: update.usageCount
+                        });
+                        updated++;
+                    } else {
+                        await db.medicines.add({
+                            id: update.id,
+                            name: update.name,
+                            genericName: update.genericName,
+                            strength: update.strength,
+                            form: update.form,
+                            manufacturerName: update.manufacturerName,
+                            compositionText: update.compositionText,
+                            primaryBarcode: update.primaryBarcode,
+                            packSize: update.packSize,
+                            schedule: update.schedule,
+                            requiresPrescription: update.requiresPrescription,
+                            usageCount: update.usageCount
+                        });
+                        added++;
+                    }
+                }
+            }
+
+            // Update last sync time
+            await db.metadata.put({
+                key: 'lastSync',
+                value: new Date().toISOString(),
+                updatedAt: new Date()
+            });
+
+            console.log(`🔄 Sync complete: ${added} added, ${updated} updated, ${deleted} deleted`);
+
+            return { added, updated, deleted };
+        } catch (error) {
+            console.error('Failed to sync updates:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Check if updates are available
+     */
+    async checkForUpdates(): Promise<{ hasUpdates: boolean; count: number }> {
+        try {
+            const lastSyncMeta = await db.metadata.get('lastSync');
+            const lastSync = lastSyncMeta?.value ? new Date(lastSyncMeta.value) : undefined;
+
+            const count = await medicineSyncApi.getUpdateCount(lastSync);
+
+            return {
+                hasUpdates: count > 0,
+                count
+            };
+        } catch (error) {
+            console.error('Failed to check for updates:', error);
+            return { hasUpdates: false, count: 0 };
         }
     }
 }

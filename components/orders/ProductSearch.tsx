@@ -58,7 +58,27 @@ export default function ProductSearch({ onSelect, onCancel, supplier }: ProductS
       // Map drug data to Product format
       const mappedProducts: Product[] = drugs.map((drug: any) => ({
         id: drug.id,
-        name: `${drug.name}${drug.strength ? ` ${drug.strength}` : ''}${drug.form ? ` ${drug.form}` : ''}`,
+        name: (() => {
+          // Build name intelligently to avoid duplication
+          let name = drug.name || '';
+          
+          // Add strength if present and not already in name
+          if (drug.strength && !name.toLowerCase().includes(drug.strength.toLowerCase())) {
+            name += ` ${drug.strength}`;
+          }
+          
+          // Add form if present and not already at the end of name
+          if (drug.form) {
+            const nameLower = name.toLowerCase().trim();
+            const formLower = drug.form.toLowerCase().trim();
+            
+            if (!nameLower.endsWith(formLower)) {
+              name += ` ${drug.form}`;
+            }
+          }
+          
+          return name.trim();
+        })(),
         sku: drug.id, // Using ID as SKU for now
         packUnit: drug.defaultUnit || 'Strip',
         packSize: 10, // Default pack size

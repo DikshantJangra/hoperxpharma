@@ -80,9 +80,7 @@ export default function AddCustomItemInline({
     defaultUnit: initialData?.defaultUnit || "Strip",
     innerUnit: initialData?.innerUnit || "Tablet",
     requiresPrescription: initialData?.requiresPrescription || false,
-    lowStockThreshold: initialData?.lowStockThreshold || 10,
     packSize: initialData?.packSize || 10, // Units per defaultUnit (e.g. 10 tablets per strip)
-    secondaryPackSize: initialData?.secondaryPackSize || 10, // Only used if defaultUnit is Box/Carton
     price: initialData?.price || 0,
   });
 
@@ -99,13 +97,12 @@ export default function AddCustomItemInline({
   const [suggestions, setSuggestions] = useState<SuggestedSalt[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
+  // Simplified unit options - 2-level packaging only (Strip/Bottle → Base Units)
   const allUnitOptions = [
     "Strip",
     "Tablet",
     "Capsule",
     "Bottle",
-    "Box",
-    "Carton",
     "Tube",
     "Vial",
     "Sachet",
@@ -113,8 +110,6 @@ export default function AddCustomItemInline({
     "Syringe",
     "Inhaler",
     "Jar",
-    "Can",
-    "Kit",
     "Packet",
     "Unit",
     "Piece",
@@ -123,12 +118,13 @@ export default function AddCustomItemInline({
     "Pen",
   ];
 
+  // Simplified unit options based on form - 2-level packaging only
   const unitOptions = useMemo(() => {
     const form = (formData.form || "").toLowerCase();
     if (form.includes("tablet"))
-      return ["Strip", "Tablet", "Box", "Carton", "Bottle", "Jar", "Packet"];
+      return ["Strip", "Tablet", "Bottle", "Jar", "Packet"];
     if (form.includes("capsule"))
-      return ["Strip", "Capsule", "Box", "Carton", "Bottle", "Jar", "Packet"];
+      return ["Strip", "Capsule", "Bottle", "Jar", "Packet"];
     if (
       form.includes("syrup") ||
       form.includes("liquid") ||
@@ -136,13 +132,13 @@ export default function AddCustomItemInline({
       form.includes("solution") ||
       form.includes("drop")
     )
-      return ["Bottle", "Box", "Carton"];
+      return ["Bottle"];
     if (
       form.includes("injection") ||
       form.includes("ampoule") ||
       form.includes("vial")
     )
-      return ["Vial", "Ampoule", "Syringe", "Box", "Carton"];
+      return ["Vial", "Ampoule", "Syringe"];
     if (
       form.includes("cream") ||
       form.includes("ointment") ||
@@ -150,19 +146,19 @@ export default function AddCustomItemInline({
       form.includes("paste") ||
       form.includes("lotion")
     )
-      return ["Tube", "Jar", "Box", "Carton"];
+      return ["Tube", "Jar"];
     if (form.includes("spray") || form.includes("inhaler"))
-      return ["Inhaler", "Bottle", "Box", "Carton"];
+      return ["Inhaler", "Bottle"];
     if (
       form.includes("powder") ||
       form.includes("granule") ||
       form.includes("sachet")
     )
-      return ["Sachet", "Bottle", "Box", "Carton", "Packet", "Jar"];
-    if (form.includes("patch")) return ["Patch", "Box", "Carton", "Packet"];
+      return ["Sachet", "Bottle", "Packet", "Jar"];
+    if (form.includes("patch")) return ["Patch", "Packet"];
     if (form.includes("suppository"))
-      return ["Suppository", "Strip", "Box", "Carton"];
-    if (form.includes("pen")) return ["Pen", "Box", "Carton"];
+      return ["Suppository", "Strip"];
+    if (form.includes("pen")) return ["Pen"];
     return allUnitOptions;
   }, [formData.form]);
 
@@ -197,15 +193,11 @@ export default function AddCustomItemInline({
         "Inhaler",
         "Syringe",
       ].includes(intellDefault);
-      const isBulkWrap = ["Box", "Carton", "Pack", "Kit"].includes(
-        intellDefault,
-      );
 
       setFormData((p) => ({
         ...p,
         defaultUnit: intellDefault,
         packSize: isBaseUnitItem ? 1 : p.packSize,
-        secondaryPackSize: isBulkWrap ? p.secondaryPackSize : 1,
       }));
     }
   }, [unitOptions, formData.defaultUnit, formData.form]);
@@ -426,14 +418,34 @@ export default function AddCustomItemInline({
 
       console.log('✅ Custom medicine added to local cache:', newDrug.name);
 
+      // Create consistent display name: name + strength + form (matching catalogue display)
+      // Check if name already ends with form to avoid duplication
+      let displayName = newDrug.name || '';
+      
+      // Add strength if present and not already in name
+      if (formData.strength && !displayName.toLowerCase().includes(formData.strength.toLowerCase())) {
+        displayName += ` ${formData.strength}`;
+      }
+      
+      // Add form if present and not already at the end of name
+      if (formData.form) {
+        const nameLower = displayName.toLowerCase().trim();
+        const formLower = formData.form.toLowerCase().trim();
+        
+        // Only add form if it's not already at the end of the name
+        if (!nameLower.endsWith(formLower)) {
+          displayName += ` ${formData.form}`;
+        }
+      }
+
       onAdd({
         drugId: newDrug.id,
-        description: newDrug.name,
+        description: displayName.trim(),
         packSize: Number(formData.packSize),
         packUnit: newDrug.defaultUnit || formData.defaultUnit,
         unit: (newDrug.defaultUnit || formData.defaultUnit).toLowerCase(),
         pricePerUnit: Number(formData.price),
-        gstPercent: normalizeGSTRate(newDrug.gstRate || formData.gstRate),
+        gstPercent: normalizeGSTRate(newDrug.gstRate !== undefined && newDrug.gstRate !== null ? newDrug.gstRate : formData.gstRate),
         qty: 1,
         discountPercent: 0,
       });
@@ -445,10 +457,6 @@ export default function AddCustomItemInline({
       setIsSubmitting(false);
     }
   };
-
-  const isBulkMode = ["Box", "Carton", "Pack", "Kit"].includes(
-    formData.defaultUnit,
-  );
 
   return (
     <form
@@ -516,12 +524,46 @@ export default function AddCustomItemInline({
                   type="text"
                   required
                   value={formData.name}
-                  onChange={(e) =>
-                    setFormData({ ...formData, name: e.target.value })
-                  }
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setFormData({ ...formData, name: value });
+                    
+                    // Auto-detect if user is pasting full name with form/manufacturer
+                    // Pattern: "Name - Form - Manufacturer" or "Name Form Manufacturer"
+                    if (value.includes(' - ') || (value.split(' ').length > 3 && !formData.manufacturer)) {
+                      const parts = value.split(' - ').map(p => p.trim());
+                      if (parts.length >= 2) {
+                        // Likely format: "MOVICOL - Tablet - Win-Medicare+"
+                        const commonForms = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Cream', 'Ointment', 'Gel', 'Drops', 'Suspension'];
+                        const detectedForm = parts.find(p => commonForms.some(f => p.toLowerCase().includes(f.toLowerCase())));
+                        
+                        if (detectedForm && parts.length >= 3) {
+                          // Extract components
+                          const nameIndex = parts.indexOf(detectedForm) - 1;
+                          const manufacturerIndex = parts.indexOf(detectedForm) + 1;
+                          
+                          if (nameIndex >= 0 && manufacturerIndex < parts.length) {
+                            setTimeout(() => {
+                              setFormData(prev => ({
+                                ...prev,
+                                name: parts.slice(0, nameIndex + 1).join(' - '),
+                                form: detectedForm,
+                                manufacturer: parts.slice(manufacturerIndex).join(' - ')
+                              }));
+                              toast.info('Auto-separated name, form, and manufacturer');
+                            }, 100);
+                          }
+                        }
+                      }
+                    }
+                  }}
                   className="w-full px-4 py-2.5 text-base border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none transition-all font-bold text-gray-800 placeholder:text-gray-300"
                   placeholder="e.g. Augmentin 625 Duo"
                 />
+                <p className="text-[10px] text-amber-600 mt-1 flex items-start gap-1">
+                  <HiOutlineInformationCircle className="w-3 h-3 mt-0.5 flex-shrink-0" />
+                  <span>Enter ONLY the medicine name. Form (Tablet/Syrup) and Manufacturer go in separate fields below.</span>
+                </p>
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1.5">
@@ -640,13 +682,9 @@ export default function AddCustomItemInline({
                   Defaults
                 </h5>
                 <div className="bg-emerald-100 px-2 py-0.5 rounded-full text-[9px] font-black text-emerald-700">
-                  {["Box", "Carton", "Pack", "Kit"].includes(
-                    formData.defaultUnit,
-                  )
-                    ? "3-LEVEL PACKAGING"
-                    : ["Strip", "Bottle", "Tube"].includes(formData.defaultUnit)
-                      ? "2-LEVEL PACKAGING"
-                      : "BASE UNIT ONLY"}
+                  {["Strip", "Bottle", "Tube"].includes(formData.defaultUnit)
+                    ? "2-LEVEL PACKAGING"
+                    : "BASE UNIT ONLY"}
                 </div>
               </div>
 
@@ -677,14 +715,6 @@ export default function AddCustomItemInline({
                         defaultUnit: val,
                         // Reset sizes to 1 if it's a base unit
                         packSize: isBaseUnit ? 1 : p.packSize,
-                        secondaryPackSize: [
-                          "Box",
-                          "Carton",
-                          "Pack",
-                          "Kit",
-                        ].includes(val)
-                          ? p.secondaryPackSize
-                          : 1,
                       }));
                     }}
                     className="w-full h-11 px-4 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm"
@@ -695,18 +725,18 @@ export default function AddCustomItemInline({
                       </option>
                     ))}
                   </select>
+                  <p className="text-[9px] text-gray-500 mt-1">
+                    For tablets/capsules, select "Strip" (not "Tablet"). For liquids, select "Bottle".
+                  </p>
                 </div>
 
                 {(() => {
                   const form = formData.form?.toLowerCase() || "";
 
-                  const isBulk = ["Box", "Carton", "Pack", "Kit"].includes(
-                    formData.defaultUnit,
-                  );
                   const isMedium = ["Strip", "Bottle", "Tube"].includes(
                     formData.defaultUnit,
                   );
-                  const isBaseUnit = !isBulk && !isMedium;
+                  const isBaseUnit = !isMedium;
 
                   let baseUnitLabel = "Units";
                   if (isBaseUnit) {
@@ -750,55 +780,25 @@ export default function AddCustomItemInline({
                   }
 
                   return (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="space-y-1.5 flex-1">
-                        <label className="block text-[10px] font-bold text-gray-600 uppercase tracking-tighter leading-tight">
-                          {isBulk
-                            ? `${formData.defaultUnit} contains how many Strips/Bottles?`
-                            : `${formData.defaultUnit} contains how many ${baseUnitLabel}?`}
-                        </label>
-                        <div className="relative">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            value={formData.packSize}
-                            onChange={(e) =>
-                              handleNumberInput("packSize", e.target.value)
-                            }
-                            className="w-full pl-4 pr-12 h-11 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm"
-                          />
-                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-gray-400 uppercase">
-                            {isBulk ? "INNER" : "BASE"}
-                          </span>
-                        </div>
+                    <div className="space-y-1.5">
+                      <label className="block text-[10px] font-bold text-gray-600 uppercase tracking-tighter leading-tight">
+                        {`${formData.defaultUnit} contains how many ${baseUnitLabel}?`}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          value={formData.packSize}
+                          onChange={(e) =>
+                            handleNumberInput("packSize", e.target.value)
+                          }
+                          className="w-full pl-4 pr-12 h-11 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-gray-400 uppercase">
+                          BASE
+                        </span>
                       </div>
-
-                      {isBulk && (
-                        <div className="space-y-1.5 flex-1 animate-in slide-in-from-right-4 duration-300">
-                          <label className="block text-[10px] font-bold text-gray-600 uppercase tracking-tighter leading-tight">
-                            Inner Unit contains how many {baseUnitLabel}?
-                          </label>
-                          <div className="relative">
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              value={formData.secondaryPackSize}
-                              onChange={(e) =>
-                                handleNumberInput(
-                                  "secondaryPackSize",
-                                  e.target.value,
-                                )
-                              }
-                              className="w-full pl-4 pr-12 h-11 border border-gray-200 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none font-bold text-sm"
-                            />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-extrabold text-gray-400">
-                              BASE
-                            </span>
-                          </div>
-                        </div>
-                      )}
                     </div>
                   );
                 })()}
@@ -807,13 +807,10 @@ export default function AddCustomItemInline({
               {/* Inventory Calculation Preview */}
               {(() => {
                 const form = formData.form?.toLowerCase() || "";
-                const isBulk = ["Box", "Carton", "Pack", "Kit"].includes(
-                  formData.defaultUnit,
-                );
                 const isMedium = ["Strip", "Bottle", "Tube"].includes(
                   formData.defaultUnit,
                 );
-                const isBaseUnit = !isBulk && !isMedium;
+                const isBaseUnit = !isMedium;
 
                 let baseUnitLabel = "Units";
                 if (isBaseUnit) {
@@ -853,10 +850,7 @@ export default function AddCustomItemInline({
                       </span>
                       <span className="text-[10px] font-bold text-emerald-600 bg-white px-2 py-0.5 rounded-lg border border-emerald-100 shadow-sm uppercase">
                         Total:{" "}
-                        {isBaseUnit
-                          ? 1
-                          : formData.packSize *
-                          (isBulk ? formData.secondaryPackSize : 1)}{" "}
+                        {isBaseUnit ? 1 : formData.packSize}{" "}
                         {baseUnitLabel}
                       </span>
                     </div>
@@ -872,16 +866,7 @@ export default function AddCustomItemInline({
                           <span className="text-[10px] text-emerald-500 font-medium">
                             x
                           </span>
-                          <span>{isBulk ? "Inner Units" : baseUnitLabel}</span>
-                        </>
-                      )}
-                      {isBulk && (
-                        <>
-                          <HiOutlineCheck className="w-3 h-3 text-emerald-400 ml-1" />
-                          <span>{formData.secondaryPackSize || 0}</span>
-                          <span className="text-[10px] text-emerald-500 font-medium">
-                            {baseUnitLabel}/Unit
-                          </span>
+                          <span>{baseUnitLabel}</span>
                         </>
                       )}
                     </div>
@@ -956,11 +941,12 @@ export default function AddCustomItemInline({
                       </label>
                       <input
                         type="number"
+                        step="0.001"
                         min="0"
                         value={salt.strengthValue || ""}
                         onChange={(e) =>
                           updateSalt(salt.id, {
-                            strengthValue: parseFloat(e.target.value) || 0,
+                            strengthValue: parseFloat(e.target.value) || null,
                           })
                         }
                         className="w-full px-2 py-1.5 text-[11px] border border-gray-200 rounded-lg focus:ring-1 focus:ring-emerald-500 outline-none bg-white"
@@ -1090,25 +1076,8 @@ export default function AddCustomItemInline({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-5 pt-2">
-              <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold opacity-80 uppercase tracking-widest">
-                  Low Stock Level
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={formData.lowStockThreshold}
-                  onChange={(e) =>
-                    handleNumberInput("lowStockThreshold", e.target.value)
-                  }
-                  onKeyDown={(e) => {
-                    if (e.key === "-" || e.key === "e") e.preventDefault();
-                  }}
-                  className="w-full px-4 py-2 bg-white/10 border border-white/20 rounded-xl outline-none font-bold text-sm text-white focus:bg-white focus:text-emerald-900 transition-all"
-                />
-              </div>
-              <div className="flex items-center gap-3 pt-4">
+            <div className="grid grid-cols-1 gap-5 pt-2">
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() =>

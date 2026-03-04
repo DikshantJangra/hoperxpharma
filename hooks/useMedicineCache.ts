@@ -168,6 +168,7 @@ export function useMedicineCache() {
     }, [cacheStatus.hasCache]);
 
     // Initialize - just load cache status, NO auto-download
+    // But DO start auto-sync interval
     useEffect(() => {
         const initialize = async () => {
             await refreshCacheStatus();
@@ -175,7 +176,24 @@ export function useMedicineCache() {
         };
 
         initialize();
-    }, []); // Run once on mount
+
+        // Auto-sync every 5 minutes
+        const syncInterval = setInterval(async () => {
+            try {
+                console.log('🔄 Auto-syncing medicine cache...');
+                const result = await medicineCacheService.syncUpdates();
+                
+                if (result.added > 0 || result.updated > 0 || result.deleted > 0) {
+                    await refreshCacheStatus();
+                    console.log(`✅ Auto-sync: ${result.added} added, ${result.updated} updated, ${result.deleted} deleted`);
+                }
+            } catch (error) {
+                console.error('Auto-sync failed:', error);
+            }
+        }, 5 * 60 * 1000); // 5 minutes
+
+        return () => clearInterval(syncInterval);
+    }, [refreshCacheStatus]); // Run once on mount
 
     return {
         cacheStatus,

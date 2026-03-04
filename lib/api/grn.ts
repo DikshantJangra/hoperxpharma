@@ -74,6 +74,7 @@ export const grnApi = {
 
     /**
      * Complete the GRN
+     * Uses extended timeout (90s) due to complex inventory operations
      */
     completeGRN: async (grnId: string, data: {
         supplierInvoiceNo?: string;
@@ -81,7 +82,10 @@ export const grnApi = {
         targetStatus?: 'COMPLETED' | 'PARTIALLY_RECEIVED';
         notes?: string;
     }) => {
-        return apiClient.post(`/grn/${grnId}/complete`, data);
+        // Use extended timeout for GRN completion (90 seconds)
+        return apiClient.post(`/grn/${grnId}/complete`, data, {
+            timeout: 90000 // 90 seconds for complex inventory operations
+        });
     },
 
     /**

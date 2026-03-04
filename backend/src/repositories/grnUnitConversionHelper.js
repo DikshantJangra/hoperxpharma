@@ -27,18 +27,15 @@ class GRNUnitConversionHelper {
         try {
             const totalReceivedQty = grnItem.receivedQty + grnItem.freeQty;
 
-            // Total items in parent units (e.g., total strips)
-            const totalInParentUnits = totalReceivedQty * packSize;
-
             // Convert to base units if conversion exists
             try {
                 const { baseQuantity, baseUnit } = await unitConversionService.convertToBaseUnits(
                     grnItem.drugId,
-                    totalInParentUnits,
+                    totalReceivedQty,
                     packUnit || 'unit'
                 );
 
-                logger.debug(`GRN Unit Conversion: ${totalReceivedQty} × ${packSize} ${packUnit} = ${baseQuantity} ${baseUnit}`, {
+                logger.debug(`GRN Unit Conversion: ${totalReceivedQty} ${packUnit} = ${baseQuantity} ${baseUnit}`, {
                     drugId: grnItem.drugId,
                     receivedQty: grnItem.receivedQty,
                     freeQty: grnItem.freeQty,
@@ -59,23 +56,10 @@ class GRNUnitConversionHelper {
                     error: conversionError.message
                 });
 
-                let fallbackBaseQty = totalInParentUnits;
-                try {
-                    const drug = await prisma.drug.findUnique({
-                        where: { id: grnItem.drugId },
-                        select: { baseUnit: true, displayUnit: true }
-                    });
+                // Use packSize as the fallback multiplier (e.g. 1 strip = 10 units)
+                let fallbackBaseQty = totalReceivedQty * packSize;
 
-                    if (drug && drug.displayUnit && drug.baseUnit) {
-                        // If displayUnit is strip and baseUnit is tablet, use standard 10:1 ratio
-                        if (drug.displayUnit.toLowerCase() === 'strip' && drug.baseUnit.toLowerCase() === 'tablet') {
-                            fallbackBaseQty = totalReceivedQty * 10;
-                            logger.info(`Fallback applied for ${grnItem.drugId}: ${totalReceivedQty} strips × 10 tablets/strip = ${fallbackBaseQty} tablets`);
-                        }
-                    }
-                } catch (dbError) {
-                    logger.warn(`Failed to lookup drug fallback: ${dbError.message}`);
-                }
+                logger.info(`Fallback conversion for ${grnItem.drugId}: ${totalReceivedQty} ${packUnit} × ${packSize} = ${fallbackBaseQty} base units`);
 
                 return {
                     baseUnitQty: fallbackBaseQty,

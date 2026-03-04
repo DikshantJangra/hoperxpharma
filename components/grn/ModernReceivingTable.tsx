@@ -51,11 +51,21 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
         poItems.find((pi: any) => pi.drugId === item.drugId) ||
         {};
 
-    const orderedQty =
-        Number(item.orderedQty ?? poItem.orderedQty ?? poItem.quantity ?? 0);
-    const prevReceivedQty = Number(item.poItem?.totalReceivedQty ?? 0);
-    const receivedQty = parseFloat(item.receivedQty) || 0;
-    const freeQty = parseFloat(item.freeQty) || 0;
+    // CRITICAL: orderedQty is in BASE UNITS (tablets/ml/gm) from PO
+    const orderedQty = Number(item.orderedQty ?? poItem.orderedQty ?? poItem.quantity ?? 0);
+    
+    // prevReceivedQty is also in BASE UNITS
+    const prevReceivedQty = Number(poItem?.receivedQty ?? 0);
+    
+    // receivedQty in the UI state is in PACKS (strips/boxes)
+    const receivedPacks = parseFloat(item.receivedQty) || 0;
+    const freePacks = parseFloat(item.freeQty) || 0;
+    
+    const packSize = parseFloat(item.packSize) || 1;
+    
+    // Convert packs to base units for calculations
+    const receivedUnits = receivedPacks * packSize;
+    const freeUnits = freePacks * packSize;
 
     const rawUnitPrice = parseFloat(item.unitPrice) || 0;
     const discountPercent = parseFloat(item.discountPercent) || 0;
@@ -70,13 +80,8 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
             ? rawUnitPrice / (1 + gstPercent / 100)
             : rawUnitPrice;
 
-    const packSize = parseFloat(item.packSize) || 1;
-    const receivedPacks = parseFloat(item.receivedQty) || 0; // The primary input is for packs
-    const totalReceivedUnits = receivedPacks * packSize;
-
-    // To make the formula additive: (Ex-Tax Gross) - (Ex-Tax Discount) + Tax = Total
-    // Gross = Number of Packs * Units per Pack * Price per Unit
-    const exTaxGross = totalReceivedUnits * baseUnitPrice;
+    // Financial calculations using base units
+    const exTaxGross = receivedUnits * baseUnitPrice;
     const exTaxDiscount = exTaxGross * (discountPercent / 100);
     const exTaxTaxable = exTaxGross - exTaxDiscount;
     const itemTax = exTaxTaxable * (gstPercent / 100);
@@ -85,22 +90,15 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
     // Round only for display-level numbers
     const round2 = (v: number) => Math.round(v * 100) / 100;
 
-    // orderedQty is total units from PO (e.g. 63)
-    // receivedQty is entered as packs (e.g. 3)
-    // totalReceivedUnits = receivedQty * packSize (already calculated above)
-    const totalFreeUnits = freeQty * packSize;
-
-    const remainingUnits = Math.max(
-        0,
-        orderedQty - (prevReceivedQty + totalReceivedUnits)
-    );
+    // Calculate remaining in base units
+    const remainingUnits = Math.max(0, orderedQty - (prevReceivedQty + receivedUnits));
 
     return {
         orderedQty,
         prevReceivedQty,
-        receivedQty: totalReceivedUnits, // Now returning total units for consistent comparison
+        receivedQty: receivedUnits, // Total units received
         receivedPacks,
-        freeQty: totalFreeUnits,
+        freeQty: freeUnits,
         remainingQty: remainingUnits,
         rawUnitPrice,
         baseUnitPrice: Math.round(baseUnitPrice * 10000) / 10000,

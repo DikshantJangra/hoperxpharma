@@ -82,9 +82,9 @@ export default function CompletionSummary({ grn, po, onConfirm, onCancel, saving
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col">
                 {/* Header */}
-                <div className="p-6 border-b border-gray-200">
+                <div className="p-6 border-b border-gray-200 flex-shrink-0">
                     <div className="flex items-center justify-between">
                         <h2 className="text-xl font-bold text-gray-900">Complete Receiving</h2>
                         <button
@@ -99,8 +99,8 @@ export default function CompletionSummary({ grn, po, onConfirm, onCancel, saving
                     </p>
                 </div>
 
-                {/* Content */}
-                <div className="p-6 space-y-6">
+                {/* Scrollable Content */}
+                <div className="p-6 space-y-6 overflow-y-auto flex-1">
                     {/* Inventory Update Summary */}
                     <div>
                         <h3 className="text-lg font-semibold text-gray-900 mb-3">Inventory Update</h3>
@@ -119,24 +119,31 @@ export default function CompletionSummary({ grn, po, onConfirm, onCancel, saving
                         </div>
 
                         <div className="mt-3 space-y-2">
-                            {actualBatches.map((item: any) => (
-                                <div key={item.id} className="flex items-center justify-between text-sm bg-gray-50 p-3 rounded">
-                                    <div>
-                                        <span className="font-medium">Batch {item.batchNumber}</span>
-                                        <span className="text-gray-500 ml-2">
-                                            Exp: {formatExpiryDate(item.expiryDate)}
-                                        </span>
-                                    </div>
-                                    <div className="text-gray-900">
-                                        {item.receivedQty + item.freeQty} units
-                                        {item.freeQty > 0 && (
-                                            <span className="text-emerald-600 ml-1">
-                                                (+{item.freeQty} free)
+                            {actualBatches.map((item: any) => {
+                                const packSize = Number(item.packSize) || 1;
+                                const receivedPacks = Number(item.receivedQty) || 0;
+                                const freePacks = Number(item.freeQty) || 0;
+                                const totalPacks = receivedPacks + freePacks;
+                                
+                                return (
+                                    <div key={item.id} className="flex items-center justify-between text-sm bg-gray-50 p-3 rounded">
+                                        <div>
+                                            <span className="font-medium">Batch {item.batchNumber}</span>
+                                            <span className="text-gray-500 ml-2">
+                                                Exp: {formatExpiryDate(item.expiryDate)}
                                             </span>
-                                        )}
+                                        </div>
+                                        <div className="text-gray-900">
+                                            {totalPacks} {item.packUnit || 'packs'}
+                                            {freePacks > 0 && (
+                                                <span className="text-emerald-600 ml-1">
+                                                    (+{freePacks} free)
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
-                                </div>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
 
@@ -199,8 +206,8 @@ export default function CompletionSummary({ grn, po, onConfirm, onCancel, saving
                     )}
                 </div>
 
-                {/* Footer */}
-                <div className="p-6 border-t border-gray-200 bg-gray-50">
+                {/* Footer - Fixed at bottom */}
+                <div className="p-6 border-t border-gray-200 bg-gray-50 flex-shrink-0">
                     <div className="flex items-center justify-end gap-3">
                         <button
                             onClick={onCancel}

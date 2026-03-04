@@ -143,26 +143,30 @@ class GRNService {
 
         const grnItems = po.items.map(poItem => {
             const latestBatch = batchMap[poItem.drugId];
+            const packSize = poItem.packSize || 1;
+            const remainingQty = poItem.quantity - (poItem.receivedQty || 0);
 
             return {
                 poItemId: poItem.id,
                 drugId: poItem.drugId,
                 orderedQty: poItem.quantity,
-                receivedQty: poItem.quantity - (poItem.receivedQty || 0), // Default to remaining qty
+                // GRN quantities should stay in higher units (packs/strips) to match PO rate/price
+                // This ensures "Purchase Rate" (unitPrice) correctly multiplies with quantity
+                receivedQty: remainingQty, // Keep in higher unit (packs/strips) as per PO
                 freeQty: 0,
                 rejectedQty: 0,
-                // SMART PRE-FILL: Use last known batch number if available, else 'TBD'
-                batchNumber: latestBatch ? latestBatch.batchNumber : 'TBD',
+                // Leave batch number empty - user MUST fill it (no TBD confusion)
+                batchNumber: latestBatch ? latestBatch.batchNumber : '',
                 expiryDate: null, // Empty - user will fill during receiving
-                mrp: poItem.drug?.mrp || 0, // Get from drug master or to be filled by user
+                mrp: latestBatch?.mrp || poItem.drug?.mrp || 0,
                 unitPrice: poItem.unitPrice,
-                discountPercent: poItem.discountPercent,
-                discountType: 'BEFORE_GST', // Default discount type
-                gstPercent: poItem.gstPercent,
+                discountPercent: poItem.discountPercent || 0,
+                discountType: poItem.discountType || 'BEFORE_GST',
+                gstPercent: poItem.gstPercent || 0,
                 isGstInclusive: poItem.isGstInclusive || false,
-                packUnit: poItem.packUnit || 'Strip', // NEW: Copy from PO
-                packSize: poItem.packSize || 1,      // NEW: Copy from PO
-                manufacturerBarcode: latestBatch ? latestBatch.manufacturerBarcode : null, // SMART PRE-FILL
+                packUnit: poItem.packUnit || 'Strip',
+                packSize: packSize,
+                manufacturerBarcode: latestBatch ? latestBatch.manufacturerBarcode : null,
                 lineTotal: 0 // Will be calculated
             };
         });
@@ -795,7 +799,7 @@ class GRNService {
             const isGstInclusive = item.isGstInclusive ?? false;
 
             const packSize = Number(item.packSize) || 1;
-            const totalUnits = receivedQty; // DB stores base units (tablets)
+            const totalUnits = receivedQty; // Stored in higher units (Packs/Strips) for rate consistency
 
             // If unit price is GST-inclusive, back-calculate the pre-GST price first
             const effectiveUnitPrice = isGstInclusive && gstPercent > 0

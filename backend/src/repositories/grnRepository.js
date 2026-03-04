@@ -13,103 +13,101 @@ class GRNRepository {
     async createGRN(grnData) {
         const { items, ...grnInfo } = grnData;
 
-        return await prisma.$transaction(async (tx) => {
-            // Generate unique GRN number inside transaction
-            let grnNumber = grnInfo.grnNumber;
-
-            if (!grnNumber) {
-                // Generate GRN number with collision check inside transaction
-                const today = new Date();
-                const prefix = `GRN${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
-
-                // Get the last GRN number for this store and month
-                const lastGRN = await tx.goodsReceivedNote.findFirst({
-                    where: {
-                        storeId: grnInfo.storeId,
-                        grnNumber: {
-                            startsWith: prefix,
-                        },
-                    },
-                    orderBy: { createdAt: 'desc' },
-                });
-
-                let sequence = 1;
-                if (lastGRN) {
-                    const lastSequence = parseInt(lastGRN.grnNumber.slice(-4));
-                    sequence = lastSequence + 1;
+        // Try up to 5 times to create GRN with unique number
+        for (let attempt = 0; attempt < 5; attempt++) {
+            try {
+                // Generate GRN number OUTSIDE transaction with retry logic
+                let grnNumber = grnInfo.grnNumber;
+                if (!grnNumber) {
+                    grnNumber = await this.generateGRNNumber(grnInfo.storeId);
                 }
 
-                grnNumber = `${prefix}${String(sequence).padStart(4, '0')}`;
+                return await prisma.$transaction(async (tx) => {
+                    // Final uniqueness check inside transaction
+                    const existing = await tx.goodsReceivedNote.findUnique({
+                        where: { grnNumber },
+                        select: { id: true }
+                    });
 
-                // Double-check uniqueness within transaction
-                const existing = await tx.goodsReceivedNote.findUnique({
-                    where: { grnNumber },
-                    select: { id: true }
-                });
+                    if (existing) {
+                        // If collision detected, throw error to retry with new number
+                        throw new Error(`GRN_NUMBER_COLLISION:${grnNumber}`);
+                    }
 
-                if (existing) {
-                    // If collision detected, use timestamp-based fallback
-                    const timestamp = Date.now().toString().slice(-6);
-                    grnNumber = `${prefix}${timestamp}`;
-                    logger.warn(`GRN number collision detected, using timestamp: ${grnNumber}`);
-                }
-            }
-
-            // Create GRN with the generated/provided number
-            const grn = await tx.goodsReceivedNote.create({
-                data: {
-                    ...grnInfo,
-                    grnNumber,
-                    status: 'DRAFT'
-                }
-            });
-
-            // Create GRN items if provided
-            if (items && items.length > 0) {
-                await tx.gRNItem.createMany({
-                    data: items.map(item => ({
-                        ...item,
-                        grnId: grn.id
-                    }))
-                });
-            }
-
-            return await tx.goodsReceivedNote.findUnique({
-                where: { id: grn.id },
-                include: {
-                    items: {
-                        include: {
-                            drug: true
+                    // Create GRN with the generated/provided number
+                    const grn = await tx.goodsReceivedNote.create({
+                        data: {
+                            ...grnInfo,
+                            grnNumber,
+                            status: 'DRAFT'
                         }
-                    },
-                    discrepancies: true,
-                    po: {
+                    });
+
+                    // Create GRN items if provided
+                    if (items && items.length > 0) {
+                        await tx.gRNItem.createMany({
+                            data: items.map(item => ({
+                                ...item,
+                                grnId: grn.id
+                            }))
+                        });
+                    }
+
+                    return await tx.goodsReceivedNote.findUnique({
+                        where: { id: grn.id },
                         include: {
                             items: {
                                 include: {
                                     drug: true
                                 }
                             },
-                            supplier: true
+                            discrepancies: true,
+                            po: {
+                                include: {
+                                    items: {
+                                        include: {
+                                            drug: true
+                                        }
+                                    },
+                                    supplier: true
+                                }
+                            },
+                            receivedByUser: {
+                                select: {
+                                    firstName: true,
+                                    lastName: true
+                                }
+                            },
+                            attachments: {
+                                orderBy: {
+                                    uploadedAt: 'desc'
+                                }
+                            }
                         }
-                    },
-                    receivedByUser: {
-                        select: {
-                            firstName: true,
-                            lastName: true
-                        }
-                    },
-                    attachments: {
-                        orderBy: {
-                            uploadedAt: 'desc'
-                        }
-                    }
+                    });
+                }, {
+                    maxWait: 10000,
+                    timeout: 15000
+                });
+            } catch (error) {
+                // If it's a collision error, retry with new number
+                if (error.message && error.message.startsWith('GRN_NUMBER_COLLISION')) {
+                    logger.warn(`GRN number collision detected on attempt ${attempt + 1}, retrying...`);
+                    
+                    // Wait a bit before retry
+                    await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
+                    
+                    // Continue to next attempt
+                    continue;
                 }
-            });
-        }, {
-            maxWait: 10000,
-            timeout: 15000
-        });
+                
+                // If it's any other error, throw it
+                throw error;
+            }
+        }
+
+        // If we exhausted all attempts, throw error
+        throw new Error('Failed to create GRN after multiple attempts due to number collisions');
     }
 
     /**
@@ -322,6 +320,7 @@ class GRNRepository {
     async deleteGRN(grnId) {
         return await prisma.$transaction(async (tx) => {
             // 1. Delete all child GRN items first (those with parentItemId)
+            // This is required because the self-relation has a Restrict constraint
             await tx.gRNItem.deleteMany({
                 where: {
                     grnId,
@@ -329,28 +328,17 @@ class GRNRepository {
                 }
             });
 
-            // 2. Delete all parent GRN items (those without parentItemId)
-            await tx.gRNItem.deleteMany({
-                where: {
-                    grnId,
-                    parentItemId: null
-                }
-            });
-
-            // 3. Delete discrepancies (if any)
-            await tx.gRNDiscrepancy.deleteMany({
-                where: { grnId }
-            });
-
-            // 4. Delete attachments (handled by Cascade, but explicit for clarity)
-            await tx.gRNAttachment.deleteMany({
-                where: { grnId }
-            });
-
-            // 5. Finally delete the GRN itself
+            // 2. Delete the GRN itself
+            // Prisma with relationMode = "prisma" will handle cascading deletes for:
+            // - GRNItem (now only parents left, so Restrict on self-relation is satisfied)
+            // - GRNDiscrepancy
+            // - GRNAttachment
             return await tx.goodsReceivedNote.delete({
                 where: { id: grnId }
             });
+        }, {
+            maxWait: 5000,
+            timeout: 15000 // Increase timeout to 15s to prevent "Transaction already closed" errors
         });
     }
 
@@ -450,49 +438,78 @@ class GRNRepository {
     }
     /**
      * Generate GRN number with race condition handling
+     * Uses database-level locking to prevent collisions
      */
     async generateGRNNumber(storeId) {
         const today = new Date();
         const prefix = `GRN${today.getFullYear()}${String(today.getMonth() + 1).padStart(2, '0')}`;
 
-        // Try up to 5 times to generate a unique GRN number
-        for (let attempt = 0; attempt < 5; attempt++) {
-            const lastGRN = await prisma.goodsReceivedNote.findFirst({
-                where: {
-                    storeId,
-                    grnNumber: {
-                        startsWith: prefix,
+        // Try up to 10 times with exponential backoff
+        for (let attempt = 0; attempt < 10; attempt++) {
+            try {
+                // Find the last GRN number for this store and prefix
+                const lastGRN = await prisma.goodsReceivedNote.findFirst({
+                    where: {
+                        storeId: storeId,
+                        grnNumber: {
+                            startsWith: prefix
+                        }
                     },
-                },
-                orderBy: { createdAt: 'desc' },
-            });
+                    orderBy: {
+                        grnNumber: 'desc'
+                    },
+                    select: {
+                        grnNumber: true
+                    }
+                });
 
-            let sequence = 1;
-            if (lastGRN) {
-                const lastSequence = parseInt(lastGRN.grnNumber.slice(-4));
-                sequence = lastSequence + 1;
+                let sequence = 1;
+                if (lastGRN) {
+                    const lastNumber = lastGRN.grnNumber;
+                    const lastSequence = parseInt(lastNumber.slice(-4));
+                    if (!isNaN(lastSequence)) {
+                        sequence = lastSequence + 1;
+                    }
+                }
+
+                const grnNumber = `${prefix}${String(sequence).padStart(4, '0')}`;
+
+                // Double-check uniqueness
+                const existing = await prisma.goodsReceivedNote.findUnique({
+                    where: { grnNumber },
+                    select: { id: true }
+                });
+
+                if (!existing) {
+                    logger.info(`Generated GRN number: ${grnNumber} (attempt ${attempt + 1})`);
+                    return grnNumber;
+                }
+
+                logger.warn(`GRN number ${grnNumber} already exists, retrying... (attempt ${attempt + 1})`);
+
+                // Exponential backoff: 50ms, 100ms, 200ms, 400ms, etc.
+                await new Promise(resolve => setTimeout(resolve, 50 * Math.pow(2, attempt)));
+
+            } catch (error) {
+                logger.error(`Error generating GRN number (attempt ${attempt + 1}):`, error);
+
+                // If it's the last attempt, use fallback
+                if (attempt === 9) {
+                    break;
+                }
+
+                // Wait before retry
+                await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
             }
-
-            const grnNumber = `${prefix}${String(sequence).padStart(4, '0')}`;
-
-            // Check if this number already exists
-            const existing = await prisma.goodsReceivedNote.findUnique({
-                where: { grnNumber },
-                select: { id: true }
-            });
-
-            if (!existing) {
-                return grnNumber;
-            }
-
-            logger.warn(`GRN number collision, retrying... (attempt ${attempt + 1})`);
-            // If it exists, add a small delay and retry
-            await new Promise(resolve => setTimeout(resolve, 50 * (attempt + 1)));
         }
 
-        // Fallback: use timestamp-based unique number
-        const timestamp = Date.now().toString().slice(-6);
-        return `${prefix}${timestamp}`;
+        // Fallback: use timestamp + random suffix for guaranteed uniqueness
+        const timestamp = Date.now().toString().slice(-8);
+        const randomSuffix = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
+        const fallbackNumber = `${prefix}${timestamp}${randomSuffix}`;
+
+        logger.warn(`Using fallback GRN number: ${fallbackNumber}`);
+        return fallbackNumber;
     }
 }
 

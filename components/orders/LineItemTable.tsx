@@ -72,20 +72,45 @@ export default function LineItemTable({
     // - name, genericName, strength, form, manufacturerName, compositionText
     // - No packSize field, so we'll use form (e.g., "Tablet", "Capsule", "Syrup")
 
-    const packUnit = medicine.form || 'Strip';
+    // Determine pack unit based on form
+    let packUnit = 'Strip'; // Default
+    const form = (medicine.form || '').toLowerCase();
+    
+    if (form.includes('syrup') || form.includes('liquid') || form.includes('suspension') || form.includes('solution')) {
+      packUnit = 'Bottle';
+    } else if (form.includes('injection') || form.includes('vial') || form.includes('ampoule')) {
+      packUnit = 'Vial';
+    } else if (form.includes('cream') || form.includes('ointment') || form.includes('gel')) {
+      packUnit = 'Tube';
+    } else if (form.includes('tablet') || form.includes('capsule')) {
+      packUnit = 'Strip';
+    }
+
     const packSize = 10; // Default pack size
 
-    // Build description from available fields
-    const description = [
-      medicine.name,
-      medicine.strength,
-      medicine.form,
-      medicine.manufacturerName
-    ].filter(Boolean).join(' - ');
+    // Build description: Name + Strength + Form (NO manufacturer, NO dashes)
+    // Check if name already ends with the form to avoid duplication
+    let description = medicine.name || '';
+    
+    // Add strength if present and not already in name
+    if (medicine.strength && !description.toLowerCase().includes(medicine.strength.toLowerCase())) {
+      description += ` ${medicine.strength}`;
+    }
+    
+    // Add form if present and not already at the end of name
+    if (medicine.form) {
+      const nameLower = description.toLowerCase().trim();
+      const formLower = medicine.form.toLowerCase().trim();
+      
+      // Only add form if it's not already at the end of the name
+      if (!nameLower.endsWith(formLower)) {
+        description += ` ${medicine.form}`;
+      }
+    }
 
     onAddLine({
       drugId: medicine.id, // Use medicine ID as drugId
-      description: description,
+      description: description.trim(),
       packUnit: packUnit,
       packSize: packSize,
       qty: 1,

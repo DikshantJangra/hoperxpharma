@@ -533,6 +533,7 @@ export default function ReceiveShipmentPage() {
             }
             return (item.receivedQty || 0) > 0 &&
                 item.batchNumber &&
+                item.batchNumber.trim() !== '' &&
                 item.batchNumber !== 'TBD' &&
                 item.expiryDate &&
                 (item.mrp || 0) > 0;
@@ -643,13 +644,15 @@ export default function ReceiveShipmentPage() {
                 item.isSplit && item.children ? item.children : [item]
             );
 
-            // Check for TBD batch numbers
-            const tbdItems = allItems.filter((item: any) => item.batchNumber === 'TBD');
-            if (tbdItems.length > 0) {
+            // Check for empty or TBD batch numbers
+            const invalidBatchItems = allItems.filter((item: any) => 
+                !item.batchNumber || item.batchNumber === 'TBD' || item.batchNumber.trim() === ''
+            );
+            if (invalidBatchItems.length > 0) {
                 errors.push({
                     field: 'batchNumber',
-                    message: `${tbdItems.length} item(s) still have batch number "TBD". Please update all batch numbers.`,
-                    itemId: tbdItems[0].id,
+                    message: `${invalidBatchItems.length} item(s) have missing batch numbers. Please enter batch numbers for all items.`,
+                    itemId: invalidBatchItems[0].id,
                     drugName: 'Multiple items'
                 });
             }
@@ -659,15 +662,6 @@ export default function ReceiveShipmentPage() {
                 if (item.isSplit) return;
 
                 const drugName = getDrugName(item.drugId);
-
-                if (!item.batchNumber || item.batchNumber.trim() === '') {
-                    errors.push({
-                        field: 'batchNumber',
-                        message: 'Batch number is required',
-                        itemId: item.id,
-                        drugName
-                    });
-                }
 
                 if (!item.expiryDate) {
                     errors.push({
@@ -796,6 +790,9 @@ export default function ReceiveShipmentPage() {
         setSaving(true);
         setCompleting(true);
         setShowStatusModal(false);
+        
+        const toastId = toast.loading('Completing GRN and updating inventory...');
+        
         try {
             await grnApi.completeGRN(grn.id, {
                 supplierInvoiceNo: invoiceNo,
@@ -804,12 +801,47 @@ export default function ReceiveShipmentPage() {
                 ...(notes.trim() ? { notes: notes.trim() } : {})
             });
 
-            toast.success('Order received successfully!');
+            toast.success('Order received successfully! Inventory updated.', { id: toastId });
             setTimeout(() => router.push('/orders/received'), 1000);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error completing GRN:', error);
-            toast.error('Failed to complete GRN');
-            setCompleting(false);
+            
+            // Check if it's a timeout or network error
+            const isTimeout = error?.message?.includes('timeout') || 
+                            error?.code === 'ECONNABORTED' ||
+                            error?.message?.includes('Network Error');
+            
+            // Check if GRN is already completed (idempotent success)
+            const isAlreadyCompleted = error?.response?.data?.message?.includes('already completed') ||
+                                      error?.response?.status === 400 && 
+                                      error?.response?.data?.message?.includes('already');
+            
+            if (isAlreadyCompleted) {
+                // GRN was already completed - treat as success
+                toast.success('Order already completed. Redirecting...', { id: toastId });
+                setTimeout(() => router.push('/orders/received'), 1000);
+            } else if (isTimeout) {
+                // Timeout - ask user to refresh
+                toast.warning(
+                    'Request is taking longer than expected. Please refresh the page to check if the order was completed.',
+                    { 
+                        id: toastId,
+                        duration: 8000,
+                        action: {
+                            label: 'Refresh',
+                            onClick: () => window.location.reload()
+                        }
+                    }
+                );
+                setCompleting(false);
+            } else {
+                // Actual error
+                toast.error(
+                    error?.response?.data?.message || 'Failed to complete GRN. Please try again.',
+                    { id: toastId }
+                );
+                setCompleting(false);
+            }
         } finally {
             setSaving(false);
         }

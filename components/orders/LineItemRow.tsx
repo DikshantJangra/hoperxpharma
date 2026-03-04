@@ -12,12 +12,37 @@ interface LineItemRowProps {
   supplier?: Supplier;
 }
 
-const PACK_UNITS = ['Strip', 'Box', 'Bottle', 'Tube', 'Vial', 'Unit'];
-
 export default function LineItemRow({ line, onChange, onRemove, supplier }: LineItemRowProps) {
   const formatCurrency = (amount: any) => {
     const val = Number(amount);
     return isNaN(val) ? '₹0.00' : `₹${val.toFixed(2)}`;
+  };
+
+  // Get the base unit name based on pack unit
+  const getBaseUnit = (packUnit: string): string => {
+    const unit = (packUnit || 'Strip').toLowerCase();
+    
+    // Map pack units to their base units
+    const unitMap: Record<string, string> = {
+      'strip': 'tablets',
+      'bottle': 'ml',
+      'tube': 'gm',
+      'vial': 'ml',
+      'ampoule': 'ml',
+      'syringe': 'ml',
+      'jar': 'gm',
+      'sachet': 'sachets',
+      'patch': 'patches',
+      'inhaler': 'puffs',
+      'pen': 'units',
+      'tablet': 'tablets',
+      'capsule': 'capsules',
+      'piece': 'pieces',
+      'unit': 'units',
+      'suppository': 'suppositories',
+    };
+
+    return unitMap[unit] || unit + 's';
   };
 
   const handleFieldChange = (field: keyof POLine, value: any) => {
@@ -60,31 +85,13 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
         </div>
       </td>
 
-      {/* Pack Unit + Size — EDITABLE */}
+      {/* Pack Unit + Size — FIXED (NOT EDITABLE) */}
       <td className="px-4 py-3">
-        <div className="flex items-center gap-1">
-          <select
-            value={line.packUnit || 'Strip'}
-            onChange={(e) => handleFieldChange('packUnit', e.target.value)}
-            className="w-[72px] px-1.5 py-1.5 text-xs border border-emerald-200 bg-emerald-50 text-emerald-700 rounded focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none transition-all cursor-pointer font-medium"
-          >
-            {PACK_UNITS.map(u => (
-              <option key={u} value={u}>{u}</option>
-            ))}
-          </select>
-          <span className="text-xs text-gray-400">×</span>
-          <input
-            type="number"
-            value={line.packSize || ''}
-            onChange={(e) => handleFieldChange('packSize', e.target.value === '' ? 10 : parseInt(e.target.value))}
-            onFocus={(e) => e.target.select()}
-            className="w-12 px-1.5 py-1.5 text-xs border border-emerald-200 bg-emerald-50 text-emerald-700 rounded text-center focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none transition-all font-medium"
-            min="1"
-            placeholder="10"
-          />
+        <div className="text-sm font-medium text-gray-700">
+          {line.packUnit || 'Strip'} of {line.packSize || 10}
         </div>
-        <div className="text-[10px] text-gray-400 mt-0.5 ml-0.5">
-          {line.qty * (line.packSize || 10)} units total
+        <div className="text-[10px] text-gray-400 mt-0.5">
+          {line.qty * (line.packSize || 10)} {getBaseUnit(line.packUnit || 'Strip')} total
         </div>
       </td>
 
@@ -97,7 +104,7 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
           className="w-20 px-2 py-1.5 text-sm border border-gray-200 rounded bg-transparent focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 focus:outline-none transition-all"
           min="1"
         />
-        <div className="text-[10px] text-gray-400 mt-0.5">{(line.packUnit || 'Strip').toLowerCase()}s</div>
+        <div className="text-[10px] text-gray-400 mt-0.5">{line.packUnit || 'Strip'}s</div>
       </td>
 
       <td className="px-4 py-3">
@@ -114,7 +121,7 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
           />
         </div>
         <div className="flex items-center justify-between mt-1 px-0.5">
-          <div className="text-[10px] text-gray-400">per {(line.packUnit || 'Strip').toLowerCase()}</div>
+          <div className="text-[10px] text-gray-400">per {line.packUnit || 'Strip'}</div>
           <label className="flex items-center gap-1 cursor-pointer group">
             <input
               type="checkbox"

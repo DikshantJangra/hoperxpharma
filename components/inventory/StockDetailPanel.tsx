@@ -185,12 +185,16 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                     <p className="text-xs text-[#64748b] mb-1">On-hand</p>
                     <div className="flex flex-col">
                       {renderStockQuantity({ ...item, baseUnitQuantity: mappedItem.onHand }, { className: "text-2xl font-bold text-[#0f172a]" })}
+                      <span className="text-[9px] text-[#94a3b8] mt-0.5">Total stock</span>
                     </div>
                   </div>
                   <div>
                     <p className="text-xs text-[#64748b] mb-1">Available</p>
                     <div className="flex flex-col">
                       {renderStockQuantity({ ...item, baseUnitQuantity: mappedItem.available }, { className: "text-2xl font-bold text-[#0ea5a3]" })}
+                      <span className="text-[9px] text-[#94a3b8] mt-0.5">
+                        {mappedItem.onHand !== mappedItem.available ? `${mappedItem.onHand - mappedItem.available} reserved` : 'No reservations'}
+                      </span>
                     </div>
                   </div>
                   <div>
@@ -328,9 +332,9 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                           <span className="text-[#64748b]">Qty: {renderStockQuantity({ ...batch, drug: { ...item, ...mappedItem } }, { className: "text-gray-700", forceBoth: true })}</span>
                           <span className="text-[#64748b]">Cost: ₹{Number(batch.purchasePrice).toFixed(2)} • MRP: ₹{Number(batch.mrp).toFixed(2)}</span>
                         </div>
-                        {batch.tabletsPerStrip && (
+                        {batch.tabletsPerStrip && batch.tabletsPerStrip > 1 && (
                           <p className="text-xs text-[#64748b] mb-2">
-                            Pack size: {batch.tabletsPerStrip} {item.baseUnit || 'units'} per {batch.receivedUnit || item.displayUnit || 'pack'}
+                            Pack size: {batch.tabletsPerStrip} {item.baseUnit || 'units'} per {batch.receivedUnit || item.displayUnit || 'Strip'}
                           </p>
                         )}
                         {batch.supplier && (
@@ -386,6 +390,12 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                       {allMovements.map((movement: any) => {
                         const typeInfo = formatMovementType(movement.movementType);
                         const date = new Date(movement.createdAt);
+                        
+                        // CRITICAL FIX: Use movementUnit and quantity from movement, not baseUnitQuantity
+                        const movementQty = Math.abs(Number(movement.quantity) || 0);
+                        const movementUnit = movement.movementUnit || movement.batch.receivedUnit || item.displayUnit || 'Strip';
+                        const baseUnit = item.baseUnit || 'Tablet';
+                        
                         return (
                           <div key={movement.id} className="p-3 hover:bg-[#f8fafc] transition-colors">
                             <div className="flex items-start justify-between">
@@ -396,7 +406,10 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                                   <span className="text-xs text-[#64748b]">{movement.batch.batchNumber}</span>
                                 </div>
                                 <p className="text-xs text-[#64748b]">
-                                  {movement.quantity > 0 ? '+' : ''}{formatStockQuantity({ ...movement.batch, baseUnitQuantity: Math.abs(movement.quantity) })}
+                                  {movement.quantity > 0 ? '+' : ''}{movementQty} {formatUnitName(movementUnit)}{movementQty !== 1 ? 's' : ''}
+                                  {movement.baseUnitQuantity && movement.baseUnitQuantity !== movementQty && (
+                                    <span className="text-[#94a3b8]"> ({Math.abs(Number(movement.baseUnitQuantity))} {formatUnitName(baseUnit)}{Math.abs(Number(movement.baseUnitQuantity)) !== 1 ? 's' : ''})</span>
+                                  )}
                                   {(() => {
                                     // Format reference based on referenceType
                                     if (movement.referenceType && movement.referenceId) {
@@ -404,6 +417,7 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                                       switch (movement.referenceType) {
                                         case 'GRN':
                                         case 'GOODS_RECEIPT':
+                                        case 'grn':
                                           return ` • via GRN-${shortId}`;
                                         case 'SALE':
                                         case 'INVOICE':
