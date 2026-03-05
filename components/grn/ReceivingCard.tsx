@@ -127,6 +127,7 @@ export default function ReceivingCard({
         if (isTypingPrice) return; // Don't update while user is typing
 
         const packSize = Number(item.packSize) || 1;
+        // IMPORTANT: item.unitPrice from PO is stored as price PER BASE UNIT (per tablet/ml/gm)
         const storedBasePrice = Number(item.unitPrice);
 
         // Only update if there's an actual value (not 0, not undefined, not null)
@@ -139,7 +140,7 @@ export default function ReceivingCard({
             // Convert base unit price to pack price for display
             setDisplayPrice((storedBasePrice * packSize).toFixed(2));
         } else {
-            // Show base unit price directly
+            // Show base unit price directly (already stored as per base unit)
             setDisplayPrice(storedBasePrice.toFixed(2));
         }
     }, [item.unitPrice, item.packSize, priceUnit, isTypingPrice]);
@@ -180,7 +181,7 @@ export default function ReceivingCard({
             return;
         }
 
-        // Always store as base unit price
+        // Always store as base unit price (per tablet/ml/gm)
         let baseUnitPrice = 0;
         if (priceUnit === 'pack') {
             // User entered pack price, convert to base unit price

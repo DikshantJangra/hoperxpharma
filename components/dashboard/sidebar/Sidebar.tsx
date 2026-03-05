@@ -19,9 +19,10 @@ interface SidebarProps {
     expandedItems: string[]
     onToggleItem: (item: string) => void
     onClose?: () => void
+    onExpand?: () => void
 }
 
-export default function Sidebar({ isOpen, isMobile, expandedItems, onToggleItem, onClose }: SidebarProps) {
+export default function Sidebar({ isOpen, isMobile, expandedItems, onToggleItem, onClose, onExpand }: SidebarProps) {
     const { isPremium, tokens } = usePremiumTheme();
 
     if (!Array.isArray(sidebarConfig)) return null;
@@ -48,6 +49,8 @@ export default function Sidebar({ isOpen, isMobile, expandedItems, onToggleItem,
                         expandedItems={expandedItems || []}
                         onToggleItem={onToggleItem}
                         isPremium={isPremium}
+                        onClose={onClose}
+                        onExpand={onExpand}
                     />
                 ))}
             </nav>
@@ -68,7 +71,7 @@ function SidebarHeader({ isOpen, isPremium }: { isOpen: boolean; isPremium?: boo
     )
 }
 
-function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremium }: any) {
+function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremium, onClose, onExpand }: any) {
     const { permissions } = usePermissions();
     const { user } = useAuthStore();
     const { businessType } = useBusinessType();
@@ -131,6 +134,8 @@ function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremiu
                     isOpen={isOpen}
                     expanded={Array.isArray(expandedItems) && expandedItems.includes(item.label.toLowerCase())}
                     onToggle={() => onToggleItem(item.label.toLowerCase())}
+                    onClose={onClose}
+                    onExpand={onExpand}
                 />
             ))}
         </div>
@@ -141,7 +146,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
     return <div className="px-3 py-2 text-xs font-medium text-gray-400 mt-4 first:mt-0">{children}</div>
 }
 
-function NavItem({ item, isOpen, expanded, onToggle }: any) {
+function NavItem({ item, isOpen, expanded, onToggle, onClose, onExpand }: any) {
     const pathname = usePathname()
     const router = useRouter()
     const { permissions } = usePermissions()
@@ -205,9 +210,25 @@ function NavItem({ item, isOpen, expanded, onToggle }: any) {
         }
 
         // Not locked - normal link
+        // If sidebar is collapsed, clicking icon should expand sidebar instead of navigating
+        if (!isOpen && onExpand) {
+            return (
+                <button
+                    onClick={onExpand}
+                    data-tour={`sidebar-${item.label.toLowerCase().replace(/ /g, '-')}`}
+                    className={`w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-md transition-colors ${isActive ? 'bg-emerald-50 text-emerald-600 font-semibold' : 'text-gray-700 hover:bg-gray-50'
+                        }`}
+                    title={item.label}
+                >
+                    <span className="shrink-0">{item.icon}</span>
+                </button>
+            )
+        }
+
         return (
             <Link
                 href={item.path}
+                onClick={() => onClose?.()}
                 data-tour={`sidebar-${item.label.toLowerCase().replace(/ /g, '-')}`}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-md transition-colors ${isActive ? 'bg-emerald-50 text-emerald-600 font-semibold' : 'text-gray-700 hover:bg-gray-50'
                     }`}
@@ -225,6 +246,9 @@ function NavItem({ item, isOpen, expanded, onToggle }: any) {
     const handleClick = () => {
         if (isLocked) {
             router.push('/store/billing')
+        } else if (!isOpen && onExpand) {
+            // Collapsed sidebar: clicking parent icon should expand the sidebar
+            onExpand()
         } else if (hasVisibleSubItems) {
             onToggle()
         }
@@ -257,17 +281,21 @@ function NavItem({ item, isOpen, expanded, onToggle }: any) {
             </button>
             {isOpen && expanded && hasVisibleSubItems && !isLocked && (
                 <div className="ml-9 mt-1 space-y-0.5">{visibleSubItems.map((subItem: any, idx: number) => (
-                    <SubItem key={idx} label={subItem.label} path={subItem.path} active={pathname === subItem.path} />
+                    <SubItem key={idx} label={subItem.label} path={subItem.path} active={pathname === subItem.path} onClose={onClose} />
                 ))}</div>
             )}
         </div>
     )
 }
 
-function SubItem({ label, path, active }: { label: string, path: string, active: boolean }) {
+function SubItem({ label, path, active, onClose }: { label: string, path: string, active: boolean, onClose?: () => void }) {
     return (
-        <Link href={path} className={`block w-full text-left px-3 py-2 text-sm rounded-md transition-colors ${active ? 'text-emerald-600 font-semibold bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
-            }`}>
+        <Link
+            href={path}
+            onClick={() => onClose?.()}
+            className={`block w-full text-left px-3 py-2 text-sm rounded-md transition-colors ${active ? 'text-emerald-600 font-semibold bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                }`}
+        >
             {label}
         </Link>
     )

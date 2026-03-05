@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HiX, HiCheckCircle, HiExclamationCircle } from 'react-icons/hi';
+import { HiX, HiCheckCircle, HiExclamationCircle, HiExclamationTriangle, HiCreditCard, HiCash, HiChartBar, HiCheck } from 'react-icons/hi';
 
 interface StatusOption {
     value: 'COMPLETED' | 'PARTIALLY_RECEIVED';
@@ -12,7 +12,7 @@ interface StatusOption {
 interface StatusConfirmationModalProps {
     isOpen: boolean;
     onClose: () => void;
-    onConfirm: (status: 'COMPLETED' | 'PARTIALLY_RECEIVED') => void;
+    onConfirm: (status: 'COMPLETED' | 'PARTIALLY_RECEIVED', paymentStatus: 'PAID' | 'UNPAID') => void;
     currentStatus: string;
     recommendedStatus: 'COMPLETED' | 'PARTIALLY_RECEIVED';
     invoiceNo?: string;
@@ -37,6 +37,7 @@ export default function StatusConfirmationModal({
     isSubmitting
 }: StatusConfirmationModalProps) {
     const [selectedStatus, setSelectedStatus] = useState<'COMPLETED' | 'PARTIALLY_RECEIVED'>(recommendedStatus);
+    const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'UNPAID'>('UNPAID');
 
     if (!isOpen) return null;
 
@@ -63,14 +64,14 @@ export default function StatusConfirmationModal({
     const availableOptions = statusOptions;
 
     const handleConfirm = () => {
-        onConfirm(selectedStatus);
+        onConfirm(selectedStatus, paymentStatus);
     };
 
     return (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-            <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full mx-4">
-                {/* Header */}
-                <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col">
+                {/* Header - Fixed */}
+                <div className="flex items-center justify-between p-6 border-b border-gray-200 flex-shrink-0">
                     <h2 className="text-xl font-semibold text-gray-900">Confirm GRN Completion</h2>
                     <button
                         onClick={onClose}
@@ -80,8 +81,8 @@ export default function StatusConfirmationModal({
                     </button>
                 </div>
 
-                {/* Content */}
-                <div className="p-6 space-y-6">
+                {/* Content - Scrollable */}
+                <div className="p-6 space-y-6 overflow-y-auto flex-1">
                     {/* Current Status */}
                     <div>
                         <p className="text-sm text-gray-500 mb-1">Current Status</p>
@@ -102,12 +103,15 @@ export default function StatusConfirmationModal({
                         </div>
                         {hasShortages && (
                             <div className="mt-3 pt-3 border-t border-gray-200">
-                                <p className="text-sm text-yellow-700 font-medium">
-                                    ⚠️ {totalReceived > totalOrdered
-                                        ? `Overage: ${totalReceived - totalOrdered} extra units received`
-                                        : `Shortage: ${totalOrdered - totalReceived} units short`
-                                    }
-                                </p>
+                                <div className="flex items-center gap-2">
+                                    <HiExclamationTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0" />
+                                    <p className="text-sm text-yellow-700 font-medium">
+                                        {totalReceived > totalOrdered
+                                            ? `Overage: ${totalReceived - totalOrdered} extra units received`
+                                            : `Shortage: ${totalOrdered - totalReceived} units short`
+                                        }
+                                    </p>
+                                </div>
                             </div>
                         )}
                     </div>
@@ -152,10 +156,13 @@ export default function StatusConfirmationModal({
                             {/* Override Warning */}
                             {selectedStatus === 'COMPLETED' && (
                                 <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                    <p className="text-sm text-yellow-800">
-                                        <span className="font-medium">⚠️ Override:</span> You are marking this as completed despite shortages.
-                                        Only do this if discrepancies have been resolved with the supplier.
-                                    </p>
+                                    <div className="flex items-start gap-2">
+                                        <HiExclamationTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                                        <p className="text-sm text-yellow-800">
+                                            <span className="font-medium">Override:</span> You are marking this as completed despite shortages.
+                                            Only do this if discrepancies have been resolved with the supplier.
+                                        </p>
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -190,10 +197,76 @@ export default function StatusConfirmationModal({
                             </div>
                         </div>
                     )}
+
+                    {/* Payment Status Selection */}
+                    <div>
+                        <p className="text-sm font-medium text-gray-700 mb-3">Payment Status</p>
+                        <div className="grid grid-cols-2 gap-3">
+                            <label
+                                className={`flex items-center justify-center p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                                    paymentStatus === 'UNPAID'
+                                        ? 'border-orange-500 bg-orange-50'
+                                        : 'border-gray-200 hover:border-gray-300'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="paymentStatus"
+                                    value="UNPAID"
+                                    checked={paymentStatus === 'UNPAID'}
+                                    onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'UNPAID')}
+                                    className="sr-only"
+                                />
+                                <div className="text-center">
+                                    <HiCreditCard className="h-8 w-8 mx-auto mb-2 text-orange-600" />
+                                    <span className="font-semibold text-gray-900">Unpaid</span>
+                                    <p className="text-xs text-gray-600 mt-1">Bill pending</p>
+                                </div>
+                            </label>
+                            <label
+                                className={`flex items-center justify-center p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                                    paymentStatus === 'PAID'
+                                        ? 'border-green-500 bg-green-50'
+                                        : 'border-gray-200 hover:border-gray-300'
+                                }`}
+                            >
+                                <input
+                                    type="radio"
+                                    name="paymentStatus"
+                                    value="PAID"
+                                    checked={paymentStatus === 'PAID'}
+                                    onChange={(e) => setPaymentStatus(e.target.value as 'PAID' | 'UNPAID')}
+                                    className="sr-only"
+                                />
+                                <div className="text-center">
+                                    <HiCash className="h-8 w-8 mx-auto mb-2 text-green-600" />
+                                    <span className="font-semibold text-gray-900">Paid</span>
+                                    <p className="text-xs text-gray-600 mt-1">Bill settled</p>
+                                </div>
+                            </label>
+                        </div>
+                        <div className="flex items-start gap-2 mt-2">
+                            {paymentStatus === 'UNPAID' ? (
+                                <>
+                                    <HiChartBar className="h-4 w-4 text-gray-500 flex-shrink-0 mt-0.5" />
+                                    <p className="text-xs text-gray-500">
+                                        This will appear in Supplier Payables for tracking
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <HiCheck className="h-4 w-4 text-gray-500 flex-shrink-0 mt-0.5" />
+                                    <p className="text-xs text-gray-500">
+                                        Marked as paid - no payable entry will be created
+                                    </p>
+                                </>
+                            )}
+                        </div>
+                    </div>
                 </div>
 
-                {/* Footer */}
-                <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 bg-gray-50 rounded-b-xl">
+                {/* Footer - Fixed */}
+                <div className="flex items-center justify-end gap-3 p-6 border-t border-gray-200 bg-gray-50 rounded-b-xl flex-shrink-0">
                     <button
                         onClick={onClose}
                         disabled={isSubmitting}

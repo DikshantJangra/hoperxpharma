@@ -65,7 +65,8 @@ const completeGRNSchema = Joi.object({
     supplierInvoiceNo: Joi.string().max(50).optional(),
     supplierInvoiceDate: Joi.date().allow(null, '').optional(),
     notes: Joi.string().max(1000).optional(),
-    targetStatus: Joi.string().valid('COMPLETED', 'IN_PROGRESS').optional() // Only valid GRN statuses
+    targetStatus: Joi.string().valid('COMPLETED', 'IN_PROGRESS').optional(), // Only valid GRN statuses
+    paymentStatus: Joi.string().valid('PAID', 'UNPAID').optional() // Payment status for supplier payables
 });
 
 module.exports = {

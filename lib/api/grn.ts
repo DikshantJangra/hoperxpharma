@@ -80,6 +80,7 @@ export const grnApi = {
         supplierInvoiceNo?: string;
         supplierInvoiceDate?: string | null;
         targetStatus?: 'COMPLETED' | 'PARTIALLY_RECEIVED';
+        paymentStatus?: 'PAID' | 'UNPAID';
         notes?: string;
     }) => {
         // Use extended timeout for GRN completion (90 seconds)

@@ -213,7 +213,7 @@ class GRNController {
     async completeGRN(req, res, next) {
         try {
             const { id } = req.params;
-            const { supplierInvoiceNo, supplierInvoiceDate, notes, targetStatus } = req.body;
+            const { supplierInvoiceNo, supplierInvoiceDate, notes, targetStatus, paymentStatus } = req.body;
             const userId = req.user.id;
 
             const completedGRN = await grnService.completeGRN({
@@ -222,7 +222,8 @@ class GRNController {
                 supplierInvoiceNo,
                 supplierInvoiceDate,
                 notes,
-                targetStatus
+                targetStatus,
+                paymentStatus
             });
 
             res.json({

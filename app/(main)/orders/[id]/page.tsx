@@ -232,6 +232,17 @@ export default function OrderDetailsPage() {
 
                 {/* Top Action Buttons */}
                 <div className="flex items-center gap-3">
+                    {/* Receive Order Button - Only show for APPROVED/SENT orders */}
+                    {(order.status === 'APPROVED' || order.status === 'SENT') && (
+                        <Link
+                            href={`/orders/pending/${order.id}/receive`}
+                            className="px-6 py-2.5 bg-emerald-600 text-white font-bold rounded-lg shadow-lg shadow-emerald-200/50 hover:bg-emerald-700 transition-all flex items-center gap-2"
+                        >
+                            <FiPackage className="h-4 w-4" />
+                            <span>Receive Order</span>
+                        </Link>
+                    )}
+                    
                     <button
                         onClick={handleGeneratePDF}
                         disabled={isGeneratingPDF}
@@ -366,7 +377,7 @@ export default function OrderDetailsPage() {
                                                 const freePacks = freeUnits / ps;
 
                                                 const packUnit = item.packUnit || 'Strip';
-                                                const baseUnit = 'Unit'; // Could be dynamic if available
+                                                const baseUnit = item.drug?.baseUnit || 'Tablets'; // Get actual base unit
 
                                                 const rawRate = Number(item.unitPrice || 0);
                                                 const gstPercent = Number(item.gstPercent || 0);
@@ -419,7 +430,7 @@ export default function OrderDetailsPage() {
                                                                 ) : (
                                                                     <>
                                                                         {receivedPacks} {packUnit}{receivedPacks !== 1 ? 's' : ''}
-                                                                        <div className="text-[10px] text-slate-500 font-medium tracking-tight">({receivedUnits} Units)</div>
+                                                                        <div className="text-[10px] text-slate-500 font-medium tracking-tight">({receivedUnits} {baseUnit})</div>
                                                                     </>
                                                                 )}
                                                             </div>
@@ -530,7 +541,7 @@ export default function OrderDetailsPage() {
                                                         <div className="text-sm font-bold text-slate-900">
                                                             {orderedPacks} {packUnit}{orderedPacks !== 1 ? 's' : ''}
                                                         </div>
-                                                        <div className="text-[10px] font-medium text-slate-400">({orderedUnits} Units)</div>
+                                                        <div className="text-[10px] font-medium text-slate-400">({orderedUnits} {item.drug?.baseUnit || 'Tablets'})</div>
                                                     </td>
                                                     <td className="px-6 py-4 text-right">
                                                         {item.mrp ? (

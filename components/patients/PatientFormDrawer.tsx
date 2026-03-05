@@ -12,11 +12,14 @@ import { toast } from "sonner";
 
 // --- Zod Schema for Validation ---
 const patientSchema = z.object({
-    fullName: z.string().min(2, "Name must be at least 2 characters"),
-    phone: z.string().regex(/^\d{10}$/, "Phone number must be exactly 10 digits"),
+    firstName: z.string().min(1, "First name is required"),
+    lastName: z.string().min(1, "Last name is required"),
+    phone: z.string().regex(/^\d{10}$/, "Phone must be 10 digits"),
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER'], { 
+        errorMap: () => ({ message: "Please select a gender" })
+    }),
     dateOfBirth: z.string().optional(),
-    gender: z.enum(['MALE', 'FEMALE', 'OTHER']).optional(),
-    email: z.string().email("Invalid email address").optional().or(z.literal('')),
+    email: z.string().email("Invalid email").optional().or(z.literal('')),
     address: z.string().optional(),
     city: z.string().optional(),
     state: z.string().optional(),
@@ -32,7 +35,7 @@ const patientSchema = z.object({
     consentData: z.boolean().optional(),
     creditEnabled: z.boolean().optional(),
     creditLimit: z.string().optional(),
-    manualTrustLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
+    manualTrustLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional().or(z.literal('')),
 });
 
 type PatientFormValues = z.infer<typeof patientSchema>;
@@ -66,7 +69,7 @@ export default function PatientFormDrawer({
         defaultValues: {
             consentSms: true,
             consentData: false,
-            gender: undefined,
+            creditEnabled: false,
         }
     });
 
@@ -82,14 +85,14 @@ export default function PatientFormDrawer({
     useEffect(() => {
         if (isOpen && initialData) {
             // Transform API data to form data
-            const fullName = [initialData.firstName, initialData.middleName, initialData.lastName].filter(Boolean).join(' ');
             const primaryInsurance = initialData.insurance?.[0];
 
             reset({
-                fullName,
+                firstName: initialData.firstName || '',
+                lastName: initialData.lastName || '',
                 phone: initialData.phoneNumber || '',
                 dateOfBirth: initialData.dateOfBirth ? initialData.dateOfBirth.split('T')[0] : '',
-                gender: (initialData.gender as string)?.toUpperCase() as any || undefined,
+                gender: (initialData.gender as string)?.toUpperCase() as any,
                 email: initialData.email || '',
                 address: initialData.addressLine1 || '',
                 city: initialData.city || '',
@@ -110,9 +113,11 @@ export default function PatientFormDrawer({
             });
         } else if (isOpen && !initialData) {
             reset({
+                firstName: '',
+                lastName: '',
+                phone: '',
                 consentSms: true,
                 consentData: false,
-                gender: undefined,
                 creditEnabled: false,
                 creditLimit: '',
             });
@@ -134,14 +139,10 @@ export default function PatientFormDrawer({
 
     // Transform form data to API format
     const transformToApiFormat = (data: PatientFormValues) => {
-        const nameParts = data.fullName.trim().split(/\s+/);
-        const firstName = nameParts[0];
-        const lastName = nameParts.slice(1).join(' ') || '';
-
         return {
             storeId: primaryStore?.id,
-            firstName,
-            lastName,
+            firstName: data.firstName.trim(),
+            lastName: data.lastName.trim(),
             dateOfBirth: data.dateOfBirth,
             gender: data.gender,
             phoneNumber: data.phone,
@@ -157,11 +158,14 @@ export default function PatientFormDrawer({
             emergencyContactPhone: data.emergencyContactPhone || undefined,
             creditEnabled: data.creditEnabled ?? false,
             creditLimit: data.creditLimit ? Number(data.creditLimit) : undefined,
-            manualTrustLevel: data.manualTrustLevel || undefined,
+            manualTrustLevel: data.manualTrustLevel && data.manualTrustLevel !== '' ? data.manualTrustLevel : undefined,
         };
     };
 
     const onSubmit = async (data: PatientFormValues) => {
+        console.log('Form submitted with data:', data);
+        console.log('Form errors:', errors);
+        
         if (!primaryStore?.id) {
             toast.error('Store not found. Please log in again.');
             return;
@@ -169,6 +173,7 @@ export default function PatientFormDrawer({
 
         try {
             const apiData = transformToApiFormat(data);
+            console.log('Transformed API data:', apiData);
 
             let patientResponse;
             if (isEditMode) {
@@ -249,7 +254,7 @@ export default function PatientFormDrawer({
     return (
         <Transition.Root show={isOpen} as={Fragment}>
             <Dialog as="div" className="relative z-[9999]" onClose={handleClose}>
-                {/* Backdrop with Blur */}
+                {/* Backdrop - Minimal/No blur */}
                 <Transition.Child
                     as={Fragment}
                     enter="ease-in-out duration-300"
@@ -259,12 +264,12 @@ export default function PatientFormDrawer({
                     leaveFrom="opacity-100"
                     leaveTo="opacity-0"
                 >
-                    <div className="fixed inset-0 bg-gray-900/40 transition-opacity" />
+                    <div className="fixed inset-0 bg-black/10 transition-opacity" />
                 </Transition.Child>
 
-                <div className="fixed inset-0 overflow-hidden">
+                <div className="fixed inset-0 overflow-hidden pt-16">
                     <div className="absolute inset-0 overflow-hidden">
-                        <div className="pointer-events-none fixed inset-y-0 right-0 flex max-w-full">
+                        <div className="pointer-events-none fixed inset-y-0 right-0 flex max-w-full pt-16">
                             <Transition.Child
                                 as={Fragment}
                                 enter="transform transition ease-in-out duration-300"
@@ -278,25 +283,25 @@ export default function PatientFormDrawer({
                                     <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col bg-white shadow-2xl">
 
                                         {/* --- Header --- */}
-                                        <div className="bg-emerald-600 px-6 py-6">
+                                        <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-5 border-b border-emerald-500/20">
                                             <div className="flex items-start justify-between">
                                                 <div>
-                                                    <Dialog.Title className="text-lg font-semibold leading-6 text-white">
-                                                        {isEditMode ? 'Edit Patient Profile' : 'Register New Patient'}
+                                                    <Dialog.Title className="text-xl font-bold leading-6 text-white">
+                                                        {isEditMode ? 'Edit Patient' : 'Register New Patient'}
                                                     </Dialog.Title>
-                                                    <p className="mt-1 text-sm text-emerald-100">
+                                                    <p className="mt-1 text-xs text-emerald-50">
                                                         {isEditMode
-                                                            ? "Update clinical records and contact details."
-                                                            : "Add a new patient to your pharmacy database."}
+                                                            ? "Update patient information"
+                                                            : "Quick registration - just the essentials to get started"}
                                                     </p>
                                                 </div>
                                                 <div className="ml-3 flex h-7 items-center">
                                                     <button
                                                         type="button"
-                                                        className="relative rounded-md text-emerald-200 hover:text-white focus:outline-none transition-colors"
+                                                        className="relative rounded-lg p-1.5 text-emerald-100 hover:text-white hover:bg-white/10 focus:outline-none transition-all"
                                                         onClick={handleClose}
                                                     >
-                                                        <FiX className="h-6 w-6" aria-hidden="true" />
+                                                        <FiX className="h-5 w-5" aria-hidden="true" />
                                                     </button>
                                                 </div>
                                             </div>
@@ -331,31 +336,49 @@ export default function PatientFormDrawer({
                                         </div>
 
                                         {/* --- Scrollable Content --- */}
-                                        <div className="flex-1 overflow-y-auto p-6">
+                                        <div className="flex-1 overflow-y-auto p-6 bg-gray-50">
                                             {activeTab === 'basic' ? (
-                                                <div className="space-y-6">
-                                                    {/* Full Name */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700">
-                                                            Full Name <span className="text-red-500">*</span>
-                                                        </label>
-                                                        <div className="mt-1">
-                                                            <input
-                                                                {...register('fullName')}
-                                                                type="text"
-                                                                className="block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                                placeholder="e.g. Rajesh Kumar"
-                                                            />
-                                                            {errors.fullName && (
-                                                                <p className="mt-1 text-xs text-red-500">{errors.fullName.message}</p>
-                                                            )}
+                                                <div className="space-y-5">
+                                                    {/* Essential Info Card */}
+                                                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                                                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Essential Information</h3>
+                                                        
+                                                        {/* Name Row */}
+                                                        <div className="grid grid-cols-2 gap-4 mb-4">
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                                                                    First Name <span className="text-red-500">*</span>
+                                                                </label>
+                                                                <input
+                                                                    {...register('firstName')}
+                                                                    type="text"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                    placeholder="e.g. Rajesh"
+                                                                    autoFocus
+                                                                />
+                                                                {errors.firstName && (
+                                                                    <p className="mt-1 text-xs text-red-500 font-medium">{errors.firstName.message}</p>
+                                                                )}
+                                                            </div>
+                                                            <div>
+                                                                <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                                                                    Last Name <span className="text-red-500">*</span>
+                                                                </label>
+                                                                <input
+                                                                    {...register('lastName')}
+                                                                    type="text"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                    placeholder="e.g. Kumar"
+                                                                />
+                                                                {errors.lastName && (
+                                                                    <p className="mt-1 text-xs text-red-500 font-medium">{errors.lastName.message}</p>
+                                                                )}
+                                                            </div>
                                                         </div>
-                                                    </div>
 
-                                                    {/* Phone & DOB Row */}
-                                                    <div className="grid grid-cols-2 gap-4">
-                                                        <div>
-                                                            <label className="block text-sm font-medium text-gray-700">
+                                                        {/* Phone */}
+                                                        <div className="mb-4">
+                                                            <label className="block text-sm font-semibold text-gray-900 mb-1.5">
                                                                 Mobile Number <span className="text-red-500">*</span>
                                                             </label>
                                                             <input
@@ -363,292 +386,334 @@ export default function PatientFormDrawer({
                                                                 type="tel"
                                                                 maxLength={10}
                                                                 onInput={(e) => {
-                                                                    // Only allow numeric input
                                                                     const target = e.target as HTMLInputElement;
                                                                     target.value = target.value.replace(/[^0-9]/g, '');
                                                                 }}
-                                                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
+                                                                className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
                                                                 placeholder="9876543210"
                                                             />
                                                             {errors.phone && (
-                                                                <p className="mt-1 text-xs text-red-500 animate-pulse">{errors.phone.message}</p>
+                                                                <p className="mt-1 text-xs text-red-500 font-medium">{errors.phone.message}</p>
                                                             )}
-                                                            <p className="mt-1 text-xs text-gray-500">10 digits only</p>
                                                         </div>
+
+                                                        {/* Gender Pills */}
                                                         <div>
-                                                            <label className="block text-sm font-medium text-gray-700">
-                                                                Date of Birth
+                                                            <label className="block text-sm font-semibold text-gray-900 mb-2">
+                                                                Gender <span className="text-red-500">*</span>
                                                             </label>
-                                                            <input
-                                                                {...register('dateOfBirth')}
-                                                                type="date"
-                                                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                            />
-                                                            {errors.dateOfBirth && (
-                                                                <p className="mt-1 text-xs text-red-500">{errors.dateOfBirth.message}</p>
+                                                            <div className="flex gap-3">
+                                                                {['MALE', 'FEMALE', 'OTHER'].map((g) => (
+                                                                    <label key={g} className="flex-1 cursor-pointer">
+                                                                        <input
+                                                                            type="radio"
+                                                                            {...register('gender')}
+                                                                            value={g}
+                                                                            className="peer sr-only"
+                                                                        />
+                                                                        <div className={`rounded-lg border-2 py-2.5 text-center text-sm font-semibold transition-all capitalize ${
+                                                                            errors.gender 
+                                                                                ? 'border-red-300 bg-red-50 text-red-600 hover:bg-red-100 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700'
+                                                                                : 'border-gray-200 text-gray-600 hover:bg-gray-50 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700'
+                                                                        }`}>
+                                                                            {g.toLowerCase()}
+                                                                        </div>
+                                                                    </label>
+                                                                ))}
+                                                            </div>
+                                                            {errors.gender && (
+                                                                <p className="mt-1.5 text-xs text-red-600 font-semibold flex items-center gap-1">
+                                                                    <span>⚠</span> {errors.gender.message}
+                                                                </p>
                                                             )}
                                                         </div>
                                                     </div>
 
-                                                    {/* Gender Pills */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700 mb-2">
-                                                            Gender
-                                                        </label>
-                                                        <div className="flex gap-3">
-                                                            {['MALE', 'FEMALE', 'OTHER'].map((g) => (
-                                                                <label key={g} className="flex-1 cursor-pointer">
-                                                                    <input
-                                                                        type="radio"
-                                                                        {...register('gender')}
-                                                                        value={g}
-                                                                        className="peer sr-only"
-                                                                    />
-                                                                    <div className="rounded-lg border border-gray-200 py-2 text-center text-sm font-medium text-gray-600 hover:bg-gray-50 peer-checked:border-emerald-600 peer-checked:bg-emerald-50 peer-checked:text-emerald-700 transition-all capitalize">
-                                                                        {g.toLowerCase()}
-                                                                    </div>
+                                                    {/* Optional Details Card */}
+                                                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                                                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Additional Details (Optional)</h3>
+                                                        
+                                                        <div className="space-y-4">
+                                                            {/* DOB */}
+                                                            <div>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                                                                    Date of Birth
                                                                 </label>
-                                                            ))}
-                                                        </div>
-                                                        {errors.gender && (
-                                                            <p className="mt-1 text-xs text-red-500">{errors.gender.message}</p>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Email */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700">Email</label>
-                                                        <input
-                                                            {...register('email')}
-                                                            type="email"
-                                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                            placeholder="patient@example.com"
-                                                        />
-                                                        {errors.email && (
-                                                            <p className="mt-1 text-xs text-red-500">{errors.email.message}</p>
-                                                        )}
-                                                    </div>
-
-                                                    {/* Credit & Trust */}
-                                                    <div className="rounded-lg border border-emerald-100 bg-emerald-50/40 p-4 space-y-4">
-                                                        <div className="flex items-center justify-between">
-                                                            <div>
-                                                                <p className="text-sm font-semibold text-emerald-900">Credit & Trust</p>
-                                                                <p className="text-xs text-emerald-700">Enable pay-later only for trusted customers.</p>
-                                                            </div>
-                                                            <label className="inline-flex items-center gap-2 text-sm text-emerald-900">
-                                                                <input type="checkbox" {...register('creditEnabled')} className="rounded border-emerald-300 text-emerald-600 focus:ring-emerald-500" />
-                                                                Enable credit
-                                                            </label>
-                                                        </div>
-                                                        <div className="grid grid-cols-2 gap-4">
-                                                            <div>
-                                                                <label className="block text-xs font-medium text-emerald-800">Credit limit (optional)</label>
                                                                 <input
-                                                                    {...register('creditLimit')}
-                                                                    type="number"
-                                                                    className="mt-1 block w-full rounded-md border-emerald-200 bg-white shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                                    placeholder="0"
+                                                                    {...register('dateOfBirth')}
+                                                                    type="date"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
                                                                 />
                                                             </div>
+
+                                                            {/* Email */}
                                                             <div>
-                                                                <label className="block text-xs font-medium text-emerald-800">Manual trust (optional)</label>
-                                                                <select
-                                                                    {...register('manualTrustLevel')}
-                                                                    className="mt-1 block w-full rounded-md border-emerald-200 bg-white shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                                >
-                                                                    <option value="">Not set</option>
-                                                                    <option value="LOW">Low</option>
-                                                                    <option value="MEDIUM">Medium</option>
-                                                                    <option value="HIGH">High</option>
-                                                                </select>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Email</label>
+                                                                <input
+                                                                    {...register('email')}
+                                                                    type="email"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                    placeholder="patient@example.com"
+                                                                />
+                                                                {errors.email && (
+                                                                    <p className="mt-1 text-xs text-red-500 font-medium">{errors.email.message}</p>
+                                                                )}
+                                                            </div>
+
+                                                            {/* Address */}
+                                                            <div>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Address</label>
+                                                                <textarea
+                                                                    {...register('address')}
+                                                                    rows={2}
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2 px-3 border"
+                                                                    placeholder="Street address"
+                                                                />
+                                                            </div>
+
+                                                            {/* City, State, Pincode */}
+                                                            <div className="grid grid-cols-3 gap-3">
+                                                                <div>
+                                                                    <label className="block text-sm font-medium text-gray-700 mb-1.5">City</label>
+                                                                    <input
+                                                                        {...register('city')}
+                                                                        type="text"
+                                                                        className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-sm font-medium text-gray-700 mb-1.5">State</label>
+                                                                    <input
+                                                                        {...register('state')}
+                                                                        type="text"
+                                                                        className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-sm font-medium text-gray-700 mb-1.5">Pincode</label>
+                                                                    <input
+                                                                        {...register('pincode')}
+                                                                        type="text"
+                                                                        className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                        placeholder="110001"
+                                                                    />
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </div>
 
-                                                    {/* Address */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700">Address</label>
-                                                        <textarea
-                                                            {...register('address')}
-                                                            rows={2}
-                                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2 px-3 border"
-                                                            placeholder="Street address"
-                                                        />
+                                                    {/* Credit & Trust Card */}
+                                                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                                                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Credit & Trust (Optional)</h3>
+                                                        <div className="space-y-4">
+                                                            <div className="flex items-start gap-3">
+                                                                <input 
+                                                                    type="checkbox" 
+                                                                    {...register('creditEnabled')} 
+                                                                    className="mt-1 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500" 
+                                                                />
+                                                                <div className="flex-1">
+                                                                    <p className="text-sm font-semibold text-gray-900">Enable Credit/Pay Later</p>
+                                                                    <p className="text-xs text-gray-500 mt-0.5">Allow this patient to purchase on credit</p>
+                                                                </div>
+                                                            </div>
+                                                            <div className="grid grid-cols-2 gap-4 pl-7">
+                                                                <div>
+                                                                    <label className="block text-xs font-medium text-gray-700 mb-1.5">Credit Limit</label>
+                                                                    <input
+                                                                        {...register('creditLimit')}
+                                                                        type="number"
+                                                                        className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2 px-3 border"
+                                                                        placeholder="₹ 0"
+                                                                    />
+                                                                </div>
+                                                                <div>
+                                                                    <label className="block text-xs font-medium text-gray-700 mb-1.5">Trust Level</label>
+                                                                    <select
+                                                                        {...register('manualTrustLevel')}
+                                                                        className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2 px-3 border"
+                                                                    >
+                                                                        <option value="">Not set</option>
+                                                                        <option value="LOW">Low</option>
+                                                                        <option value="MEDIUM">Medium</option>
+                                                                        <option value="HIGH">High</option>
+                                                                    </select>
+                                                                </div>
+                                                            </div>
+                                                        </div>
                                                     </div>
 
-                                                    {/* City, State, Pincode */}
-                                                    <div className="grid grid-cols-3 gap-4">
-                                                        <div>
-                                                            <label className="block text-sm font-medium text-gray-700">City</label>
+                                                    {/* SMS Consent */}
+                                                    <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                                                        <div className="flex items-start gap-3">
                                                             <input
-                                                                {...register('city')}
-                                                                type="text"
-                                                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
+                                                                type="checkbox"
+                                                                {...register('consentSms')}
+                                                                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
                                                             />
-                                                        </div>
-                                                        <div>
-                                                            <label className="block text-sm font-medium text-gray-700">State</label>
-                                                            <input
-                                                                {...register('state')}
-                                                                type="text"
-                                                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                            />
-                                                        </div>
-                                                        <div>
-                                                            <label className="block text-sm font-medium text-gray-700">Pincode</label>
-                                                            <input
-                                                                {...register('pincode')}
-                                                                type="text"
-                                                                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                                placeholder="110001"
-                                                            />
+                                                            <div className="flex-1">
+                                                                <p className="text-sm font-medium text-gray-900">Enable SMS/WhatsApp Alerts</p>
+                                                                <p className="text-xs text-gray-500 mt-0.5">Send order updates and reminders</p>
+                                                            </div>
                                                         </div>
                                                     </div>
 
-                                                    {/* Consent Switch */}
-                                                    <div className="flex items-center justify-between rounded-lg border border-gray-200 p-4 bg-gray-50">
-                                                        <div className="flex items-center">
-                                                            <FiLock className="h-5 w-5 text-emerald-600 mr-3" />
-                                                            <span className="text-sm font-medium text-gray-900">Enable SMS/WhatsApp Alerts</span>
-                                                        </div>
-                                                        <input
-                                                            type="checkbox"
-                                                            {...register('consentSms')}
-                                                            className="h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                                                        />
-                                                    </div>
                                                 </div>
                                             ) : (
-                                                <div className="space-y-6">
-                                                    {/* Blood Group */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700">Blood Group</label>
-                                                        <select
-                                                            {...register('bloodGroup')}
-                                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
-                                                        >
-                                                            <option value="">Select</option>
-                                                            <option value="A+">A+</option>
-                                                            <option value="A-">A-</option>
-                                                            <option value="B+">B+</option>
-                                                            <option value="B-">B-</option>
-                                                            <option value="O+">O+</option>
-                                                            <option value="O-">O-</option>
-                                                            <option value="AB+">AB+</option>
-                                                            <option value="AB-">AB-</option>
-                                                        </select>
+                                                <div className="space-y-5">
+                                                    {/* Clinical Info Card */}
+                                                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                                                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Clinical Information</h3>
+                                                        <div className="space-y-4">
+                                                            {/* Blood Group */}
+                                                            <div>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Blood Group</label>
+                                                                <select
+                                                                    {...register('bloodGroup')}
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
+                                                                >
+                                                                    <option value="">Select</option>
+                                                                    <option value="A+">A+</option>
+                                                                    <option value="A-">A-</option>
+                                                                    <option value="B+">B+</option>
+                                                                    <option value="B-">B-</option>
+                                                                    <option value="O+">O+</option>
+                                                                    <option value="O-">O-</option>
+                                                                    <option value="AB+">AB+</option>
+                                                                    <option value="AB-">AB-</option>
+                                                                </select>
+                                                            </div>
+
+                                                            {/* Allergies */}
+                                                            <div>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Known Allergies</label>
+                                                                <textarea
+                                                                    {...register('allergies')}
+                                                                    rows={3}
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2 px-3 border"
+                                                                    placeholder="e.g. Penicillin, Peanuts (comma-separated)"
+                                                                />
+                                                            </div>
+
+                                                            {/* Chronic Conditions */}
+                                                            <div>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Chronic Conditions</label>
+                                                                <textarea
+                                                                    {...register('chronicConditions')}
+                                                                    rows={3}
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2 px-3 border"
+                                                                    placeholder="e.g. Type 2 Diabetes, Hypertension (comma-separated)"
+                                                                />
+                                                            </div>
+                                                        </div>
                                                     </div>
 
-                                                    {/* Allergies */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700">Known Allergies</label>
-                                                        <textarea
-                                                            {...register('allergies')}
-                                                            rows={3}
-                                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2 px-3 border"
-                                                            placeholder="e.g. Penicillin, Peanuts (comma-separated)"
-                                                        />
-                                                    </div>
-
-                                                    {/* Chronic Conditions */}
-                                                    <div>
-                                                        <label className="block text-sm font-medium text-gray-700">Chronic Conditions</label>
-                                                        <textarea
-                                                            {...register('chronicConditions')}
-                                                            rows={3}
-                                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2 px-3 border"
-                                                            placeholder="e.g. Type 2 Diabetes, Hypertension (comma-separated)"
-                                                        />
-                                                    </div>
-
-                                                    {/* Emergency Contact */}
-                                                    <div className="border-t border-gray-200 pt-6">
-                                                        <h4 className="text-sm font-medium text-gray-900 mb-4">Emergency Contact</h4>
+                                                    {/* Emergency Contact Card */}
+                                                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                                                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Emergency Contact</h3>
                                                         <div className="space-y-4">
                                                             <div>
-                                                                <label className="block text-sm font-medium text-gray-700">Contact Name</label>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Contact Name</label>
                                                                 <input
                                                                     {...register('emergencyContactName')}
                                                                     type="text"
-                                                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <label className="block text-sm font-medium text-gray-700">Phone Number</label>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Phone Number</label>
                                                                 <input
                                                                     {...register('emergencyContactPhone')}
                                                                     type="tel"
-                                                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
                                                                     placeholder="9876543210"
                                                                 />
                                                             </div>
                                                         </div>
                                                     </div>
 
-                                                    {/* Insurance */}
-                                                    <div className="border-t border-gray-200 pt-6">
-                                                        <h4 className="text-sm font-medium text-gray-900 mb-4">Insurance Information</h4>
+                                                    {/* Insurance Card */}
+                                                    <div className="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+                                                        <h3 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-4">Insurance Information</h3>
                                                         <div className="space-y-4">
                                                             <div>
-                                                                <label className="block text-sm font-medium text-gray-700">Insurance Provider</label>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Insurance Provider</label>
                                                                 <input
                                                                     {...register('insuranceProvider')}
                                                                     type="text"
-                                                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
                                                                     placeholder="e.g. Star Health"
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <label className="block text-sm font-medium text-gray-700">Policy Number</label>
+                                                                <label className="block text-sm font-medium text-gray-700 mb-1.5">Policy Number</label>
                                                                 <input
                                                                     {...register('insuranceNumber')}
                                                                     type="text"
-                                                                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm py-2.5 px-3 border"
+                                                                    className="block w-full rounded-lg border-gray-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 text-sm py-2.5 px-3 border"
                                                                 />
                                                             </div>
                                                         </div>
                                                     </div>
 
                                                     {/* Data Consent */}
-                                                    <div className="flex items-start gap-3 rounded-lg border border-gray-200 p-4 bg-gray-50">
-                                                        <input
-                                                            type="checkbox"
-                                                            {...register('consentData')}
-                                                            className="mt-1 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
-                                                        />
-                                                        <span className="text-sm text-gray-700">
-                                                            I consent to the collection and processing of my health data as per DPDPA regulations
-                                                        </span>
+                                                    <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+                                                        <div className="flex items-start gap-3">
+                                                            <input
+                                                                type="checkbox"
+                                                                {...register('consentData')}
+                                                                className="mt-0.5 h-4 w-4 rounded border-gray-300 text-emerald-600 focus:ring-emerald-500"
+                                                            />
+                                                            <span className="text-xs text-gray-700 leading-relaxed">
+                                                                I consent to the collection and processing of my health data as per DPDPA regulations
+                                                            </span>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             )}
                                         </div>
 
                                         {/* --- Footer --- */}
-                                        <div className="flex flex-shrink-0 justify-between items-center px-6 py-4 bg-gray-50 border-t border-gray-200">
-                                            <div className="text-xs text-gray-500">
-                                                {Object.keys(errors).length > 0 && (
-                                                    <span className="text-red-600 font-medium">
-                                                        ⚠️ {Object.keys(errors).length} error{Object.keys(errors).length > 1 ? 's' : ''} - fix to continue
-                                                    </span>
+                                        <div className="flex flex-shrink-0 justify-between items-center px-6 py-4 bg-white border-t border-gray-200 shadow-lg">
+                                            <div className="text-xs max-w-md">
+                                                {Object.keys(errors).length > 0 ? (
+                                                    <div className="text-red-600 font-semibold">
+                                                        <div className="flex items-center gap-1.5 mb-1.5">
+                                                            <span className="text-base">⚠</span> 
+                                                            <span>Fix {Object.keys(errors).length} error{Object.keys(errors).length > 1 ? 's' : ''}:</span>
+                                                        </div>
+                                                        <ul className="text-[11px] space-y-1 ml-5 list-disc">
+                                                            {errors.firstName && <li className="text-red-600">First name required</li>}
+                                                            {errors.lastName && <li className="text-red-600">Last name required</li>}
+                                                            {errors.phone && <li className="text-red-600">{errors.phone.message}</li>}
+                                                            {errors.gender && <li className="text-red-600">{errors.gender.message}</li>}
+                                                            {errors.email && <li className="text-red-600">{errors.email.message}</li>}
+                                                            {Object.keys(errors).map(key => {
+                                                                if (!['firstName', 'lastName', 'phone', 'gender', 'email'].includes(key)) {
+                                                                    return <li key={key} className="text-red-600">{key}: {(errors as any)[key]?.message || 'Invalid'}</li>;
+                                                                }
+                                                                return null;
+                                                            })}
+                                                        </ul>
+                                                    </div>
+                                                ) : isDirty ? (
+                                                    <span className="text-amber-600 font-medium">● Unsaved changes</span>
+                                                ) : (
+                                                    <span className="text-gray-400">Esc to close • ⌘↵ to save</span>
                                                 )}
-                                                {isDirty && Object.keys(errors).length === 0 && <span className="text-amber-600">● Unsaved changes</span>}
-                                                {!isDirty && Object.keys(errors).length === 0 && <span>Press Esc to close • ⌘↵ to save</span>}
                                             </div>
                                             <div className="flex gap-3">
                                                 <button
                                                     type="button"
-                                                    className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none transition-colors"
+                                                    className="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none transition-colors"
                                                     onClick={handleClose}
                                                 >
                                                     Cancel
                                                 </button>
                                                 <button
                                                     type="submit"
-                                                    disabled={isSubmitting || Object.keys(errors).length > 0}
-                                                    className="inline-flex justify-center items-center rounded-md border border-transparent bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                                                    title={Object.keys(errors).length > 0 ? 'Please fix validation errors first' : ''}
+                                                    disabled={isSubmitting}
+                                                    className="inline-flex justify-center items-center rounded-lg border border-transparent bg-emerald-600 px-6 py-2.5 text-sm font-bold text-white shadow-lg hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                                                 >
                                                     {isSubmitting ? (
                                                         <>

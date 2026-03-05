@@ -124,12 +124,23 @@ export default function ReceiveShipmentPage() {
             receivedQty: item.receivedQty !== undefined ? (Number(item.receivedQty) / packSize) : 0,
             freeQty: item.freeQty !== undefined ? (Number(item.freeQty) / packSize) : 0,
             // Ensure orderedQty is recognized as total units
-            orderedQty: Number(item.orderedQty ?? item.quantity ?? 0)
+            orderedQty: Number(item.orderedQty ?? item.quantity ?? 0),
+            // CRITICAL: Preserve GST and pricing from PO
+            gstPercent: Number(item.gstPercent ?? 0),
+            unitPrice: Number(item.unitPrice ?? 0),
+            discountPercent: Number(item.discountPercent ?? 0),
+            mrp: Number(item.mrp ?? 0)
         };
 
         if (normalized.children && normalized.children.length > 0) {
             normalized.children = normalized.children.map(normalizeItem);
         }
+        
+        // Debug log to verify GST is preserved
+        if (normalized.gstPercent === 0 && item.gstPercent !== 0) {
+            console.warn('GST lost during normalization:', { original: item.gstPercent, normalized: normalized.gstPercent });
+        }
+        
         return normalized;
     };
 
@@ -147,7 +158,32 @@ export default function ReceiveShipmentPage() {
             const rawGrnData = await grnApi.createGRN(poId);
 
             if (rawGrnData) {
+                // Debug: Log raw GRN data to verify GST and quantities
+                console.log('Raw GRN Data:', {
+                    itemCount: rawGrnData.items?.length,
+                    sampleItem: rawGrnData.items?.[0] ? {
+                        drugId: rawGrnData.items[0].drugId,
+                        receivedQty: rawGrnData.items[0].receivedQty,
+                        gstPercent: rawGrnData.items[0].gstPercent,
+                        unitPrice: rawGrnData.items[0].unitPrice,
+                        packSize: rawGrnData.items[0].packSize
+                    } : null
+                });
+                
                 const grnData = normalizeGRNData(rawGrnData);
+                
+                // Debug: Log normalized data
+                console.log('Normalized GRN Data:', {
+                    itemCount: grnData.items?.length,
+                    sampleItem: grnData.items?.[0] ? {
+                        drugId: grnData.items[0].drugId,
+                        receivedQty: grnData.items[0].receivedQty,
+                        gstPercent: grnData.items[0].gstPercent,
+                        unitPrice: grnData.items[0].unitPrice,
+                        packSize: grnData.items[0].packSize
+                    } : null
+                });
+                
                 setGrn(grnData);
                 grnRef.current = grnData; // Sync ref immediately
 
@@ -786,7 +822,7 @@ export default function ReceiveShipmentPage() {
 
     // Barcode enrollment removed (handled inline in table)
 
-    const handleComplete = async (targetStatus?: 'COMPLETED' | 'PARTIALLY_RECEIVED') => {
+    const handleComplete = async (targetStatus?: 'COMPLETED' | 'PARTIALLY_RECEIVED', paymentStatus?: 'PAID' | 'UNPAID') => {
         setSaving(true);
         setCompleting(true);
         setShowStatusModal(false);
@@ -798,6 +834,7 @@ export default function ReceiveShipmentPage() {
                 supplierInvoiceNo: invoiceNo,
                 supplierInvoiceDate: invoiceDate || null,
                 targetStatus,
+                paymentStatus: paymentStatus || 'UNPAID', // Default to UNPAID if not specified
                 ...(notes.trim() ? { notes: notes.trim() } : {})
             });
 
@@ -1149,6 +1186,16 @@ export default function ReceiveShipmentPage() {
                                                             {calculatedTotals.rows.map((row: any, idx: number) => {
                                                                 const poItem = po?.items?.find((pi: any) => pi.drugId === row.drugId);
                                                                 const drugName = poItem?.drug ? `${poItem.drug.name}${poItem.drug.strength ? ` ${poItem.drug.strength}` : ''}` : 'Unknown';
+                                                                
+                                                                // Get proper unit names
+                                                                const packUnit = poItem?.packUnit || 'Strip';
+                                                                const baseUnit = poItem?.drug?.baseUnit || 'Tablet';
+                                                                
+                                                                // Format unit names (lowercase for singular, add 's' for plural)
+                                                                const formatUnit = (unit: string, count: number) => {
+                                                                    const lowerUnit = unit.toLowerCase();
+                                                                    return count === 1 ? lowerUnit : `${lowerUnit}s`;
+                                                                };
 
                                                                 return (
                                                                     <tr key={row.id} className="hover:bg-gray-50 transition-colors">
@@ -1162,23 +1209,23 @@ export default function ReceiveShipmentPage() {
                                                                         </td>
                                                                         <td className="px-3 py-3 text-right">
                                                                             <div className="font-bold text-blue-700">
-                                                                                {row.receivedPacks} {row.receivedPacks === 1 ? 'pack' : 'packs'}
+                                                                                {row.receivedPacks} {formatUnit(packUnit, row.receivedPacks)}
                                                                             </div>
-                                                                            <div className="text-[10px] text-gray-500 font-medium">({row.receivedQty} units)</div>
-                                                                            {row.freePacks > 0 && <div className="text-[10px] text-emerald-600 font-semibold">+{row.freePacks} free packs</div>}
+                                                                            <div className="text-[10px] text-gray-500 font-medium">({row.receivedQty} {formatUnit(baseUnit, row.receivedQty)})</div>
+                                                                            {row.freePacks > 0 && <div className="text-[10px] text-emerald-600 font-semibold">+{row.freePacks} free {formatUnit(packUnit, row.freePacks)}</div>}
                                                                         </td>
                                                                         <td className="px-3 py-3 text-right">
                                                                             <div className="font-semibold text-gray-900">₹{formatCurrency(row.mrp * row.packSize)}</div>
                                                                             <div className="flex flex-col text-[9px]">
-                                                                                <span className="text-gray-400">per pack</span>
-                                                                                <span className="text-gray-400 font-medium">₹{formatCurrency(row.mrp)}/unit</span>
+                                                                                <span className="text-gray-400">per {packUnit.toLowerCase()}</span>
+                                                                                <span className="text-gray-400 font-medium">₹{formatCurrency(row.mrp)}/{baseUnit.toLowerCase()}</span>
                                                                             </div>
                                                                         </td>
                                                                         <td className="px-3 py-3 text-right">
                                                                             <div className="font-semibold text-gray-700">₹{formatCurrency(row.packPrice)}</div>
                                                                             <div className="flex flex-col text-[9px]">
-                                                                                <span className="text-gray-400">per pack</span>
-                                                                                <span className="text-blue-600 font-bold">₹{Number(row.baseUnitPrice).toFixed(3)}/unit</span>
+                                                                                <span className="text-gray-400">per {packUnit.toLowerCase()}</span>
+                                                                                <span className="text-blue-600 font-bold">₹{Number(row.baseUnitPrice).toFixed(3)}/{baseUnit.toLowerCase()}</span>
                                                                             </div>
                                                                         </td>
                                                                         <td className="px-3 py-3 text-right font-medium text-gray-600">{row.discountPercent}%</td>
@@ -1191,8 +1238,13 @@ export default function ReceiveShipmentPage() {
                                                         <tfoot className="bg-gradient-to-r from-emerald-50 to-teal-50 border-t-2 border-emerald-200">
                                                             <tr>
                                                                 <td colSpan={3} className="px-3 py-3 text-right font-bold text-gray-700 uppercase tracking-wider">Total Received:</td>
-                                                                <td className="px-3 py-3 text-right font-bold text-blue-700">
-                                                                    {calculatedTotals.rows.reduce((sum: number, r: any) => sum + r.receivedPacks, 0)} Packs
+                                                                <td className="px-3 py-3 text-right">
+                                                                    <div className="font-bold text-blue-700">
+                                                                        {calculatedTotals.rows.reduce((sum: number, r: any) => sum + r.receivedPacks, 0)} items
+                                                                    </div>
+                                                                    <div className="text-[10px] text-gray-500 font-medium">
+                                                                        ({calculatedTotals.rows.reduce((sum: number, r: any) => sum + r.receivedQty, 0)} total units)
+                                                                    </div>
                                                                 </td>
                                                                 <td colSpan={4} className="px-3 py-3 text-right text-[11px] text-gray-600">
                                                                     <div className="flex flex-col gap-0.5">

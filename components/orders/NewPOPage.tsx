@@ -289,14 +289,18 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
       ? `Reorder from batch: ${item.batchNumber}${item.expiryDate ? ` (Exp: ${new Date(item.expiryDate).toLocaleDateString()})` : ''}`
       : 'Reorder from existing inventory';
     
+    // Use price per base unit directly (per tablet/ml/gm)
+    const packSize = item.packSize ? Number(item.packSize) : 1;
+    const pricePerBaseUnit = item.lastPurchasePrice || 0; // Already per base unit
+    
     addLine({
       drugId: item.drugId,
       description: item.drugName,
       qty: item.suggestedQty || 1,
       packUnit: item.packUnit || 'Strip',
-      packSize: item.packSize ? Number(item.packSize) : 1,
+      packSize: packSize,
       unit: (item.packUnit || 'strip').toLowerCase(),
-      pricePerUnit: item.lastPurchasePrice || 0,
+      pricePerUnit: pricePerBaseUnit, // Store as per base unit (per tablet)
       gstPercent: item.gstRate !== undefined && item.gstRate !== null ? item.gstRate : 12,
       discountPercent: 0,
       isGstInclusive: false,

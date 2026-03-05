@@ -55,6 +55,7 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
   // Validation warnings
   const warnings: string[] = [];
   if (line.lastPurchasePrice && line.pricePerUnit) {
+    // Both lastPurchasePrice and pricePerUnit are now per base unit (per tablet)
     const priceDiff = Math.abs(line.pricePerUnit - line.lastPurchasePrice) / line.lastPurchasePrice;
     if (priceDiff > 0.2) {
       warnings.push(`Price differs from last purchase by ${Math.round(priceDiff * 100)}%`);
@@ -73,7 +74,7 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
           <div className="text-sm font-medium text-gray-900">{line.description}</div>
           {line.lastPurchasePrice && (
             <div className="text-xs text-gray-500 mt-0.5">
-              Last price: {formatCurrency(line.lastPurchasePrice)}
+              Last price: {formatCurrency(line.lastPurchasePrice)} per {getBaseUnit(line.packUnit || 'Strip').slice(0, -1)}
             </div>
           )}
           {hasWarnings && (
@@ -121,7 +122,7 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
           />
         </div>
         <div className="flex items-center justify-between mt-1 px-0.5">
-          <div className="text-[10px] text-gray-400">per {line.packUnit || 'Strip'}</div>
+          <div className="text-[10px] text-gray-400">per {getBaseUnit(line.packUnit || 'Strip').slice(0, -1)}</div>
           <label className="flex items-center gap-1 cursor-pointer group">
             <input
               type="checkbox"

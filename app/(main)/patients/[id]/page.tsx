@@ -225,7 +225,7 @@ export default function PatientProfilePage() {
                                 <div className="w-[1px] h-6 bg-gray-100 mx-2" />
                             </div>
                             <button
-                                onClick={() => router.push(`/main/pos/new-sale?patientId=${patientId}`)}
+                                onClick={() => router.push(`/pos/new-sale?patientId=${patientId}`)}
                                 className="h-10 px-6 bg-teal-600 text-white rounded-xl hover:bg-teal-700 flex items-center gap-2 font-bold shadow-lg shadow-teal-100 transition-all hover:scale-[1.02] active:scale-[0.98]"
                             >
                                 <FiShoppingCart className="w-4 h-4" />

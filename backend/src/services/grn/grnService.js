@@ -478,7 +478,7 @@ class GRNService {
     /**
      * Complete GRN
      */
-    async completeGRN({ grnId, userId, supplierInvoiceNo, supplierInvoiceDate, notes, targetStatus }) {
+    async completeGRN({ grnId, userId, supplierInvoiceNo, supplierInvoiceDate, notes, targetStatus, paymentStatus }) {
         const grn = await grnRepository.getGRNById(grnId);
 
         if (!grn) {
@@ -526,12 +526,19 @@ class GRNService {
             throw ApiError.badRequest('Supplier invoice number is required');
         }
 
+        // Append payment status to notes if provided
+        let finalNotes = notes || '';
+        if (paymentStatus) {
+            const paymentNote = `\nPayment Status: ${paymentStatus}`;
+            finalNotes = finalNotes ? `${finalNotes}${paymentNote}` : paymentNote.trim();
+        }
+
         // Update invoice details if provided
-        if (supplierInvoiceNo || supplierInvoiceDate || notes) {
+        if (supplierInvoiceNo || supplierInvoiceDate || finalNotes) {
             await grnRepository.updateGRN(grnId, {
                 supplierInvoiceNo,
                 supplierInvoiceDate,
-                notes
+                notes: finalNotes
             });
         }
 
@@ -555,7 +562,7 @@ class GRNService {
 
         // Update PO status is handled inside grnRepository.completeGRN
 
-        logger.info(`GRN completed: ${completedGRN.grnNumber} with status ${finalStatus} by user ${userId}`);
+        logger.info(`GRN completed: ${completedGRN.grnNumber} with status ${finalStatus} and payment status ${paymentStatus || 'not specified'} by user ${userId}`);
 
         return completedGRN;
     }

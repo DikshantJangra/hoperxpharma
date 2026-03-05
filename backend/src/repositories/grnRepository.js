@@ -69,7 +69,12 @@ class GRNRepository {
                                             drug: true
                                         }
                                     },
-                                    supplier: true
+                                    supplier: true,
+                                    attachments: {
+                                        orderBy: {
+                                            uploadedAt: 'desc'
+                                        }
+                                    }
                                 }
                             },
                             receivedByUser: {
@@ -90,17 +95,24 @@ class GRNRepository {
                     timeout: 15000
                 });
             } catch (error) {
-                // If it's a collision error, retry with new number
-                if (error.message && error.message.startsWith('GRN_NUMBER_COLLISION')) {
-                    logger.warn(`GRN number collision detected on attempt ${attempt + 1}, retrying...`);
-                    
-                    // Wait a bit before retry
-                    await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
-                    
+                // If it's a collision error (custom or Prisma P2002), retry with new number
+                const isCollision =
+                    (error.message && error.message.startsWith('GRN_NUMBER_COLLISION')) ||
+                    (error.code === 'P2002' && error.meta?.target?.includes('grnNumber'));
+
+                if (isCollision) {
+                    logger.warn(`GRN number collision detected on attempt ${attempt + 1}, retrying with new number...`);
+
+                    // Clear the provided grnNumber so next attempt generates a fresh one
+                    grnInfo.grnNumber = undefined;
+
+                    // Wait a bit before retry with exponential backoff
+                    await new Promise(resolve => setTimeout(resolve, 150 * (attempt + 1)));
+
                     // Continue to next attempt
                     continue;
                 }
-                
+
                 // If it's any other error, throw it
                 throw error;
             }
@@ -144,7 +156,12 @@ class GRNRepository {
                                 drug: true
                             }
                         },
-                        supplier: true
+                        supplier: true,
+                        attachments: {
+                            orderBy: {
+                                uploadedAt: 'desc'
+                            }
+                        }
                     }
                 },
                 receivedByUser: {
@@ -164,6 +181,15 @@ class GRNRepository {
         // Convert BigInt to Number for attachments
         if (grn && grn.attachments && grn.attachments.length > 0) {
             grn.attachments = grn.attachments.map(att => ({
+                ...att,
+                originalSize: Number(att.originalSize),
+                compressedSize: Number(att.compressedSize),
+            }));
+        }
+
+        // Convert BigInt to Number for PO attachments
+        if (grn && grn.po && grn.po.attachments && grn.po.attachments.length > 0) {
+            grn.po.attachments = grn.po.attachments.map(att => ({
                 ...att,
                 originalSize: Number(att.originalSize),
                 compressedSize: Number(att.compressedSize),
@@ -447,10 +473,10 @@ class GRNRepository {
         // Try up to 10 times with exponential backoff
         for (let attempt = 0; attempt < 10; attempt++) {
             try {
-                // Find the last GRN number for this store and prefix
+                // Find the last GRN number globally for this prefix
+                // (grnNumber is globally unique, not per-store)
                 const lastGRN = await prisma.goodsReceivedNote.findFirst({
                     where: {
-                        storeId: storeId,
                         grnNumber: {
                             startsWith: prefix
                         }

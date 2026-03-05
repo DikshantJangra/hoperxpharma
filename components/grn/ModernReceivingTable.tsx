@@ -67,14 +67,16 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
     const receivedUnits = receivedPacks * packSize;
     const freeUnits = freePacks * packSize;
 
-    const rawUnitPrice = parseFloat(item.unitPrice) || 0;
+    // IMPORTANT: item.unitPrice from PO is stored as price PER BASE UNIT (per tablet/ml/gm)
+    const rawUnitPrice = parseFloat(item.unitPrice) || 0; // Already per base unit
+    
     const discountPercent = parseFloat(item.discountPercent) || 0;
     const gstPercent = parseFloat(item.gstPercent) || 0;
     const discountType = item.discountType || 'BEFORE_GST';
 
     const isGstInclusive = item.isGstInclusive ?? poItem?.isGstInclusive ?? false;
 
-    // ex-tax unit price
+    // ex-tax unit price (per base unit)
     const baseUnitPrice =
         isGstInclusive && gstPercent > 0
             ? rawUnitPrice / (1 + gstPercent / 100)

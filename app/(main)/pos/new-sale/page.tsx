@@ -77,6 +77,43 @@ function NewSalePageContent() {
             setSaleId(`S-${new Date().getFullYear()}-${Math.floor(Math.random() * 10000).toString().padStart(5, '0')}`);
         }
     }, []);
+
+    // Load patient from URL parameter
+    const hasLoadedPatientRef = useRef(false);
+    
+    useEffect(() => {
+        const patientId = searchParams?.get('patientId');
+        console.log('🔍 POS Patient Load Check:', { patientId, hasLoaded: hasLoadedPatientRef.current, customer });
+        
+        if (patientId && !hasLoadedPatientRef.current) {
+            hasLoadedPatientRef.current = true;
+            const loadPatient = async () => {
+                try {
+                    console.log('📞 Fetching patient:', patientId);
+                    const patientData = await patientsApi.getPatientById(patientId);
+                    console.log('✅ Patient data received:', patientData);
+                    
+                    if (patientData && patientData.id) {
+                        setCustomer(patientData);
+                        setDispenseFor(patientData); // Auto-select "Self" for dispensing
+                        toast.success(`Patient loaded: ${patientData.firstName} ${patientData.lastName}`);
+                        
+                        // Fetch credit assessment if customer has credit enabled
+                        if (patientData.creditEnabled) {
+                            fetchCreditAssessment(patientData.id);
+                        }
+                    } else {
+                        console.error('❌ Invalid patient data:', patientData);
+                        toast.error('Failed to load patient data');
+                    }
+                } catch (error: any) {
+                    console.error('❌ Failed to load patient:', error);
+                    toast.error(`Failed to load patient: ${error.message || 'Unknown error'}`);
+                }
+            };
+            loadPatient();
+        }
+    }, [searchParams]);
     const [showSubstituteFinder, setShowSubstituteFinder] = useState(false);
     const [substituteForItem, setSubstituteForItem] = useState<any>(null);
     const [substituteItemIndex, setSubstituteItemIndex] = useState<number | null>(null);

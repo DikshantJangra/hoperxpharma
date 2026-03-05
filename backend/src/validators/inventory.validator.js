@@ -38,6 +38,7 @@ const drugUpdateSchema = z.object({
     strength: z.string().optional(),
     form: z.string().optional(),
     manufacturer: z.string().optional(),
+    schedule: z.string().optional(),
     hsnCode: z.string().optional(),
     gstRate: z.number().min(0).max(100).optional(),
     requiresPrescription: z.boolean().optional(),
@@ -81,7 +82,12 @@ const batchCreateSchema = z.object({
 const batchUpdateSchema = z.object({
     baseUnitQuantity: z.number().nonnegative().optional(),
     mrp: z.number().positive().optional(),
+    purchasePrice: z.number().nonnegative().optional(),
     location: z.string().optional(),
+    expiryDate: z.string().datetime().optional(),
+    receivedUnit: z.string().optional(),
+    tabletsPerStrip: z.number().int().positive().optional(),
+    supplierId: z.string().cuid().optional().nullable(),
 });
 
 /**
