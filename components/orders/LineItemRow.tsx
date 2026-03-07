@@ -88,12 +88,41 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
 
       {/* Pack Unit + Size — FIXED (NOT EDITABLE) */}
       <td className="px-4 py-3">
-        <div className="text-sm font-medium text-gray-700">
-          {line.packUnit || 'Strip'} of {line.packSize || 10}
-        </div>
-        <div className="text-[10px] text-gray-400 mt-0.5">
-          {line.qty * (line.packSize || 10)} {getBaseUnit(line.packUnit || 'Strip')} total
-        </div>
+        {(() => {
+          const packUnit = line.packUnit || 'Strip';
+          const packSize = line.packSize || 10;
+          const baseUnit = getBaseUnit(packUnit);
+          
+          // Check if pack unit is the same as base unit (e.g., Packet, Piece, Tablet)
+          const isBaseUnitPack = packUnit.toLowerCase() === baseUnit.slice(0, -1).toLowerCase() || 
+                                 ['packet', 'piece', 'tablet', 'capsule', 'unit'].includes(packUnit.toLowerCase());
+          
+          if (isBaseUnitPack) {
+            // For base units, just show the unit name without "of X"
+            return (
+              <>
+                <div className="text-sm font-medium text-gray-700">
+                  {packUnit}
+                </div>
+                <div className="text-[10px] text-gray-400 mt-0.5">
+                  {line.qty} {packUnit.toLowerCase()}{line.qty !== 1 ? 's' : ''} total
+                </div>
+              </>
+            );
+          } else {
+            // For pack units (Strip, Box, Bottle), show "Strip of 10"
+            return (
+              <>
+                <div className="text-sm font-medium text-gray-700">
+                  {packUnit} of {packSize}
+                </div>
+                <div className="text-[10px] text-gray-400 mt-0.5">
+                  {line.qty * packSize} {baseUnit} total
+                </div>
+              </>
+            );
+          }
+        })()}
       </td>
 
       <td className="px-4 py-3">

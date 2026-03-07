@@ -88,24 +88,12 @@ export default function LineItemTable({
 
     const packSize = 10; // Default pack size
 
-    // Build description: Name + Strength + Form (NO manufacturer, NO dashes)
-    // Check if name already ends with the form to avoid duplication
+    // Build description: Name + Strength (NO form, NO manufacturer, NO dashes)
     let description = medicine.name || '';
     
     // Add strength if present and not already in name
     if (medicine.strength && !description.toLowerCase().includes(medicine.strength.toLowerCase())) {
       description += ` ${medicine.strength}`;
-    }
-    
-    // Add form if present and not already at the end of name
-    if (medicine.form) {
-      const nameLower = description.toLowerCase().trim();
-      const formLower = medicine.form.toLowerCase().trim();
-      
-      // Only add form if it's not already at the end of the name
-      if (!nameLower.endsWith(formLower)) {
-        description += ` ${medicine.form}`;
-      }
     }
 
     onAddLine({

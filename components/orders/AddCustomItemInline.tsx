@@ -418,24 +418,12 @@ export default function AddCustomItemInline({
 
       console.log('✅ Custom medicine added to local cache:', newDrug.name);
 
-      // Create consistent display name: name + strength + form (matching catalogue display)
-      // Check if name already ends with form to avoid duplication
+      // Create consistent display name: name + strength (NO form to avoid duplication)
       let displayName = newDrug.name || '';
       
       // Add strength if present and not already in name
       if (formData.strength && !displayName.toLowerCase().includes(formData.strength.toLowerCase())) {
         displayName += ` ${formData.strength}`;
-      }
-      
-      // Add form if present and not already at the end of name
-      if (formData.form) {
-        const nameLower = displayName.toLowerCase().trim();
-        const formLower = formData.form.toLowerCase().trim();
-        
-        // Only add form if it's not already at the end of the name
-        if (!nameLower.endsWith(formLower)) {
-          displayName += ` ${formData.form}`;
-        }
       }
 
       onAdd({
