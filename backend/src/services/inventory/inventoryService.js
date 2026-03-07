@@ -325,9 +325,13 @@ class InventoryService {
      * Create new batch
      */
     async createBatch(batchData, userId) {
+        console.log('\n🟡 ========== INVENTORY SERVICE: CREATE BATCH ==========');
+        console.log('📥 RAW INPUT:', JSON.stringify(batchData, null, 2));
+        
         // Resolve supplier if name provided but ID missing
         if (!batchData.supplierId && batchData.supplier) {
             batchData.supplierId = await this.findOrCreateSupplierByName(batchData.supplier, batchData.storeId, userId);
+            console.log('🔄 Supplier resolved:', batchData.supplierId);
         }
 
         // CRITICAL: Calculate baseUnitQuantity correctly based on unit type
@@ -336,12 +340,20 @@ class InventoryService {
             receivedUnit: batchData.receivedUnit,
             unit: batchData.unit,
             tabletsPerStrip: batchData.tabletsPerStrip,
+            baseUnitQuantity: batchData.baseUnitQuantity,
             form: batchData.form
         }, null, 2));
 
         const quantity = Number(batchData.quantity || 0);
         const unit = (batchData.receivedUnit || batchData.unit || 'Tablet').toUpperCase();
         const tabletsPerStrip = batchData.tabletsPerStrip ? Number(batchData.tabletsPerStrip) : null;
+
+        console.log('🔢 PARSED VALUES:', {
+            quantity,
+            unit,
+            tabletsPerStrip,
+            'isNaN(tabletsPerStrip)': tabletsPerStrip === null ? 'null' : isNaN(tabletsPerStrip)
+        });
 
         logger.info('🔍 DEBUG createBatch - Parsed Values:', {
             quantity,
@@ -355,10 +367,17 @@ class InventoryService {
         // CRITICAL: If frontend already calculated baseUnitQuantity (e.g., 3-level Box hierarchy), use it!
         if (batchData.baseUnitQuantity !== undefined && batchData.baseUnitQuantity !== null) {
             baseUnitQuantity = Number(batchData.baseUnitQuantity);
+            console.log(`✅ Using PRE-CALCULATED baseUnitQuantity: ${baseUnitQuantity} base units`);
             logger.info(`✅ Using PRE-CALCULATED baseUnitQuantity: ${baseUnitQuantity} base units`);
         } else {
             const needsConversion = (unit === 'STRIP' || unit === 'BOX' || unit === 'BOTTLE');
             const hasValidConversion = tabletsPerStrip !== null && !isNaN(tabletsPerStrip) && tabletsPerStrip > 0;
+
+            console.log('🔍 CONVERSION CHECK:', {
+                needsConversion,
+                hasValidConversion,
+                willApplyConversion: needsConversion && hasValidConversion
+            });
 
             logger.info('🔍 DEBUG createBatch - Conversion Check:', {
                 needsConversion,
@@ -369,16 +388,27 @@ class InventoryService {
             // Check if unit requires conversion AND tabletsPerStrip is a valid number > 0
             if (needsConversion && hasValidConversion) {
                 baseUnitQuantity = quantity * tabletsPerStrip;
+                console.log(`✅ Batch conversion APPLIED: ${quantity} ${unit} × ${tabletsPerStrip} = ${baseUnitQuantity} tablets`);
                 logger.info(`✅ Batch conversion APPLIED: ${quantity} ${unit} × ${tabletsPerStrip} = ${baseUnitQuantity} tablets`);
             } else {
                 baseUnitQuantity = quantity;
                 if (needsConversion && !hasValidConversion) {
+                    console.warn(`⚠️ WARNING: Unit "${unit}" needs conversion but tabletsPerStrip is invalid (${tabletsPerStrip}). Using quantity as-is: ${baseUnitQuantity}`);
                     logger.warn(`⚠️ WARNING: Unit "${unit}" needs conversion but tabletsPerStrip is invalid (${tabletsPerStrip}). Using quantity as-is: ${baseUnitQuantity}`);
                 } else {
+                    console.log(`ℹ️ No conversion needed for unit "${unit}". Using quantity directly: ${baseUnitQuantity}`);
                     logger.info(`ℹ️ No conversion needed for unit "${unit}". Using quantity directly: ${baseUnitQuantity}`);
                 }
             }
         }
+
+        console.log('📊 FINAL CALCULATION:', {
+            quantity,
+            unit,
+            tabletsPerStrip,
+            baseUnitQuantity,
+            calculation: batchData.baseUnitQuantity ? 'PRE-CALCULATED' : 'BACKEND-CALCULATED'
+        });
 
         // Create domain entity with corrected values
         const batch = new Batch({
@@ -402,7 +432,24 @@ class InventoryService {
         }
 
         // Persist
-        const created = await inventoryRepository.createBatch(batch.toPrisma());
+        const batchPrismaData = batch.toPrisma();
+        console.log('🔵 DATA BEING SENT TO PRISMA:', {
+            receivedUnit: batchPrismaData.receivedUnit,
+            tabletsPerStrip: batchPrismaData.tabletsPerStrip,
+            quantity: batchPrismaData.quantity,
+            baseUnitQuantity: batchPrismaData.baseUnitQuantity
+        });
+        
+        const created = await inventoryRepository.createBatch(batchPrismaData);
+
+        console.log('💾 BATCH PERSISTED TO DATABASE:', {
+            id: created.id,
+            batchNumber: created.batchNumber,
+            quantity: created.quantity,
+            baseUnitQuantity: created.baseUnitQuantity,
+            receivedUnit: created.receivedUnit,
+            tabletsPerStrip: created.tabletsPerStrip
+        });
 
         logger.info(`Batch created: ${batch.batchNumber.toString()} by user ${userId}`);
 
@@ -420,6 +467,8 @@ class InventoryService {
             batchNumber: created.batchNumber,
             baseUnitQuantity: created.baseUnitQuantity
         });
+
+        console.log('🟡 ========== END INVENTORY SERVICE: CREATE BATCH ==========\n');
 
         return created; // Return raw Prisma data
     }

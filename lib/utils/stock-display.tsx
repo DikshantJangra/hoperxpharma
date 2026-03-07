@@ -47,8 +47,9 @@ export function formatStockQuantity(
     // Use baseUnitQuantity as the single source of truth
     const baseQuantity = Number(batch.baseUnitQuantity ?? batch.totalStock ?? batch.stock ?? 0);
 
-    // Get unit information - support both nested and flat structures
-    const baseUnit = batch.drug?.baseUnit || batch.baseUnit || (batch.drug?.form && batch.drug.form !== 'Tablet' ? batch.drug.form : 'Tablet');
+    // CRITICAL FIX: Get unit information with proper fallback chain
+    // Priority: batch.drug.baseUnit > batch.baseUnit > derive from form > 'Unit'
+    const baseUnit = batch.drug?.baseUnit || batch.baseUnit || deriveBaseUnitFromForm(batch.drug?.form || batch.form) || 'Unit';
     const displayUnit = batch.drug?.displayUnit || batch.displayUnit || batch.unit || baseUnit;
 
     // Get conversion factor - support multiple structures
@@ -110,6 +111,44 @@ export function formatStockQuantity(
     return `${baseQuantity} ${unitLabel}`;
 }
 
+// Helper function to derive base unit from form
+function deriveBaseUnitFromForm(form: string | undefined): string {
+    if (!form) return 'Unit';
+    
+    const formLower = form.toLowerCase();
+    
+    // Divisible products
+    if (formLower.includes('tablet') || formLower.includes('capsule') || formLower.includes('pill')) {
+        return 'Tablet';
+    }
+    
+    // Liquid products
+    if (formLower.includes('syrup') || formLower.includes('suspension') || 
+        formLower.includes('solution') || formLower.includes('liquid') || 
+        formLower.includes('drop')) {
+        return 'Bottle';
+    }
+    
+    if (formLower.includes('injection')) {
+        return 'Vial';
+    }
+    
+    // Semi-solid products
+    if (formLower.includes('cream') || formLower.includes('ointment') || formLower.includes('gel')) {
+        return 'Tube';
+    }
+    
+    if (formLower.includes('powder') || formLower.includes('granule')) {
+        return 'Sachet';
+    }
+    
+    // Other forms
+    if (formLower.includes('inhaler')) return 'Inhaler';
+    if (formLower.includes('patch')) return 'Patch';
+    
+    return 'Unit';
+}
+
 /**
  * Renders stock quantity as a React fragment with styled (small) unit labels.
  */
@@ -125,7 +164,9 @@ export function renderStockQuantity(
     } = options;
 
     const baseQuantity = Number(batch.baseUnitQuantity ?? batch.totalStock ?? batch.stock ?? 0);
-    const baseUnit = batch.drug?.baseUnit || batch.baseUnit || (batch.drug?.form && batch.drug.form !== 'Tablet' ? batch.drug.form : 'Tablet');
+    
+    // CRITICAL FIX: Use proper fallback chain with form-based derivation
+    const baseUnit = batch.drug?.baseUnit || batch.baseUnit || deriveBaseUnitFromForm(batch.drug?.form || batch.form) || 'Unit';
     const displayUnit = batch.drug?.displayUnit || batch.displayUnit || batch.unit || baseUnit;
 
     let conversionFactor = 1;

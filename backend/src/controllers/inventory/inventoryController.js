@@ -65,10 +65,25 @@ const getDrugById = asyncHandler(async (req, res) => {
  * Create drug
  */
 const createDrug = asyncHandler(async (req, res) => {
+    console.log('\n🟢 ========== CREATE DRUG CONTROLLER ==========');
+    console.log('📥 REQUEST BODY:', JSON.stringify(req.body, null, 2));
+    console.log('🏪 Store ID:', req.storeId);
+    console.log('👤 User ID:', req.user?.id);
+    
     const drug = await inventoryService.createDrug({
         ...req.body,
         storeId: req.storeId
     }, req.user?.id);
+
+    console.log('✅ DRUG CREATED:', JSON.stringify({
+        id: drug.id,
+        name: drug.name,
+        manufacturer: drug.manufacturer,
+        form: drug.form,
+        baseUnit: drug.baseUnit,
+        displayUnit: drug.displayUnit
+    }, null, 2));
+    console.log('🟢 ========== END CREATE DRUG CONTROLLER ==========\n');
 
     const response = ApiResponse.created(drug, 'Drug created successfully');
     res.status(response.statusCode).json(response);
@@ -144,10 +159,25 @@ const getBatchById = asyncHandler(async (req, res) => {
  * Create batch
  */
 const createBatch = asyncHandler(async (req, res) => {
+    console.log('\n🔵 ========== CREATE BATCH CONTROLLER ==========');
+    console.log('📥 REQUEST BODY:', JSON.stringify(req.body, null, 2));
+    console.log('🏪 Store ID:', req.storeId);
+    console.log('👤 User ID:', req.user?.id);
+    
     const batch = await inventoryService.createBatch({
         ...req.body,
         storeId: req.storeId,
     }, req.user?.id);
+
+    console.log('✅ BATCH CREATED:', JSON.stringify({
+        id: batch.id,
+        batchNumber: batch.batchNumber,
+        quantity: batch.quantity,
+        baseUnitQuantity: batch.baseUnitQuantity,
+        receivedUnit: batch.receivedUnit,
+        tabletsPerStrip: batch.tabletsPerStrip
+    }, null, 2));
+    console.log('🔵 ========== END CREATE BATCH CONTROLLER ==========\n');
 
     const response = ApiResponse.created(batch, 'Batch created successfully');
     res.status(response.statusCode).json(response);

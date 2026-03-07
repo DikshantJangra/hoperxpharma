@@ -21,7 +21,7 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
   // Get the base unit name based on pack unit
   const getBaseUnit = (packUnit: string): string => {
     const unit = (packUnit || 'Strip').toLowerCase();
-    
+
     // Map pack units to their base units
     const unitMap: Record<string, string> = {
       'strip': 'tablets',
@@ -92,11 +92,11 @@ export default function LineItemRow({ line, onChange, onRemove, supplier }: Line
           const packUnit = line.packUnit || 'Strip';
           const packSize = line.packSize || 10;
           const baseUnit = getBaseUnit(packUnit);
-          
+
           // Check if pack unit is the same as base unit (e.g., Packet, Piece, Tablet)
-          const isBaseUnitPack = packUnit.toLowerCase() === baseUnit.slice(0, -1).toLowerCase() || 
-                                 ['packet', 'piece', 'tablet', 'capsule', 'unit'].includes(packUnit.toLowerCase());
-          
+          const isBaseUnitPack = packUnit.toLowerCase() === baseUnit.slice(0, -1).toLowerCase() ||
+            ['packet', 'piece', 'tablet', 'capsule', 'unit'].includes(packUnit.toLowerCase());
+
           if (isBaseUnitPack) {
             // For base units, just show the unit name without "of X"
             return (

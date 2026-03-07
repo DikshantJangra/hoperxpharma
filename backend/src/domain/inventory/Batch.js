@@ -246,10 +246,11 @@ class Batch {
      * Convert to Prisma format for persistence
      */
     toPrisma() {
-        return {
+        const prismaData = {
             id: this.id,
             batchNumber: this.batchNumber.toPrisma(),
             drugId: this.drugId,
+            quantity: this.getQuantityInReceivedUnit(), // CRITICAL FIX: Add quantity field
             baseUnitQuantity: this.baseUnitQuantity,
             receivedUnit: this.receivedUnit,
             tabletsPerStrip: this.tabletsPerStrip,
@@ -260,6 +261,15 @@ class Batch {
             supplierId: this.supplierId,
             location: this.location
         };
+        
+        console.log('🟣 BATCH.toPrisma() OUTPUT:', {
+            receivedUnit: prismaData.receivedUnit,
+            tabletsPerStrip: prismaData.tabletsPerStrip,
+            quantity: prismaData.quantity,
+            baseUnitQuantity: prismaData.baseUnitQuantity
+        });
+        
+        return prismaData;
     }
 
     /**

@@ -439,6 +439,13 @@ export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onE
                               >
                                 %
                               </button>
+                              <button
+                                onClick={() => onUpdateItem(index, { isDiscountInclusive: !item.isDiscountInclusive })}
+                                className={`px-1.5 py-0.5 text-[10px] rounded font-bold ${item.isDiscountInclusive ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}
+                                title={item.isDiscountInclusive ? "Discount is inclusive" : "Discount is exclusive"}
+                              >
+                                {item.isDiscountInclusive ? 'INC' : 'EXC'}
+                              </button>
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5">

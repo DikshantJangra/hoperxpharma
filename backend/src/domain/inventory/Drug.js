@@ -30,8 +30,9 @@ class Drug {
 
         // Stock management
         this.lowStockThreshold = data.lowStockThreshold || 10;
-        this.baseUnit = data.baseUnit || 'Tablet';
-        this.displayUnit = data.displayUnit || data.form || 'Tablet';
+        // CRITICAL FIX: Don't hardcode baseUnit to 'Tablet' - use provided value or derive from form
+        this.baseUnit = data.baseUnit || this.deriveBaseUnitFromForm(data.form);
+        this.displayUnit = data.displayUnit || data.form || this.baseUnit;
 
         // Metadata
         this.description = data.description;
@@ -80,7 +81,45 @@ class Drug {
         });
     }
 
-    // ========== Business Logic Methods ==========
+    /**
+     * Derive base unit from form (helper method)
+     */
+    deriveBaseUnitFromForm(form) {
+        if (!form) return 'Unit';
+        
+        const formLower = form.toLowerCase();
+        
+        // Divisible products - store in smallest unit
+        if (formLower.includes('tablet') || formLower.includes('capsule') || formLower.includes('pill')) {
+            return 'Tablet';
+        }
+        
+        // Indivisible liquid products - store in container count
+        if (formLower.includes('syrup') || formLower.includes('suspension') || 
+            formLower.includes('solution') || formLower.includes('liquid') || 
+            formLower.includes('drop')) {
+            return 'Bottle';
+        }
+        
+        if (formLower.includes('injection')) {
+            return 'Vial';
+        }
+        
+        // Indivisible semi-solid products - store in container count
+        if (formLower.includes('cream') || formLower.includes('ointment') || formLower.includes('gel')) {
+            return 'Tube';
+        }
+        
+        if (formLower.includes('powder') || formLower.includes('granule')) {
+            return 'Sachet';
+        }
+        
+        // Other forms
+        if (formLower.includes('inhaler')) return 'Inhaler';
+        if (formLower.includes('patch')) return 'Patch';
+        
+        return 'Unit'; // Default fallback
+    }
 
     /**
      * Check if drug is controlled substance

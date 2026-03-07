@@ -420,7 +420,7 @@ export default function AddCustomItemInline({
 
       // Create consistent display name: name + strength (NO form to avoid duplication)
       let displayName = newDrug.name || '';
-      
+
       // Add strength if present and not already in name
       if (formData.strength && !displayName.toLowerCase().includes(formData.strength.toLowerCase())) {
         displayName += ` ${formData.strength}`;
@@ -515,7 +515,7 @@ export default function AddCustomItemInline({
                   onChange={(e) => {
                     const value = e.target.value;
                     setFormData({ ...formData, name: value });
-                    
+
                     // Auto-detect if user is pasting full name with form/manufacturer
                     // Pattern: "Name - Form - Manufacturer" or "Name Form Manufacturer"
                     if (value.includes(' - ') || (value.split(' ').length > 3 && !formData.manufacturer)) {
@@ -524,12 +524,12 @@ export default function AddCustomItemInline({
                         // Likely format: "MOVICOL - Tablet - Win-Medicare+"
                         const commonForms = ['Tablet', 'Capsule', 'Syrup', 'Injection', 'Cream', 'Ointment', 'Gel', 'Drops', 'Suspension'];
                         const detectedForm = parts.find(p => commonForms.some(f => p.toLowerCase().includes(f.toLowerCase())));
-                        
+
                         if (detectedForm && parts.length >= 3) {
                           // Extract components
                           const nameIndex = parts.indexOf(detectedForm) - 1;
                           const manufacturerIndex = parts.indexOf(detectedForm) + 1;
-                          
+
                           if (nameIndex >= 0 && manufacturerIndex < parts.length) {
                             setTimeout(() => {
                               setFormData(prev => ({

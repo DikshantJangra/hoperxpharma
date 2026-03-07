@@ -36,13 +36,20 @@ export function mapDrugToDetailPanel(drug: any) {
     return {
         id: drug.id,
         name: drug.name,
+        form: drug.form,
         generic: drug.genericName || null,
         manufacturer: drug.manufacturer || null,
         sku: drug.id,
         hsn: drug.hsnCodeRef?.code || drug.hsnCodeId || 'N/A',
+        hsnCode: drug.hsnCode || drug.hsnCodeId || '',
         gstRate: drug.gstRate || 0,
+        isDiscountInclusive: drug.isDiscountInclusive,
         baseUnit: drug.baseUnit,
         displayUnit: drug.displayUnit,
+        requiresPrescription: drug.requiresPrescription,
+        schedule: drug.schedule,
+        description: drug.description,
+        lowStockThreshold: drug.lowStockThreshold,
         coldChain: false, // Field doesn't exist in Drug schema
         onHand: totalStock,
         available: totalStock, // TODO: Subtract reserved quantities

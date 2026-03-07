@@ -107,7 +107,7 @@ async function deleteDikshant() {
         await prisma.staffDocument.deleteMany({ where: { userId } });
         await prisma.userRoleAssignment.deleteMany({ where: { userId } });
         await prisma.creditNote.deleteMany({ where: { issuedById: userId } });
-        await prisma.consolidatedInvoice.deleteMany({ where: { createdById: userId } });
+        await prisma.consolidatedInvoice.deleteMany({ where: { createdBy: userId } });
         await prisma.user.delete({ where: { id: userId } });
 
         console.log('✅ Deleted successfully!');

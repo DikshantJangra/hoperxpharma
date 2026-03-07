@@ -36,6 +36,7 @@ type LineFinancialSummary = {
     discountType: string;
     gstPercent: number;
     isGstInclusive: boolean;
+    isDiscountInclusive: boolean;
     packSize: number;
     receivedPacks: number;
     gross: number;
@@ -75,6 +76,7 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
     const discountType = item.discountType || 'BEFORE_GST';
 
     const isGstInclusive = item.isGstInclusive ?? poItem?.isGstInclusive ?? false;
+    const isDiscountInclusive = item.isDiscountInclusive ?? poItem?.isDiscountInclusive ?? false;
 
     // ex-tax unit price (per base unit)
     const baseUnitPrice =
@@ -108,6 +110,7 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
         discountType,
         gstPercent,
         isGstInclusive,
+        isDiscountInclusive,
         packSize,
         gross: round2(exTaxGross),
         discount: round2(exTaxDiscount),
@@ -132,7 +135,8 @@ const buildPayloadPreview = (item: any, overrides: any = {}) => {
         'gstPercent',
         'location',
         'manufacturerBarcode',
-        'isGstInclusive'
+        'isGstInclusive',
+        'isDiscountInclusive'
     ];
 
     const payload: Record<string, any> = {};

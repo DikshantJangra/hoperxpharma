@@ -19,6 +19,7 @@ export interface Medicine {
     discontinued?: boolean; // Derived from status
     hsnCode?: string; // HSN Code for GST
     gstRate?: number; // GST Tax Rate
+    isDiscountInclusive?: boolean; // Whether discount is inclusive in price
 }
 
 export interface MedicineSearchIndex {

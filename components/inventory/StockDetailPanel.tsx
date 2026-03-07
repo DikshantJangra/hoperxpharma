@@ -18,6 +18,7 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
   const [activeView, setActiveView] = useState<'overview' | 'adjust' | 'add'>('overview');
   const [showEditDrugModal, setShowEditDrugModal] = useState(false);
   const [batchesWithSuppliers, setBatchesWithSuppliers] = useState<any[]>([]);
+  const [freshDrugData, setFreshDrugData] = useState<any>(null);
   const [isLoadingBatches, setIsLoadingBatches] = useState(true);
   const [editingLocation, setEditingLocation] = useState<string | null>(null);
   const [locationValue, setLocationValue] = useState('');
@@ -25,7 +26,7 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
   const router = useRouter();
 
   // Map the drug data to expected format
-  const mappedItem = mapDrugToDetailPanel(item);
+  const mappedItem = mapDrugToDetailPanel(freshDrugData || item);
 
   const fetchBatchesWithSuppliers = async () => {
     if (!mappedItem?.id) return;
@@ -38,12 +39,42 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
       // Handle both response formats:
       // - Old: { success: true, data: { inventory: [...] } }
       // - New: Drug object directly with inventory property
-      const inventory = response?.data?.inventory || response?.inventory || [];
+      const drugData = response?.data || response;
+      const inventory = drugData?.inventory || [];
 
       console.log('🔍 Frontend: Found', inventory.length, 'batches');
+      console.log('🔍 Frontend: Drug data:', {
+        id: drugData.id,
+        name: drugData.name,
+        form: drugData.form,
+        baseUnit: drugData.baseUnit,
+        displayUnit: drugData.displayUnit,
+        requiresPrescription: drugData.requiresPrescription
+      });
+
+      // Store fresh drug data for use in AdjustStockView
+      setFreshDrugData(drugData);
 
       if (inventory.length > 0) {
-        setBatchesWithSuppliers(inventory);
+        // Attach drug reference to each batch
+        const batchesWithDrug = inventory.map((batch: any) => ({
+          ...batch,
+          drug: {
+            id: drugData.id,
+            name: drugData.name,
+            form: drugData.form,
+            baseUnit: drugData.baseUnit,
+            displayUnit: drugData.displayUnit,
+            requiresPrescription: drugData.requiresPrescription,
+            gstRate: drugData.gstRate,
+            hsnCode: drugData.hsnCode || drugData.hsnCodeId,
+            manufacturer: drugData.manufacturer,
+            schedule: drugData.schedule,
+            description: drugData.description,
+            lowStockThreshold: drugData.lowStockThreshold
+          }
+        }));
+        setBatchesWithSuppliers(batchesWithDrug);
       }
     } catch (error: any) {
       console.error('Failed to refresh batches:', error);
@@ -334,7 +365,7 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                         </div>
                         {batch.tabletsPerStrip && batch.tabletsPerStrip > 1 && (
                           <p className="text-xs text-[#64748b] mb-2">
-                            Pack size: {batch.tabletsPerStrip} {item.baseUnit || 'units'} per {batch.receivedUnit || item.displayUnit || 'Strip'}
+                            Pack size: {batch.tabletsPerStrip} {item.baseUnit || mappedItem.baseUnit || 'units'} per {batch.receivedUnit || item.displayUnit || mappedItem.displayUnit || 'Strip'}
                           </p>
                         )}
                         {batch.supplier && (
@@ -391,10 +422,18 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                         const typeInfo = formatMovementType(movement.movementType);
                         const date = new Date(movement.createdAt);
                         
-                        // CRITICAL FIX: Use movementUnit and quantity from movement, not baseUnitQuantity
-                        const movementQty = Math.abs(Number(movement.quantity) || 0);
-                        const movementUnit = movement.movementUnit || movement.batch.receivedUnit || item.displayUnit || 'Strip';
-                        const baseUnit = item.baseUnit || 'Tablet';
+                        // Get the batch info for this movement
+                        const batch = movement.batch;
+                        const baseUnitQty = Math.abs(Number(movement.baseUnitQuantity) || 0);
+                        
+                        // Determine the display unit and quantity
+                        const receivedUnit = batch.receivedUnit || item.displayUnit || mappedItem.displayUnit || 'Strip';
+                        const tabletsPerStrip = batch.tabletsPerStrip || 1;
+                        const baseUnit = item.baseUnit || mappedItem.baseUnit || 'Unit';
+                        
+                        // Calculate display quantity (e.g., 200 base units / 10 per box = 20 boxes)
+                        const displayQty = tabletsPerStrip > 1 ? Math.floor(baseUnitQty / tabletsPerStrip) : baseUnitQty;
+                        const remainingBaseUnits = tabletsPerStrip > 1 ? baseUnitQty % tabletsPerStrip : 0;
                         
                         return (
                           <div key={movement.id} className="p-3 hover:bg-[#f8fafc] transition-colors">
@@ -403,13 +442,14 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                                 <div className="flex items-center gap-2 mb-1">
                                   <span className={`text-xs font-semibold ${typeInfo.color}`}>{typeInfo.label}</span>
                                   <span className="text-xs text-[#94a3b8]">•</span>
-                                  <span className="text-xs text-[#64748b]">{movement.batch.batchNumber}</span>
+                                  <span className="text-xs text-[#64748b]">{batch.batchNumber}</span>
                                 </div>
                                 <p className="text-xs text-[#64748b]">
-                                  {movement.quantity > 0 ? '+' : ''}{movementQty} {formatUnitName(movementUnit)}{movementQty !== 1 ? 's' : ''}
-                                  {movement.baseUnitQuantity && movement.baseUnitQuantity !== movementQty && (
-                                    <span className="text-[#94a3b8]"> ({Math.abs(Number(movement.baseUnitQuantity))} {formatUnitName(baseUnit)}{Math.abs(Number(movement.baseUnitQuantity)) !== 1 ? 's' : ''})</span>
+                                  {movement.quantity > 0 ? '+' : ''}{displayQty} {formatUnitName(receivedUnit)}{displayQty !== 1 ? 's' : ''}
+                                  {remainingBaseUnits > 0 && (
+                                    <span className="text-[#94a3b8]">, {remainingBaseUnits} {formatUnitName(baseUnit)}{remainingBaseUnits !== 1 ? 's' : ''}</span>
                                   )}
+                                  <span className="text-[#94a3b8]"> ({baseUnitQty} {formatUnitName(baseUnit)}{baseUnitQty !== 1 ? 's' : ''})</span>
                                   {(() => {
                                     // Format reference based on referenceType
                                     if (movement.referenceType && movement.referenceId) {

@@ -30,6 +30,7 @@ interface ReceivingCardProps {
         discountType: string;
         gstPercent: number;
         isGstInclusive: boolean;
+        isDiscountInclusive: boolean;
         packSize: number;
         receivedPacks: number;
         gross: number;
@@ -254,6 +255,7 @@ export default function ReceivingCard({
                 discountType: item.discountType || 'BEFORE_GST',
                 gstPercent: item.gstPercent || 0,
                 isGstInclusive: item.isGstInclusive ?? false,
+                isDiscountInclusive: item.isDiscountInclusive ?? false,
                 location: item.location || '',
                 hsnCode: item.hsnCode || item.drug?.hsnCode || '',
                 mrpUnit: mrpUnit,
@@ -454,6 +456,7 @@ export default function ReceivingCard({
             discountType: lastSplit ? lastSplit.discountType : 'BEFORE_GST',
             gstPercent: lastSplit ? lastSplit.gstPercent : (item.gstPercent || 0),
             isGstInclusive: lastSplit ? lastSplit.isGstInclusive : (item.isGstInclusive ?? false),
+            isDiscountInclusive: lastSplit ? lastSplit.isDiscountInclusive : (item.isDiscountInclusive ?? false),
             location: lastSplit ? lastSplit.location : (item.location || ''),
             mrpUnit: lastSplit ? lastSplit.mrpUnit : mrpUnit,
             priceUnit: lastSplit ? lastSplit.priceUnit : priceUnit,
@@ -806,15 +809,28 @@ export default function ReceivingCard({
                                                     )}
                                                 </div>
 
-                                                <div className="space-y-1.5">
+                                                <div className="space-y-1.5 col-span-2">
                                                     <Label className="text-[9px] text-slate-400 font-bold uppercase tracking-widest ml-1">Discount %</Label>
-                                                    <input
-                                                        type="number"
-                                                        value={split.discountPercent || ''}
-                                                        onChange={(e) => updateSplit(idx, 'discountPercent', e.target.value)}
-                                                        className="w-full h-10 px-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
-                                                        step="0.01"
-                                                    />
+                                                    <div className="flex gap-2">
+                                                        <input
+                                                            type="number"
+                                                            value={split.discountPercent || ''}
+                                                            onChange={(e) => updateSplit(idx, 'discountPercent', e.target.value)}
+                                                            className="flex-1 h-10 px-3 text-sm font-bold text-slate-900 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:bg-white focus:border-blue-500"
+                                                            step="0.01"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updateSplit(idx, 'isDiscountInclusive', !split.isDiscountInclusive)}
+                                                            className={`px-4 h-10 rounded-xl border transition-all text-xs font-bold uppercase tracking-tight ${split.isDiscountInclusive
+                                                                ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                                                : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                                                                }`}
+                                                            title={split.isDiscountInclusive ? "Discount is inclusive in price" : "Discount is exclusive from price"}
+                                                        >
+                                                            {split.isDiscountInclusive ? 'Inc' : 'Exc'}
+                                                        </button>
+                                                    </div>
                                                 </div>
 
                                                 <div className="space-y-1.5 col-span-3">
@@ -871,6 +887,7 @@ export default function ReceivingCard({
                                                 discountType: x.discountType || 'BEFORE_GST',
                                                 gstPercent: Number(x.gstPercent) || 0,
                                                 isGstInclusive: x.isGstInclusive ?? false,
+                                                isDiscountInclusive: x.isDiscountInclusive ?? false,
                                                 manufacturerBarcode: x.manufacturerBarcode || '',
                                                 location: x.location || '',
                                                 packSize: Number(x.packSize) || 1,
@@ -1164,15 +1181,28 @@ export default function ReceivingCard({
                                             </div>
                                             <div className="space-y-2">
                                                 <Label className="text-sm font-medium text-gray-700">Discount %</Label>
-                                                <input
-                                                    type="number"
-                                                    value={item.discountPercent || ''}
-                                                    onChange={(e) => handleFieldChange('discountPercent', e.target.value)}
-                                                    onWheel={(e) => e.currentTarget.blur()}
-                                                    className="w-full h-10 px-4 bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none"
-                                                    step="0.01"
-                                                    placeholder="0"
-                                                />
+                                                <div className="flex gap-2">
+                                                    <input
+                                                        type="number"
+                                                        value={item.discountPercent || ''}
+                                                        onChange={(e) => handleFieldChange('discountPercent', e.target.value)}
+                                                        onWheel={(e) => e.currentTarget.blur()}
+                                                        className="flex-1 h-10 px-4 bg-white border border-gray-200 rounded-xl focus:border-blue-500 outline-none"
+                                                        step="0.01"
+                                                        placeholder="0"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleFieldChange('isDiscountInclusive', !item.isDiscountInclusive)}
+                                                        className={`px-3 h-10 rounded-xl border transition-all text-[10px] font-bold uppercase tracking-tight ${item.isDiscountInclusive
+                                                            ? 'bg-amber-50 border-amber-200 text-amber-700'
+                                                            : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                                                            }`}
+                                                        title={item.isDiscountInclusive ? "Discount is inclusive in price" : "Discount is exclusive from price"}
+                                                    >
+                                                        {item.isDiscountInclusive ? 'Inc' : 'Exc'}
+                                                    </button>
+                                                </div>
                                             </div>
                                             <div className="space-y-2">
                                                 <Label className="text-sm font-medium text-gray-700">GST % *</Label>

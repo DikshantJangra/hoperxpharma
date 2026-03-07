@@ -26,6 +26,7 @@ export interface Drug {
     stripImageUrl?: string;
     createdAt: string;
     updatedAt: string;
+    isDiscountInclusive?: boolean;
 }
 
 export interface Batch {

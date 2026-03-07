@@ -31,6 +31,7 @@ export interface POLine {
   moq?: number;
   currentStock?: number;
   isGstInclusive?: boolean;
+  isDiscountInclusive?: boolean;
 }
 
 export interface PurchaseOrder {

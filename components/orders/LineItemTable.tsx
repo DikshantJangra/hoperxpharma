@@ -75,7 +75,7 @@ export default function LineItemTable({
     // Determine pack unit based on form
     let packUnit = 'Strip'; // Default
     const form = (medicine.form || '').toLowerCase();
-    
+
     if (form.includes('syrup') || form.includes('liquid') || form.includes('suspension') || form.includes('solution')) {
       packUnit = 'Bottle';
     } else if (form.includes('injection') || form.includes('vial') || form.includes('ampoule')) {
@@ -90,7 +90,7 @@ export default function LineItemTable({
 
     // Build description: Name + Strength (NO form, NO manufacturer, NO dashes)
     let description = medicine.name || '';
-    
+
     // Add strength if present and not already in name
     if (medicine.strength && !description.toLowerCase().includes(medicine.strength.toLowerCase())) {
       description += ` ${medicine.strength}`;

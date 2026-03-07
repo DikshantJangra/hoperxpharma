@@ -16,6 +16,9 @@ interface AddStockViewProps {
 }
 
 export default function AddStockView({ drugId, drugName, onClose, onSuccess }: AddStockViewProps) {
+    const [mode, setMode] = useState<'create' | 'update'>('create');
+    const [existingBatches, setExistingBatches] = useState<any[]>([]);
+    const [selectedBatchId, setSelectedBatchId] = useState('');
     const [formData, setFormData] = useState({
         batchNumber: '',
         expiryDate: '',
@@ -32,35 +35,92 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
     const [errors, setErrors] = useState<Record<string, string>>({});
     const { primaryStore } = useAuthStore();
 
+    console.log('🟣 AddStockView - Mode:', mode, 'Selected Batch:', selectedBatchId);
+
     // Enable enhanced keyboard navigation
     const { handleKeyDown } = useKeyboardNavigation();
 
-    // Try to pre-fill rack location if drug has one
+    // Fetch existing batches and drug details
     useEffect(() => {
-        const fetchLatestBatch = async () => {
+        const fetchData = async () => {
             try {
-                // Also get drug details for GST rate
+                console.log('🟣 Fetching batches for drugId:', drugId);
+                
+                // Get drug details for GST rate
                 const drugResponse = await inventoryApi.getDrugById(drugId);
+                console.log('🟣 Drug response:', drugResponse);
+                
                 if (drugResponse && drugResponse.gstRate !== undefined) {
                     setFormData(prev => ({ ...prev, gstRate: Number(drugResponse.gstRate) }));
                 }
 
-                const response = await inventoryApi.getBatches({ drugId, limit: 1 });
-                if (response.batches && response.batches.length > 0) {
-                    const latest = response.batches[0];
+                // Get all batches for this drug
+                const response = await inventoryApi.getBatches({ drugId, limit: 100 });
+                console.log('🟣 Batches response:', response);
+                
+                // Handle different response formats
+                const batches = response?.data?.batches || response?.batches || response?.data || [];
+                console.log('🟣 Extracted batches:', batches.length, batches);
+                
+                if (batches && batches.length > 0) {
+                    setExistingBatches(batches);
+                    
+                    // Pre-fill with latest batch data for create mode
+                    const latest = batches[0];
                     setFormData(prev => ({
                         ...prev,
                         location: latest.location || '',
                         unit: latest.receivedUnit || 'Tablet',
                         tabletsPerStrip: latest.tabletsPerStrip || 10,
                     }));
+                } else {
+                    console.log('🟣 No batches found for drug:', drugId);
+                    setExistingBatches([]);
                 }
             } catch (err) {
-                console.warn('Failed to fetch latest data for pre-fill:', err);
+                console.error('🟣 Failed to fetch data:', err);
+                setExistingBatches([]);
             }
         };
-        fetchLatestBatch();
+        fetchData();
     }, [drugId]);
+
+    // When mode changes to update or batch selection changes, pre-fill form
+    useEffect(() => {
+        if (mode === 'update' && selectedBatchId) {
+            const batch = existingBatches.find(b => b.id === selectedBatchId);
+            if (batch) {
+                console.log('🟣 Pre-filling form with batch:', batch.batchNumber);
+                
+                // Format expiry date to MM/YYYY
+                let expiryFormatted = '';
+                if (batch.expiryDate) {
+                    const date = new Date(batch.expiryDate);
+                    const year = date.getFullYear();
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    expiryFormatted = `${month}/${year}`;
+                }
+
+                setFormData({
+                    batchNumber: batch.batchNumber || '',
+                    expiryDate: expiryFormatted,
+                    unit: batch.receivedUnit || 'Tablet',
+                    tabletsPerStrip: batch.tabletsPerStrip || 10,
+                    quantity: 0, // User will enter additional quantity
+                    mrp: Number(batch.mrp) || 0,
+                    purchaseRate: Number(batch.purchasePrice || batch.purchaseRate) || 0,
+                    location: batch.location || '',
+                    gstRate: formData.gstRate, // Keep existing GST
+                });
+
+                // Set supplier if available
+                if (batch.supplierId) {
+                    // We'll need to fetch supplier details
+                    setSelectedSupplier({ id: batch.supplierId } as any);
+                }
+            }
+        }
+    }, [mode, selectedBatchId, existingBatches]);
 
     const validate = () => {
         const newErrors: Record<string, string> = {};
@@ -79,6 +139,11 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
 
         if (!validate()) {
             toast.error('Please correct the errors in the form');
+            return;
+        }
+
+        if (mode === 'update' && !selectedBatchId) {
+            toast.error('Please select a batch to update');
             return;
         }
 
@@ -107,32 +172,67 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                 ? formData.quantity * formData.tabletsPerStrip
                 : formData.quantity;
 
-            // 1. Create Batch
-            promises.push(inventoryApi.createBatch({
-                ...formData,
-                storeId: primaryStore?.id,
-                drugId,
-                baseUnitQuantity,
-                purchasePrice: formData.purchaseRate, // Backend expects purchasePrice
-                supplierId: selectedSupplier?.id,
-                expiryDate: getExpiryISO(formData.expiryDate),
-            }));
+            if (mode === 'create') {
+                console.log('🟣 Creating new batch:', formData.batchNumber);
+                
+                // 1. Create Batch
+                promises.push(inventoryApi.createBatch({
+                    ...formData,
+                    storeId: primaryStore?.id,
+                    drugId,
+                    baseUnitQuantity,
+                    purchasePrice: formData.purchaseRate, // Backend expects purchasePrice
+                    supplierId: selectedSupplier?.id,
+                    expiryDate: getExpiryISO(formData.expiryDate),
+                }));
 
-            // 2. Update Drug GST if different (optional but consistent with user expectations)
-            // Note: We might want to fetch current drug again or pass it in props
-            // For now, assume we should update it to keep it in sync
-            promises.push(inventoryApi.updateDrug(drugId, {
-                gstRate: formData.gstRate
-            }));
+                // 2. Update Drug GST if different
+                promises.push(inventoryApi.updateDrug(drugId, {
+                    gstRate: formData.gstRate
+                }));
 
-            await Promise.all(promises);
+                await Promise.all(promises);
+                toast.success(`Batch ${formData.batchNumber} created successfully`);
+            } else {
+                // Update existing batch
+                console.log('🟣 Updating existing batch:', selectedBatchId, 'Adding quantity:', formData.quantity);
+                
+                const batch = existingBatches.find(b => b.id === selectedBatchId);
+                if (!batch) {
+                    throw new Error('Batch not found');
+                }
 
-            toast.success(`Batch ${formData.batchNumber} added successfully`);
+                // Calculate new total quantity
+                const currentBaseUnits = Number(batch.baseUnitQuantity) || 0;
+                const newBaseUnits = currentBaseUnits + baseUnitQuantity;
+
+                console.log('🟣 Current base units:', currentBaseUnits, 'Adding:', baseUnitQuantity, 'New total:', newBaseUnits);
+
+                // Update batch with new quantity and other fields
+                await inventoryApi.updateBatch(selectedBatchId, {
+                    baseUnitQuantity: newBaseUnits,
+                    mrp: formData.mrp,
+                    purchasePrice: formData.purchaseRate,
+                    location: formData.location,
+                    expiryDate: getExpiryISO(formData.expiryDate),
+                    receivedUnit: formData.unit,
+                    tabletsPerStrip: formData.tabletsPerStrip,
+                    supplierId: selectedSupplier?.id,
+                });
+
+                // Update Drug GST
+                await inventoryApi.updateDrug(drugId, {
+                    gstRate: formData.gstRate
+                });
+
+                toast.success(`Batch ${formData.batchNumber} updated successfully`);
+            }
+
             onSuccess();
             onClose();
         } catch (error: any) {
-            console.error('Failed to add batch:', error);
-            toast.error(error.message || 'Failed to add batch');
+            console.error('🟣 Failed to save batch:', error);
+            toast.error(error.message || 'Failed to save batch');
         } finally {
             setIsSubmitting(false);
         }
@@ -155,8 +255,10 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                 >
                     <FiX size={18} />
                 </button>
-                <div>
-                    <h3 className="text-lg font-bold text-gray-900">Add New Batch</h3>
+                <div className="flex-1">
+                    <h3 className="text-lg font-bold text-gray-900">
+                        {mode === 'create' ? 'Add New Batch' : 'Update Existing Batch'}
+                    </h3>
                     <p className="text-xs text-gray-500">{drugName}</p>
                 </div>
             </div>
@@ -164,6 +266,76 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
             {/* Content */}
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
                 <form id="add-stock-form" onSubmit={handleSubmit} className="space-y-6 pb-20">
+                    {/* Mode Toggle - Only show if batches exist */}
+                    {existingBatches.length > 0 && (
+                        <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                            <label className="block text-sm font-medium text-gray-700 mb-3">Action Type</label>
+                            <div className="flex gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMode('create');
+                                        setSelectedBatchId('');
+                                        setFormData(prev => ({ ...prev, batchNumber: '', quantity: 0 }));
+                                    }}
+                                    disabled={isSubmitting}
+                                    className={`flex-1 px-4 py-2.5 rounded-lg font-medium text-sm transition-all ${
+                                        mode === 'create'
+                                            ? 'bg-teal-600 text-white shadow-sm'
+                                            : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <FiPlus className="inline mr-2" size={16} />
+                                    Create New Batch
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setMode('update');
+                                        if (existingBatches.length > 0 && !selectedBatchId) {
+                                            setSelectedBatchId(existingBatches[0].id);
+                                        }
+                                    }}
+                                    disabled={isSubmitting}
+                                    className={`flex-1 px-4 py-2.5 rounded-lg font-medium text-sm transition-all ${
+                                        mode === 'update'
+                                            ? 'bg-teal-600 text-white shadow-sm'
+                                            : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                                    }`}
+                                >
+                                    <FiCheck className="inline mr-2" size={16} />
+                                    Update Existing Batch
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Batch Selection (only in update mode) */}
+                    {mode === 'update' && existingBatches.length > 0 && (
+                        <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+                            <label className="block text-sm font-medium text-gray-700 mb-2">Select Batch to Update *</label>
+                            <select
+                                value={selectedBatchId}
+                                onChange={(e) => setSelectedBatchId(e.target.value)}
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-white transition-all text-sm"
+                                disabled={isSubmitting}
+                                required
+                            >
+                                <option value="">-- Select a batch --</option>
+                                {existingBatches.map((batch) => {
+                                    const expiryDate = batch.expiryDate ? new Date(batch.expiryDate).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : 'N/A';
+                                    const currentQty = batch.baseUnitQuantity || 0;
+                                    const unit = batch.receivedUnit || 'Units';
+                                    return (
+                                        <option key={batch.id} value={batch.id}>
+                                            {batch.batchNumber} • {currentQty} {unit} • Exp: {expiryDate} • ₹{batch.mrp}
+                                        </option>
+                                    );
+                                })}
+                            </select>
+                        </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-4">
                         <div className="col-span-1">
                             <label className="block text-sm font-medium text-gray-700 mb-2">Batch Number *</label>
@@ -177,7 +349,8 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                                 }}
                                 className={inputClasses('batchNumber')}
                                 placeholder="e.g. BTC001"
-                                disabled={isSubmitting}
+                                disabled={isSubmitting || mode === 'update'}
+                                readOnly={mode === 'update'}
                             />
                             {errors.batchNumber && <p className="text-[10px] text-red-500 mt-1">{errors.batchNumber}</p>}
                         </div>
@@ -238,7 +411,9 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">Quantity *</label>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                                {mode === 'create' ? 'Quantity *' : 'Additional Quantity *'}
+                            </label>
                             <input
                                 type="number"
                                 required
@@ -250,10 +425,15 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                                     if (val > 0 && errors.quantity) setErrors({ ...errors, quantity: '' });
                                 }}
                                 className={inputClasses('quantity')}
-                                placeholder="0"
+                                placeholder={mode === 'create' ? '0' : 'Enter quantity to add'}
                                 disabled={isSubmitting}
                             />
                             {errors.quantity && <p className="text-[10px] text-red-500 mt-1">{errors.quantity}</p>}
+                            {mode === 'update' && selectedBatchId && (
+                                <p className="text-[10px] text-gray-500 mt-1">
+                                    Current: {existingBatches.find(b => b.id === selectedBatchId)?.baseUnitQuantity || 0} units
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -381,18 +561,18 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                 <button
                     type="submit"
                     form="add-stock-form"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || (mode === 'update' && !selectedBatchId)}
                     className="px-6 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-medium shadow-sm text-sm"
                 >
                     {isSubmitting ? (
                         <>
                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                            Saving Batch...
+                            {mode === 'create' ? 'Creating Batch...' : 'Updating Batch...'}
                         </>
                     ) : (
                         <>
-                            <FiCheck size={18} />
-                            Add Stock Batch
+                            {mode === 'create' ? <FiPlus size={18} /> : <FiCheck size={18} />}
+                            {mode === 'create' ? 'Create Batch' : 'Update Batch'}
                         </>
                     )}
                 </button>

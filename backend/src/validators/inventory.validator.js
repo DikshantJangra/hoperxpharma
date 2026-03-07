@@ -43,7 +43,7 @@ const drugUpdateSchema = z.object({
     gstRate: z.number().min(0).max(100).optional(),
     requiresPrescription: z.boolean().optional(),
     defaultUnit: z.string().optional(),
-    lowStockThreshold: z.number().int().positive().optional(),
+    lowStockThreshold: z.number().int().nonnegative().optional(), // Changed from positive() to nonnegative() to allow 0
     description: z.string().optional(),
     saltLinks: z.array(z.object({
         saltId: z.string().optional(),

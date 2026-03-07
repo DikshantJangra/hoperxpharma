@@ -28,12 +28,14 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
 
     // Advanced fields - Drug level
     const [gst, setGst] = useState(0);
+    const [isDiscountInclusive, setIsDiscountInclusive] = useState(true);
     const [hsnCode, setHsnCode] = useState('');
     const [manufacturer, setManufacturer] = useState('');
     const [schedule, setSchedule] = useState('');
     const [requiresPrescription, setRequiresPrescription] = useState(false);
     const [lowStockThreshold, setLowStockThreshold] = useState(0);
     const [description, setDescription] = useState('');
+    const [medicineName, setMedicineName] = useState('');
 
     // Suppliers list
     const [suppliers, setSuppliers] = useState<any[]>([]);
@@ -46,41 +48,116 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
             setMrp(Number(batch.mrp) || 0);
             setCost(Number(batch.purchasePrice || batch.cost || batch.unitCost) || 0);
             setLocation(batch.location || '');
-            setReceivedUnit(batch.receivedUnit || batch.drug?.displayUnit || item.displayUnit || 'Strip');
-            setTabletsPerStrip(Number(batch.tabletsPerStrip || batch.unitsPerPack) || 1);
+            
+            // Fetch receivedUnit with proper fallback chain
+            const batchReceivedUnit = batch.receivedUnit || batch.unit;
+            const drugDisplayUnit = batch.drug?.displayUnit || item.displayUnit;
+            const defaultUnit = 'Unit';
+            
+            // Normalize the unit value (handle case variations)
+            let finalReceivedUnit = batchReceivedUnit || drugDisplayUnit || defaultUnit;
+            
+            // Handle case variations - normalize to proper case
+            const unitMap: Record<string, string> = {
+                'bottle': 'Bottle',
+                'BOTTLE': 'Bottle',
+                'box': 'Box',
+                'strip': 'Strip',
+                'STRIP': 'Strip',
+                'vial': 'Vial',
+                'VIAL': 'Vial',
+                'tube': 'Tube',
+                'TUBE': 'Tube',
+                'sachet': 'Sachet',
+                'SACHET': 'Sachet',
+                'tablet': 'Tablet',
+                'TABLET': 'Tablet',
+                'capsule': 'Capsule',
+                'CAPSULE': 'Capsule',
+                'unit': 'Unit',
+                'UNIT': 'Unit',
+                'device': 'Device',
+                'DEVICE': 'Device',
+                'inhaler': 'Inhaler',
+                'INHALER': 'Inhaler',
+                'patch': 'Patch',
+                'PATCH': 'Patch'
+            };
+            
+            // Normalize the unit
+            if (finalReceivedUnit && unitMap[finalReceivedUnit]) {
+                finalReceivedUnit = unitMap[finalReceivedUnit];
+            }
+            
+            setReceivedUnit(finalReceivedUnit);
+            
+            // Fetch tabletsPerStrip with proper fallback
+            const batchTabletsPerStrip = batch.tabletsPerStrip || batch.unitsPerPack;
+            const finalTabletsPerStrip = Number(batchTabletsPerStrip) || 1;
+            setTabletsPerStrip(finalTabletsPerStrip);
+            
             setSupplierId(batch.supplierId || '');
 
-            // Format date to YYYY-MM for month input
+            // Format date to MM/YYYY for text input
             if (batch.expiryDate) {
                 const date = new Date(batch.expiryDate);
                 const year = date.getFullYear();
                 const month = String(date.getMonth() + 1).padStart(2, '0');
-                setExpiry(`${year}-${month}`);
+                setExpiry(`${month}/${year}`);
             } else if (batch.expiry) {
                 try {
                     const date = new Date(batch.expiry);
                     const year = date.getFullYear();
                     const month = String(date.getMonth() + 1).padStart(2, '0');
-                    setExpiry(`${year}-${month}`);
+                    setExpiry(`${month}/${year}`);
                 } catch {
                     setExpiry('');
                 }
             } else {
                 setExpiry('');
             }
+            
+            console.log('📦 Batch data loaded:', {
+                batchNumber: batch.batchNumber,
+                batchReceivedUnit,
+                drugDisplayUnit,
+                batchTabletsPerStrip,
+                finalReceivedUnit,
+                finalTabletsPerStrip,
+                itemForm: item.form,
+                itemBaseUnit: item.baseUnit,
+                normalizedUnit: finalReceivedUnit
+            });
         }
-    }, [selectedBatchId, batch]);
+    }, [selectedBatchId, batch, item]);
 
     // Load drug-level fields on mount
     useEffect(() => {
         if (item) {
+            setMedicineName(item.name || '');
             setGst(Number(item.gstRate) || 0);
+            setIsDiscountInclusive(item.isDiscountInclusive !== false); // Default to true if not set
             setHsnCode(item.hsnCode || item.hsnCodeId || '');
             setManufacturer(item.manufacturer || '');
             setSchedule(item.schedule || '');
             setRequiresPrescription(Boolean(item.requiresPrescription));
             setLowStockThreshold(Number(item.lowStockThreshold || item.lowStockThresholdBase) || 0);
             setDescription(item.description || '');
+            
+            console.log('🔍 Drug-level data loaded:', {
+                name: item.name,
+                form: item.form,
+                baseUnit: item.baseUnit,
+                displayUnit: item.displayUnit,
+                requiresPrescription: item.requiresPrescription,
+                lowStockThreshold: item.lowStockThreshold,
+                isDiscountInclusive: item.isDiscountInclusive
+            });
+            
+            // CRITICAL FIX: If baseUnit/displayUnit are null in database, derive and update them
+            if (!item.baseUnit || !item.displayUnit) {
+                console.warn('⚠️ Drug missing baseUnit/displayUnit, will update on first save');
+            }
         }
     }, [item]);
 
@@ -150,50 +227,117 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
             // 2. Batch Properties Update (if any changed)
             const getExpiryISO = (dateStr: string) => {
                 if (!dateStr) return '';
-                const [y, m] = dateStr.split('-');
-                return new Date(parseInt(y), parseInt(m), 0).toISOString();
+                // Parse MM/YYYY format
+                const match = dateStr.match(/^(\d{2})\/(\d{4})$/);
+                if (!match) return '';
+                const [, month, year] = match;
+                // Set to last day of the month
+                return new Date(parseInt(year), parseInt(month), 0).toISOString();
             };
 
-            const currentExpiryMonth = batch.expiryDate ? new Date(batch.expiryDate).toISOString().split('T')[0].substring(0, 7) : '';
+            const currentExpiryFormatted = batch.expiryDate ? (() => {
+                const date = new Date(batch.expiryDate);
+                const year = date.getFullYear();
+                const month = String(date.getMonth() + 1).padStart(2, '0');
+                return `${month}/${year}`;
+            })() : '';
+            
             const hasBatchChanges =
                 mrp !== Number(batch.mrp) ||
                 cost !== Number(batch.purchasePrice || batch.cost) ||
-                expiry !== currentExpiryMonth ||
+                expiry !== currentExpiryFormatted ||
                 location !== (batch.location || '') ||
                 receivedUnit !== (batch.receivedUnit || '') ||
                 tabletsPerStrip !== Number(batch.tabletsPerStrip || 1) ||
                 supplierId !== (batch.supplierId || '');
 
             if (hasBatchChanges) {
-                promises.push(inventoryApi.updateBatch(selectedBatchId, {
+                const batchUpdatePayload: any = {
                     mrp,
                     purchasePrice: cost,
                     expiryDate: getExpiryISO(expiry),
                     location,
                     receivedUnit,
                     tabletsPerStrip,
-                    supplierId: supplierId || undefined
-                }));
+                };
+                
+                if (supplierId) {
+                    batchUpdatePayload.supplierId = supplierId;
+                }
+                
+                console.log('🔄 Updating batch with data:', {
+                    batchId: selectedBatchId,
+                    ...batchUpdatePayload
+                });
+                
+                promises.push(inventoryApi.updateBatch(selectedBatchId, batchUpdatePayload));
             }
 
             // 3. Drug Property Updates
             const hasDrugChanges =
+                medicineName !== (item.name || '') ||
+                hsnCode !== (item.hsnCode || item.hsnCodeId || '') ||
                 gst !== Number(item.gstRate) ||
+                isDiscountInclusive !== (item.isDiscountInclusive !== false) ||
                 manufacturer !== (item.manufacturer || '') ||
                 schedule !== (item.schedule || '') ||
                 requiresPrescription !== Boolean(item.requiresPrescription) ||
                 lowStockThreshold !== Number(item.lowStockThreshold || item.lowStockThresholdBase || 0) ||
                 description !== (item.description || '');
 
-            if (hasDrugChanges) {
-                promises.push(inventoryApi.updateDrug(item.id, {
-                    gstRate: gst,
-                    manufacturer: manufacturer || undefined,
-                    schedule: schedule || undefined,
-                    requiresPrescription,
-                    lowStockThreshold: lowStockThreshold || undefined,
-                    description: description || undefined
-                }));
+            // Check if unit configuration changed (this affects drug-level fields)
+            const hasUnitConfigChanges = 
+                receivedUnit !== (batch.receivedUnit || '') ||
+                tabletsPerStrip !== Number(batch.tabletsPerStrip || 1);
+
+            // CRITICAL: Always update drug baseUnit/displayUnit if they're null (legacy data fix)
+            const needsUnitConfigFix = !item.baseUnit || !item.displayUnit;
+
+            if (hasDrugChanges || hasUnitConfigChanges || needsUnitConfigFix) {
+                const drugUpdatePayload: any = {};
+                
+                if (medicineName !== (item.name || '')) drugUpdatePayload.name = medicineName;
+                if (hsnCode !== (item.hsnCode || item.hsnCodeId || '')) drugUpdatePayload.hsnCode = hsnCode;
+                if (gst !== Number(item.gstRate)) drugUpdatePayload.gstRate = gst;
+                if (isDiscountInclusive !== (item.isDiscountInclusive !== false)) {
+                    console.log('🔄 Discount Inclusive changed from', (item.isDiscountInclusive !== false), 'to', isDiscountInclusive);
+                    drugUpdatePayload.isDiscountInclusive = isDiscountInclusive;
+                }
+                if (manufacturer !== (item.manufacturer || '')) drugUpdatePayload.manufacturer = manufacturer;
+                if (schedule !== (item.schedule || '')) drugUpdatePayload.schedule = schedule;
+                if (requiresPrescription !== Boolean(item.requiresPrescription)) {
+                    console.log('🔄 Requires Prescription changed from', Boolean(item.requiresPrescription), 'to', requiresPrescription);
+                    drugUpdatePayload.requiresPrescription = requiresPrescription;
+                }
+                if (lowStockThreshold !== Number(item.lowStockThreshold || item.lowStockThresholdBase || 0)) {
+                    // Send the value even if 0 (to clear the threshold)
+                    drugUpdatePayload.lowStockThreshold = lowStockThreshold;
+                }
+                if (description !== (item.description || '')) drugUpdatePayload.description = description;
+                
+                // Update drug's displayUnit and baseUnit if unit configuration changed OR if they're null
+                if (hasUnitConfigChanges || needsUnitConfigFix) {
+                    console.log('🔄 Unit configuration changed or missing, updating drug displayUnit and baseUnit');
+                    drugUpdatePayload.displayUnit = receivedUnit;
+                    // Derive baseUnit from displayUnit
+                    const baseUnitMap: Record<string, string> = {
+                        'Strip': 'Tablet',
+                        'Box': 'Unit',
+                        'BOX': 'Unit',
+                        'Bottle': 'Bottle',
+                        'Vial': 'Vial',
+                        'Tube': 'Tube',
+                        'Sachet': 'Sachet',
+                        'Tablet': 'Tablet',
+                        'Capsule': 'Capsule',
+                        'Unit': 'Unit',
+                        'Device': 'Unit'
+                    };
+                    drugUpdatePayload.baseUnit = baseUnitMap[receivedUnit] || 'Unit';
+                }
+                
+                console.log('🔄 Updating drug with payload:', drugUpdatePayload);
+                promises.push(inventoryApi.updateDrug(item.id, drugUpdatePayload));
             }
 
             if (promises.length === 0) {
@@ -326,15 +470,27 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                             <h4 className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-3">Drug Information</h4>
                         </div>
 
+                        <div className="col-span-2">
+                            <label className="block text-sm font-medium text-gray-700 mb-2">Medicine Name</label>
+                            <input
+                                type="text"
+                                value={medicineName}
+                                onChange={(e) => setMedicineName(e.target.value)}
+                                placeholder="Enter medicine name"
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
+                                disabled={isSubmitting}
+                            />
+                        </div>
+
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">HSN Code</label>
                             <input
                                 type="text"
                                 value={hsnCode}
-                                readOnly
-                                placeholder="Not set"
-                                className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-gray-50 text-gray-600 cursor-not-allowed text-sm"
-                                title="HSN codes are standardized and cannot be edited here"
+                                onChange={(e) => setHsnCode(e.target.value)}
+                                placeholder="e.g., 3004"
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
+                                disabled={isSubmitting}
                             />
                         </div>
 
@@ -352,6 +508,26 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                                 <option value={18}>18%</option>
                                 <option value={28}>28%</option>
                             </select>
+                        </div>
+
+                        <div>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">Discount Type</label>
+                            <select
+                                value={isDiscountInclusive ? 'inclusive' : 'exclusive'}
+                                onChange={(e) => {
+                                    const newValue = e.target.value === 'inclusive';
+                                    console.log('🔄 Discount Type changed to:', e.target.value);
+                                    setIsDiscountInclusive(newValue);
+                                }}
+                                className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-white transition-all text-sm"
+                                disabled={isSubmitting}
+                            >
+                                <option value="inclusive">GST Inclusive</option>
+                                <option value="exclusive">GST Exclusive</option>
+                            </select>
+                            <p className="text-xs text-gray-500 mt-1">
+                                {isDiscountInclusive ? 'Discount includes GST' : 'Discount excludes GST'}
+                            </p>
                         </div>
 
                         <div>
@@ -385,26 +561,32 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">Low Stock Alert</label>
                             <input
-                                type="number"
-                                min="0"
-                                value={lowStockThreshold}
-                                onChange={(e) => setLowStockThreshold(parseInt(e.target.value) || 0)}
-                                placeholder="Minimum quantity"
+                                type="text"
+                                inputMode="numeric"
+                                value={lowStockThreshold === 0 ? '' : lowStockThreshold}
+                                onChange={(e) => {
+                                    const val = e.target.value.replace(/\D/g, '');
+                                    setLowStockThreshold(val === '' ? 0 : parseInt(val));
+                                }}
+                                placeholder="Minimum quantity (optional)"
                                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
                                 disabled={isSubmitting}
                             />
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="col-span-2 flex items-center gap-2 pt-2">
                             <input
                                 type="checkbox"
                                 id="requiresPrescription"
                                 checked={requiresPrescription}
-                                onChange={(e) => setRequiresPrescription(e.target.checked)}
+                                onChange={(e) => {
+                                    console.log('🔄 Requires Prescription changed to:', e.target.checked);
+                                    setRequiresPrescription(e.target.checked);
+                                }}
                                 className="w-4 h-4 text-teal-600 border-gray-300 rounded focus:ring-teal-500"
                                 disabled={isSubmitting}
                             />
-                            <label htmlFor="requiresPrescription" className="text-sm font-medium text-gray-700">
+                            <label htmlFor="requiresPrescription" className="text-sm font-medium text-gray-700 cursor-pointer">
                                 Requires Prescription
                             </label>
                         </div>
@@ -455,14 +637,17 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                         </div>
 
                         <div>
-                            <label className="block text-sm font-medium text-gray-700 mb-2">Expiry Date</label>
+                            <label className="block text-sm font-medium text-gray-700 mb-2">Expiry Date (MM/YYYY)</label>
                             <input
-                                type="month"
+                                type="text"
                                 value={expiry}
                                 onChange={(e) => setExpiry(e.target.value)}
+                                placeholder="03/2030"
+                                maxLength={7}
                                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
                                 disabled={isSubmitting}
                             />
+                            <p className="text-xs text-gray-500 mt-1">Format: MM/YYYY (e.g., 03/2030)</p>
                         </div>
 
                         <div>
@@ -502,16 +687,26 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                             <label className="block text-sm font-medium text-gray-700 mb-2">Pack Unit</label>
                             <select
                                 value={receivedUnit}
-                                onChange={(e) => setReceivedUnit(e.target.value)}
+                                onChange={(e) => {
+                                    console.log('🔄 Pack Unit changed to:', e.target.value);
+                                    setReceivedUnit(e.target.value);
+                                }}
                                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 bg-white transition-all text-sm"
                                 disabled={isSubmitting}
                             >
                                 <option value="Strip">Strip</option>
                                 <option value="Box">Box</option>
+                                <option value="BOX">BOX</option>
                                 <option value="Bottle">Bottle</option>
                                 <option value="Vial">Vial</option>
+                                <option value="Tube">Tube</option>
+                                <option value="Sachet">Sachet</option>
                                 <option value="Tablet">Tablet</option>
                                 <option value="Capsule">Capsule</option>
+                                <option value="Unit">Unit/Piece</option>
+                                <option value="Device">Device</option>
+                                <option value="Inhaler">Inhaler</option>
+                                <option value="Patch">Patch</option>
                             </select>
                         </div>
 
@@ -523,10 +718,17 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                                 type="number"
                                 min="1"
                                 value={tabletsPerStrip}
-                                onChange={(e) => setTabletsPerStrip(parseInt(e.target.value) || 1)}
+                                onChange={(e) => {
+                                    const val = parseInt(e.target.value) || 1;
+                                    console.log('🔄 Units per pack changed to:', val);
+                                    setTabletsPerStrip(val);
+                                }}
                                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
                                 disabled={isSubmitting}
                             />
+                            <p className="text-xs text-gray-500 mt-1">
+                                How many {displayUnit.toLowerCase()}s are in one {receivedUnit.toLowerCase()}
+                            </p>
                         </div>
 
                         {delta !== 0 && (

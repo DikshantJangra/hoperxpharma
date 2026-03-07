@@ -685,6 +685,7 @@ model Drug {
   confirmedAt              DateTime?
   confirmedBy              String?
   canonicalId              String?
+  isDiscountInclusive      Boolean                   @default(false)
   hsnCodeRef               HsnCode?                  @relation(fields: [hsnCodeId], references: [id])
   store                    Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   confirmedByUser          User?                     @relation("DrugConfirmer", fields: [confirmedBy], references: [id])

@@ -390,10 +390,15 @@ class InventoryRepository {
     _sanitizeBatchData(data) {
         const {
             storeId, drugId, batchNumber, baseUnitQuantity, expiryDate, purchasePrice, mrp, supplierId, location,
+            quantity, receivedUnit, tabletsPerStrip, // CRITICAL FIX: Include these fields
             createdAt, updatedAt, deletedAt
         } = data;
         return {
-            storeId, drugId, batchNumber, baseUnitQuantity, expiryDate, purchasePrice, mrp, supplierId, location,
+            storeId, drugId, batchNumber, 
+            quantityInStock: quantity, // Map 'quantity' to 'quantityInStock' for Prisma schema
+            baseUnitQuantity, 
+            expiryDate, purchasePrice, mrp, supplierId, location,
+            receivedUnit, tabletsPerStrip, // Include these fields
             createdAt, updatedAt, deletedAt
         };
     }
@@ -402,10 +407,33 @@ class InventoryRepository {
      * Create inventory batch
      */
     async createBatch(batchData) {
+        console.log('🟠 REPOSITORY: Received batch data:', {
+            receivedUnit: batchData.receivedUnit,
+            tabletsPerStrip: batchData.tabletsPerStrip,
+            quantity: batchData.quantity,
+            baseUnitQuantity: batchData.baseUnitQuantity
+        });
+        
+        const sanitized = this._sanitizeBatchData(batchData);
+        console.log('🟠 REPOSITORY: After sanitization:', {
+            receivedUnit: sanitized.receivedUnit,
+            tabletsPerStrip: sanitized.tabletsPerStrip,
+            quantityInStock: sanitized.quantityInStock,
+            baseUnitQuantity: sanitized.baseUnitQuantity
+        });
+        
         // Only strip out undefined fields so Prisma can use DB defaults
         const cleanData = Object.fromEntries(
-            Object.entries(this._sanitizeBatchData(batchData)).filter(([_, v]) => v !== undefined)
+            Object.entries(sanitized).filter(([_, v]) => v !== undefined)
         );
+        
+        console.log('🟠 REPOSITORY: After filtering undefined:', {
+            receivedUnit: cleanData.receivedUnit,
+            tabletsPerStrip: cleanData.tabletsPerStrip,
+            quantityInStock: cleanData.quantityInStock,
+            baseUnitQuantity: cleanData.baseUnitQuantity
+        });
+        
         return await prisma.inventoryBatch.create({
             data: cleanData,
             include: {
