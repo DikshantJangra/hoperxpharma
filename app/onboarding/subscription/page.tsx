@@ -128,6 +128,7 @@ export default function SubscriptionPage() {
         const licenses: any[] = [];
         if (lic.dlNumberForm20) licenses.push({ type: 'Drug License (Form 20)', licenseNumber: lic.dlNumberForm20, issuedBy: "State Authority", issuedDate: lic.dlValidityStart || new Date().toISOString(), expiryDate: lic.dlValidityEnd || new Date().toISOString(), documentUrl: lic.dlDocument || null });
         if (lic.dlNumberForm21) licenses.push({ type: 'Drug License (Form 21)', licenseNumber: lic.dlNumberForm21, issuedBy: "State Authority", issuedDate: lic.dlValidityStart || new Date().toISOString(), expiryDate: lic.dlValidityEnd || new Date().toISOString(), documentUrl: lic.dlDocument || null });
+        if (!lic.dlNumberForm20 && !lic.dlNumberForm21 && lic.dlNumber) licenses.push({ type: 'Drug License', licenseNumber: lic.dlNumber, issuedBy: "State Authority", issuedDate: lic.dlValidityStart || new Date().toISOString(), expiryDate: lic.dlValidityEnd || new Date().toISOString(), documentUrl: lic.dlDocument || null });
         if (lic.gstin) licenses.push({ type: 'GST', licenseNumber: lic.gstin, issuedBy: "GST Department", issuedDate: new Date().toISOString(), expiryDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(), documentUrl: lic.gstCertificate || null });
 
         const operatingHours = state.data.timings?.is24x7 ? [] :
@@ -145,7 +146,7 @@ export default function SubscriptionPage() {
                 name: (si as any).storeName || si.pharmacyName,
                 displayName: (si as any).storeName || si.pharmacyName || si.displayName,
                 businessType: Array.isArray(si.businessType) ? si.businessType.join(',') : (si.businessType || "Retail Pharmacy"),
-                addressLine1: si.address, city: si.city, state: si.state, pinCode: si.pinCode,
+                addressLine1: si.address, city: si.city, state: si.state, pinCode: si.pinCode, landmark: si.landmark,
                 phoneNumber: si.phoneNumber, email: si.email,
                 gstin: lic.gstin, dlNumber: lic.dlNumber, pan: lic.pan,
                 is24x7: state.data.timings?.is24x7 || false,

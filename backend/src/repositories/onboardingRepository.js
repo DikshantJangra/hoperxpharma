@@ -210,7 +210,8 @@ class OnboardingRepository {
                         lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
                         phoneNumber: storeData.phoneNumber || undefined,
                         approvalPin: storeData.approvalPin || undefined,
-                        role: 'ADMIN'  // Set role enum to ADMIN for store owner
+                        role: 'ADMIN',  // Set role enum to ADMIN for store owner
+                        ...(storeData.profileBio ? { preferences: { bio: storeData.profileBio } } : {})
                     }
                 });
 
@@ -330,11 +331,13 @@ class OnboardingRepository {
                                 gstin: supplier.gstin || null,
                                 dlNumber: supplier.dlNumber || null,
                                 pan: supplier.pan || null,
-                                addressLine1: supplier.deliveryArea || supplier.addressLine1 || null,
+                                addressLine1: supplier.addressLine1 || null,
+                                addressLine2: supplier.deliveryArea ? (supplier.addressLine2 ? `${supplier.addressLine2}, ${supplier.deliveryArea}` : supplier.deliveryArea) : (supplier.addressLine2 || null),
                                 city: supplier.city || null,
                                 state: supplier.state || null,
                                 pinCode: supplier.pinCode || null,
                                 paymentTerms: supplier.creditTerms || null,
+                                creditLimit: supplier.creditLimit ? parseFloat(supplier.creditLimit) : null,
                             },
                         })
                     )
@@ -437,8 +440,8 @@ class OnboardingRepository {
                 nearExpiryThreshold: inventoryData?.nearExpiryThreshold || 50,
                 defaultUoM: inventoryData?.defaultUoM || 'Units',
                 defaultGSTSlab: inventoryData?.defaultGSTSlab || '5',
-                batchTracking: inventoryData?.batchTracking !== false,
-                autoGenerateCodes: inventoryData?.autoGenerateCodes !== false,
+                enableLowStockAlerts: inventoryData?.enableLowStockAlerts !== false,
+                showGenericSubstitutes: inventoryData?.showGenericSubstitutes !== false,
                 purchaseRounding: inventoryData?.purchaseRounding || false,
                 allowNegativeStock: inventoryData?.allowNegativeStock || false,
                 invoiceFormat: posData?.invoiceFormat || 'INV-{YY}{MM}-{SEQ:4}',
@@ -447,10 +450,10 @@ class OnboardingRepository {
                     : posData?.paymentMethods || 'Cash',
                 upiId: posData?.upiId || null,
                 billingType: posData?.billingType || posData?.billingMode || 'Hybrid',
-                printFormat: posData?.receiptFormat || 'A5',
+                printFormat: posData?.printFormat || posData?.receiptFormat || 'A5',
                 footerText: posData?.footerText || 'Thank you for your business!',
-                autoRounding: posData?.enableRounding !== false,
-                defaultCustomerType: 'Retail',
+                autoRounding: posData?.autoRounding !== undefined ? posData.autoRounding : posData?.enableRounding !== false,
+                defaultCustomerType: posData?.defaultCustomerType || 'Retail',
                 enableGSTBilling: true,
                 workbenchMode: 'STANDARD'
             };
@@ -522,8 +525,8 @@ class OnboardingRepository {
             nearExpiryThreshold: inventoryData?.nearExpiryThreshold || 50,
             defaultUoM: inventoryData?.defaultUoM || 'Units',
             defaultGSTSlab: inventoryData?.defaultGSTSlab || '5',
-            batchTracking: inventoryData?.batchTracking !== false,
-            autoGenerateCodes: inventoryData?.autoGenerateCodes !== false,
+            enableLowStockAlerts: inventoryData?.enableLowStockAlerts !== false,
+            showGenericSubstitutes: inventoryData?.showGenericSubstitutes !== false,
             purchaseRounding: inventoryData?.purchaseRounding || false,
             allowNegativeStock: inventoryData?.allowNegativeStock || false,
             // POS settings
@@ -533,17 +536,17 @@ class OnboardingRepository {
                 : posData?.paymentMethods || 'Cash',
             upiId: posData?.upiId || null,
             billingType: posData?.billingType || posData?.billingMode || 'Hybrid',
-            printFormat: posData?.receiptFormat || 'A5',
+            printFormat: posData?.printFormat || posData?.receiptFormat || 'A5',
             footerText: posData?.footerText || 'Thank you for your business!',
-            autoRounding: posData?.enableRounding !== false,
-            defaultCustomerType: 'Retail',
+            autoRounding: posData?.autoRounding !== undefined ? posData.autoRounding : posData?.enableRounding !== false,
+            defaultCustomerType: posData?.defaultCustomerType || 'Retail',
             enableGSTBilling: true,
             workbenchMode: 'STANDARD'
         };
 
         const validSettingsFields = [
             'storeId', 'lowStockThreshold', 'nearExpiryThreshold', 'defaultUoM',
-            'defaultGSTSlab', 'batchTracking', 'autoGenerateCodes', 'purchaseRounding',
+            'defaultGSTSlab', 'enableLowStockAlerts', 'showGenericSubstitutes', 'purchaseRounding',
             'allowNegativeStock', 'invoiceFormat', 'paymentMethods', 'billingType',
             'printFormat', 'footerText', 'autoRounding', 'defaultCustomerType',
             'enableGSTBilling', 'workbenchMode', 'upiId'

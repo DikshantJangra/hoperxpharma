@@ -188,6 +188,7 @@ export default function Step10Page() {
                     city: state.data.storeIdentity.city,
                     state: state.data.storeIdentity.state,
                     pinCode: state.data.storeIdentity.pinCode,
+                    landmark: state.data.storeIdentity.landmark,
                     phoneNumber: state.data.storeIdentity.phoneNumber,
                     email: state.data.storeIdentity.email,
                     gstin: state.data.licensing.gstin,

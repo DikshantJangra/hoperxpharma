@@ -1,0 +1,109 @@
+{
+  "user": {
+    "email": "dikshantjangra1@gmail.com",
+    "phoneNumber": "000-mmz5w6y6gzbbe",
+    "firstName": "Dikshant",
+    "lastName": "Jangra",
+    "isEmailVerified": false
+  },
+  "onboarding": {
+    "currentStep": 1,
+    "completedSteps": [],
+    "data": {
+      "pos": {
+        "upiId": "",
+        "footerText": "Thank you for your business!",
+        "billingType": "MRP-based",
+        "printFormat": "Thermal",
+        "autoRounding": true,
+        "invoiceFormat": "INV-{YY}{MM}-{SEQ:4}",
+        "paymentMethods": [
+          "Cash",
+          "UPI"
+        ],
+        "allowCreditSales": true,
+        "defaultCustomerType": "Walk-in",
+        "creditLimitPerCustomer": 5000
+      },
+      "users": [],
+      "imports": {
+        "sales": {
+          "count": 0,
+          "uploaded": false
+        },
+        "patients": {
+          "count": 0,
+          "uploaded": false
+        },
+        "inventory": {
+          "count": 0,
+          "uploaded": false
+        },
+        "suppliers": {
+          "count": 0,
+          "uploaded": false
+        }
+      },
+      "timings": {
+        "is24x7": false,
+        "holidays": [],
+        "lunchBreak": false,
+        "operatingDays": [],
+        "deliveryAvailable": false
+      },
+      "inventory": {
+        "defaultUoM": "Units",
+        "batchTracking": true,
+        "defaultGSTSlab": "5",
+        "purchaseRounding": true,
+        "autoGenerateCodes": true,
+        "lowStockThreshold": 100,
+        "allowNegativeStock": false,
+        "nearExpiryThreshold": 50
+      },
+      "licensing": {},
+      "suppliers": [],
+      "integrations": {
+        "sms": {
+          "provider": "",
+          "connected": false
+        },
+        "email": {
+          "provider": "GMAIL",
+          "connected": false
+        },
+        "payment": {
+          "apiKey": "",
+          "provider": "",
+          "connected": false
+        },
+        "whatsapp": {
+          "number": "",
+          "verified": false,
+          "connected": false
+        }
+      },
+      "storeIdentity": {
+        "city": "",
+        "email": "dikshantjangra1@gmail.com",
+        "state": "",
+        "address": "",
+        "pinCode": "",
+        "landmark": "",
+        "storeLogo": "",
+        "storeName": "",
+        "profileBio": "",
+        "profilePic": "",
+        "approvalPin": "",
+        "phoneNumber": "",
+        "businessType": [
+          "Retail Pharmacy"
+        ],
+        "ownerLastName": "Jangra",
+        "ownerFirstName": "Dikshant"
+      }
+    },
+    "isComplete": false
+  },
+  "backedUpAt": "2026-03-20T17:19:50.415Z"
+}

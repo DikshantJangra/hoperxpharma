@@ -13,19 +13,17 @@ export default function Step4Page() {
     const [formData, setFormData] = useState<{
         lowStockThreshold: number;
         nearExpiryThreshold: number;
-        defaultUoM: string;
         purchaseRounding: boolean;
-        batchTracking: boolean;
-        autoGenerateCodes: boolean;
+        enableLowStockAlerts: boolean;
+        showGenericSubstitutes: boolean;
         allowNegativeStock: boolean;
         defaultGSTSlab: string;
     }>({
         lowStockThreshold: state.data.inventory?.lowStockThreshold || 100,
         nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold || 50,
-        defaultUoM: state.data.inventory?.defaultUoM || "Tablets",
         purchaseRounding: state.data.inventory?.purchaseRounding ?? true,
-        batchTracking: state.data.inventory?.batchTracking ?? true,
-        autoGenerateCodes: state.data.inventory?.autoGenerateCodes ?? true,
+        enableLowStockAlerts: state.data.inventory?.enableLowStockAlerts ?? true,
+        showGenericSubstitutes: state.data.inventory?.showGenericSubstitutes ?? true,
         allowNegativeStock: state.data.inventory?.allowNegativeStock ?? false,
         defaultGSTSlab: state.data.inventory?.defaultGSTSlab || "5"
     });
@@ -38,10 +36,9 @@ export default function Step4Page() {
                     ...prev,
                     lowStockThreshold: state.data.inventory?.lowStockThreshold ?? 100,
                     nearExpiryThreshold: state.data.inventory?.nearExpiryThreshold ?? 50,
-                    defaultUoM: state.data.inventory?.defaultUoM || "Tablets",
                     purchaseRounding: state.data.inventory?.purchaseRounding ?? true,
-                    batchTracking: state.data.inventory?.batchTracking ?? true,
-                    autoGenerateCodes: state.data.inventory?.autoGenerateCodes ?? true,
+                    enableLowStockAlerts: state.data.inventory?.enableLowStockAlerts ?? true,
+                    showGenericSubstitutes: state.data.inventory?.showGenericSubstitutes ?? true,
                     allowNegativeStock: state.data.inventory?.allowNegativeStock ?? false,
                     defaultGSTSlab: state.data.inventory?.defaultGSTSlab || "5"
                 };
@@ -177,37 +174,6 @@ export default function Step4Page() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <div className="group">
                         <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
-                            Default Unit of Measure
-                        </label>
-                        <div className="relative">
-                            <select
-                                value={formData.defaultUoM}
-                                onChange={(e) => setFormData({ ...formData, defaultUoM: e.target.value })}
-                                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-emerald-500 focus:bg-white transition-all text-sm text-gray-900 appearance-none"
-                            >
-                                <option value="Tablets">Tablets</option>
-                                <option value="Capsules">Capsules</option>
-                                <option value="ml">ml (Syrups/Liquids)</option>
-                                <option value="mg">mg (Powders)</option>
-                                <option value="Drops">Drops</option>
-                                <option value="Bottle">Bottle</option>
-                                <option value="Tube">Tube</option>
-                                <option value="Sachet">Sachet</option>
-                                <option value="Vial">Vial</option>
-                                <option value="Piece">Piece (General Base Unit)</option>
-                            </select>
-                            <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400">
-                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
-                            </div>
-                        </div>
-                        <p className="mt-1.5 ml-1 text-xs text-gray-400 leading-relaxed">
-                            Base storage unit primarily used for internal stock tracking and conversions.
-                            Scalable for other products (e.g., <strong className="font-semibold text-gray-500">ml</strong> for syrups, <strong className="font-semibold text-gray-500">Tablets</strong> for strips).
-                        </p>
-                    </div>
-
-                    <div className="group">
-                        <label className="block text-gray-700 text-xs font-semibold mb-1.5 ml-1">
                             Default GST Slab
                         </label>
                         <div className="relative">
@@ -225,14 +191,17 @@ export default function Step4Page() {
                                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 9l-7 7-7-7"></path></svg>
                             </div>
                         </div>
+                        <p className="mt-1.5 ml-1 text-xs text-gray-400 leading-relaxed">
+                            Default tax rate applied to new inventory items.
+                        </p>
                     </div>
                 </div>
 
                 {/* Toggles */}
                 <div className="space-y-4">
                     {[
-                        { key: "batchTracking", label: "Enable Batch-level Tracking", description: "Track inventory by batch numbers and expiry dates" },
-                        { key: "autoGenerateCodes", label: "Auto-generate Item Codes", description: "Automatically create unique codes for new items" },
+                        { key: "enableLowStockAlerts", label: "Enable Low Stock Alerts", description: "Automatically notify you on the dashboard when items drop below their defined low stock threshold" },
+                        { key: "showGenericSubstitutes", label: "Show Generic Substitutes", description: "Display cheaper or alternative generic medicines on the POS screen if the requested brand is unavailable" },
                         { key: "purchaseRounding", label: "Purchase Rounding", description: "Round purchase quantities to nearest whole number" },
                         { key: "allowNegativeStock", label: "Allow Negative Stock", description: "Permit sales even when stock is zero" }
                     ].map(({ key, label, description }) => (
