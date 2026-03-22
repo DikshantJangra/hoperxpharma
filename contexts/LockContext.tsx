@@ -102,7 +102,7 @@ function LockScreen({ user, unlock, error, setError, onLogout }: any) {
     })) || [];
 
     // Only Admin/Owner can switch stores/profiles from lock screen
-    const isAdmin = user?.role === 'OWNER' || user?.role === 'ADMIN';
+    const isAdmin = user?.role?.toUpperCase() === 'OWNER' || user?.role?.toUpperCase() === 'ADMIN';
 
     // Sync avatar from user prop if it changes
     useEffect(() => {

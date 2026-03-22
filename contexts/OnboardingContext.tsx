@@ -230,6 +230,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const [error, setError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
+    const [isIdempotent, setIsIdempotent] = useState(true); // Flag to skip sync-back saves
+    const [last429Time, setLast429Time] = useState<number>(0);
     const [isModalOpen, setModalOpen] = useState(false);
 
     const loadProgress = useCallback(async () => {
@@ -316,6 +318,12 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         if (!isDataLoaded) return;
         if (state.isComplete) return;
 
+        // Skip if we just had a rate limit error (30s cooldown)
+        if (Date.now() - last429Time < 30000) {
+            console.log("[OnboardingContext] Save skipped due to 429 cooldown");
+            return;
+        }
+
         setIsSaving(true);
         const timer = setTimeout(() => {
             const payload = {
@@ -324,29 +332,25 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
                 data: state.data,
                 isComplete: state.isComplete
             };
-            console.log("Saving Progress Payload:", payload); // DEBUG: Check what is actually being sent
 
             onboardingApi.saveProgress(payload).then(() => {
                 setLastSaved(new Date());
+                setError(null); // Clear any saving error on success
             }).catch(err => {
                 console.warn("Failed to save onboarding progress:", err);
                 if (err.status === 429) {
-                    setError("Saving too frequently. Please wait a moment.");
-                    // Optionally set a flag to prevent immediate retry
+                    setLast429Time(Date.now());
+                    setError("Saving too frequently. Changes will be saved shortly.");
+                } else {
+                    setError("Failed to auto-save. Please check your connection.");
                 }
             }).finally(() => {
                 setIsSaving(false);
             });
-        }, 1500); // Increased debounce to 1.5s to be safer
+        }, 2000); // 2s debounce
 
-        return () => {
-            clearTimeout(timer);
-            // Note: We don't clear isSaving here because we want to show it while the timer is running or api is flying
-            // But if we clear timer, we should probably keep isSaving true? 
-            // Actually, if we clear timer, the save is aborted, so isSaving should technically be false?
-            // But effectively, 'isSaving' means 'Changes pending or saving'.
-        };
-    }, [state, isLoading, isDataLoaded]);
+        return () => clearTimeout(timer);
+    }, [state, isLoading, isDataLoaded, last429Time]);
 
     const updateStoreIdentity = useCallback((data: Partial<StoreIdentityData>) => {
         setState(prev => ({
@@ -509,28 +513,8 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         );
     }
 
-    if (error) {
-        return (
-            <div className="min-h-screen flex items-center justify-center bg-gray-50">
-                <div className="text-center p-8 bg-white rounded-2xl shadow-xl max-w-md border border-red-100">
-                    <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                        </svg>
-                    </div>
-                    <h3 className="text-lg font-bold text-gray-900 mb-2">Unable to Load Progress</h3>
-                    <p className="text-gray-500 mb-6">{error}</p>
-                    <button
-                        onClick={() => loadProgress()}
-                        className="px-6 py-2.5 bg-emerald-500 text-white rounded-xl font-semibold hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/20"
-                    >
-                        Try Again
-                    </button>
-                </div>
-            </div>
-        );
-    }
-
+    // STABILITY FIX: We MUST render children even if an error exists to prevent 
+    // the unmount/remount loop which re-triggers the saving effect.
     return (
         <OnboardingContext.Provider
             value={{
@@ -560,6 +544,27 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             }}
         >
             {children}
+
+            {/* ERROR UI - Rendered as an overlay or modal instead of replacing everything */}
+            {error && isLoading && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-gray-50/90 backdrop-blur-sm">
+                    <div className="text-center p-8 bg-white rounded-2xl shadow-xl max-w-md border border-red-100">
+                        <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                            </svg>
+                        </div>
+                        <h3 className="text-lg font-bold text-gray-900 mb-2">Unable to Load Progress</h3>
+                        <p className="text-gray-500 mb-6">{error}</p>
+                        <button
+                            onClick={() => loadProgress()}
+                            className="px-6 py-2.5 bg-emerald-500 text-white rounded-xl font-semibold hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/20"
+                        >
+                            Try Again
+                        </button>
+                    </div>
+                </div>
+            )}
         </OnboardingContext.Provider>
     );
 }

@@ -162,10 +162,19 @@ const refreshLimiter = rateLimit({
 const userLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: 200, // 200 requests per minute per user (increased for development)
-    validate: { trustProxy: false },
+    validate: { 
+        trustProxy: false,
+        keyGenerator: false 
+    },
     keyGenerator: (req) => {
         // Use user ID if authenticated, else IP address
-        return req.user?.id || 'anonymous';
+        return req.user?.id || req.ip || 'anonymous';
+    },
+    skip: (req) => {
+        // Skip rate limiting for localhost in development
+        const isDev = process.env.NODE_ENV !== 'production';
+        const isLocalhost = req.ip === '127.0.0.1' || req.ip === '::1' || req.ip === '::ffff:127.0.0.1';
+        return isDev && isLocalhost;
     },
     message: {
         success: false,
@@ -197,7 +206,10 @@ const userLimiter = rateLimit({
 const posLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: 120, // 120 requests per minute (2 per second)
-    validate: { trustProxy: false },
+    validate: { 
+        trustProxy: false,
+        keyGenerator: false 
+    },
     keyGenerator: (req) => req.user?.id || 'anonymous',
     message: {
         success: false,
@@ -217,7 +229,10 @@ const posLimiter = rateLimit({
 const searchLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: 30, // 30 searches per minute
-    validate: { trustProxy: false },
+    validate: { 
+        trustProxy: false,
+        keyGenerator: false 
+    },
     keyGenerator: (req) => req.user?.id || 'anonymous',
     message: {
         success: false,
@@ -237,7 +252,10 @@ const searchLimiter = rateLimit({
 const reportLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: 5, // 5 reports per minute
-    validate: { trustProxy: false },
+    validate: { 
+        trustProxy: false,
+        keyGenerator: false 
+    },
     keyGenerator: (req) => req.user?.id || 'anonymous',
     message: {
         success: false,
@@ -269,7 +287,10 @@ const reportLimiter = rateLimit({
 const uploadLimiter = rateLimit({
     windowMs: 60 * 1000, // 1 minute
     max: 10, // 10 uploads per minute
-    validate: { trustProxy: false },
+    validate: { 
+        trustProxy: false,
+        keyGenerator: false 
+    },
     keyGenerator: (req) => req.user?.id || 'anonymous',
     message: {
         success: false,
@@ -302,6 +323,10 @@ const createCustomLimiter = (options) => {
             success: false,
             message,
             retryAfter: Math.floor(windowMs / 1000)
+        },
+        validate: { 
+            trustProxy: false,
+            keyGenerator: false 
         },
         keyGenerator: keyGenerator || ((req) => req.user?.id || req.ip),
         skipSuccessfulRequests,

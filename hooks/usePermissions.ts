@@ -12,7 +12,7 @@ export function usePermissions() {
     const can = useCallback((permissionCode: string): boolean => {
         // Admin bypass - if user has ADMIN role, they have all permissions
         // Note: The backend also enforces this, but we do it here for UI responsiveness
-        if (user?.role === 'ADMIN') {
+        if (user?.role?.toUpperCase() === 'ADMIN') {
             return true;
         }
 
@@ -25,7 +25,7 @@ export function usePermissions() {
      * @returns boolean
      */
     const canAny = useCallback((permissionCodes: string[]): boolean => {
-        if (user?.role === 'ADMIN') {
+        if (user?.role?.toUpperCase() === 'ADMIN') {
             return true;
         }
 
@@ -38,7 +38,7 @@ export function usePermissions() {
      * @returns boolean
      */
     const canAll = useCallback((permissionCodes: string[]): boolean => {
-        if (user?.role === 'ADMIN') {
+        if (user?.role?.toUpperCase() === 'ADMIN') {
             return true;
         }
 

@@ -407,7 +407,7 @@ export default function ProfilePage() {
     const initials = user ? getUserInitials(user) : "?";
     const joinDate = user ? new Date(user.createdAt).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }) : "-";
     const gstin = primaryStore ? getStoreGSTIN(primaryStore) : "-";
-    const isAdmin = user?.role === "ADMIN";
+    const isAdmin = user?.role?.toUpperCase() === "ADMIN";
 
     const isPro = primaryStore?.businessType && primaryStore.businessType !== 'Free';
 

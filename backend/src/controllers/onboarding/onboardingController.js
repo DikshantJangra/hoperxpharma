@@ -71,13 +71,14 @@ const selectPlan = asyncHandler(async (req, res) => {
  * Complete onboarding (all at once)
  */
 const completeOnboarding = asyncHandler(async (req, res) => {
-    const { store, licensing, suppliers, inventory, pos, users, imports, licenses } = req.body;
+    const { store, storeIdentity, licensing, suppliers, inventory, pos, users, imports, licenses } = req.body;
+    const finalStore = store || storeIdentity;
 
     logger.info(`Starting onboarding completion for user ${req.user.id}`);
 
     try {
         // Comprehensive validation
-        if (store) onboardingValidator.validateStoreIdentity(store);
+        if (finalStore) onboardingValidator.validateStoreIdentity(finalStore);
 
         // Handle both singular 'licensing' object and plural 'licenses' array
         // The validator expects the raw licensing object from step 2
@@ -100,7 +101,7 @@ const completeOnboarding = asyncHandler(async (req, res) => {
         throw error;
     }
 
-    const result = await onboardingService.completeOnboarding(req.body, req.user.id);
+    const result = await onboardingService.completeOnboarding({ ...req.body, store: finalStore }, req.user.id);
 
     const response = ApiResponse.created(result, 'Onboarding completed successfully');
     res.status(response.statusCode).json(response);

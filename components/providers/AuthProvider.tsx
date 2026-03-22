@@ -24,7 +24,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Derived onboarding status from store
     const { isOnboardingComplete } = useAuthStore();
-    const onboardingComplete = isAuthenticated && isOnboardingComplete;
+    // CRITICAL: Onboarding is only 'complete' if the DB flag is true AND the user has at least one associated store.
+    // This prevents the redirect loop where a complete flag is set but no store access exists (causing 403s on dashboard).
+    const onboardingComplete = isAuthenticated && isOnboardingComplete && hasStore;
 
     // Monitor authentication state and handle redirects
     useEffect(() => {
@@ -46,7 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
         const isOnboardingRoute = pathname.startsWith('/onboarding');
         const isDashboardRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/(main)');
-        const isAdmin = user?.role === 'ADMIN';
+        const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
 
         console.log('[AuthProvider] Route checks:', { isPublicRoute, isOnboardingRoute, isDashboardRoute, isAdmin });
 

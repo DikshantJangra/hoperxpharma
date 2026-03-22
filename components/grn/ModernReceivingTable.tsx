@@ -52,10 +52,11 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
         poItems.find((pi: any) => pi.drugId === item.drugId) ||
         {};
 
-    // CRITICAL: orderedQty is in BASE UNITS (tablets/ml/gm) from PO
-    const orderedQty = Number(item.orderedQty ?? poItem.orderedQty ?? poItem.quantity ?? 0);
+    // CRITICAL: orderedQty in UI state is in PACKS from PO
+    const orderedPacks = Number(item.orderedQty ?? poItem.orderedQty ?? poItem.quantity ?? 0);
+    const orderedQty = orderedPacks * (parseFloat(item.packSize) || 1); // Total units for calculation
     
-    // prevReceivedQty is also in BASE UNITS
+    // prevReceivedQty is in BASE UNITS
     const prevReceivedQty = Number(poItem?.receivedQty ?? 0);
     
     // receivedQty in the UI state is in PACKS (strips/boxes)
@@ -84,12 +85,36 @@ const computeLineSummary = (item: any, poItems: any[]): LineFinancialSummary => 
             ? rawUnitPrice / (1 + gstPercent / 100)
             : rawUnitPrice;
 
+    // ex-tax gross rate calculation (handles inclusive discounts)
+    const grossRate = isDiscountInclusive && discountPercent > 0 
+        ? baseUnitPrice / (1 - discountPercent / 100) 
+        : baseUnitPrice;
+
     // Financial calculations using base units
-    const exTaxGross = receivedUnits * baseUnitPrice;
-    const exTaxDiscount = exTaxGross * (discountPercent / 100);
-    const exTaxTaxable = exTaxGross - exTaxDiscount;
-    const itemTax = exTaxTaxable * (gstPercent / 100);
-    const itemTotal = exTaxTaxable + itemTax;
+    const exTaxGross = receivedUnits * grossRate;
+
+    let exTaxDiscount = 0;
+    let exTaxTaxable = 0;
+    let itemTax = 0;
+    let itemTotal = 0;
+
+    if (discountType === 'AFTER_GST') {
+        // Discount on Tax-Inclusive mount
+        const grossTax = exTaxGross * (gstPercent / 100);
+        const totalInclusive = exTaxGross + grossTax;
+        const totalDiscount = totalInclusive * (discountPercent / 100);
+        itemTotal = totalInclusive - totalDiscount;
+        
+        exTaxTaxable = itemTotal / (1 + gstPercent / 100);
+        itemTax = itemTotal - exTaxTaxable;
+        exTaxDiscount = exTaxGross - exTaxTaxable;
+    } else {
+        // BEFORE_GST (Standard)
+        exTaxDiscount = exTaxGross * (discountPercent / 100);
+        exTaxTaxable = exTaxGross - exTaxDiscount;
+        itemTax = exTaxTaxable * (gstPercent / 100);
+        itemTotal = exTaxTaxable + itemTax;
+    }
 
     // Round only for display-level numbers
     const round2 = (v: number) => Math.round(v * 100) / 100;

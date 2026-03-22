@@ -139,10 +139,10 @@ export default function ReceivingCard({
 
         if (priceUnit === 'pack') {
             // Convert base unit price to pack price for display
-            setDisplayPrice((storedBasePrice * packSize).toFixed(2));
+            setDisplayPrice(parseFloat((storedBasePrice * packSize).toFixed(2)).toString());
         } else {
             // Show base unit price directly (already stored as per base unit)
-            setDisplayPrice(storedBasePrice.toFixed(2));
+            setDisplayPrice(parseFloat(storedBasePrice.toFixed(2)).toString());
         }
     }, [item.unitPrice, item.packSize, priceUnit, isTypingPrice]);
 
@@ -162,10 +162,10 @@ export default function ReceivingCard({
 
         if (mrpUnit === 'pack') {
             // Convert base unit MRP to pack MRP for display
-            setDisplayMrp((storedBaseMrp * packSize).toFixed(2));
+            setDisplayMrp(parseFloat((storedBaseMrp * packSize).toFixed(2)).toString());
         } else {
             // Show base unit MRP directly
-            setDisplayMrp(storedBaseMrp.toFixed(2));
+            setDisplayMrp(parseFloat(storedBaseMrp.toFixed(2)).toString());
         }
     }, [item.mrp, item.packSize, mrpUnit, isTypingMrp]);
 
@@ -361,10 +361,10 @@ export default function ReceivingCard({
         if (field === 'packSize' && finalValue !== "") {
             const newPackSize = Number(finalValue) || 1;
             if (updatedSplit.mrpUnit === 'pack') {
-                updatedSplit.displayMrp = updatedSplit.mrp ? (updatedSplit.mrp * newPackSize).toFixed(2) : '';
+                updatedSplit.displayMrp = updatedSplit.mrp ? parseFloat((updatedSplit.mrp * newPackSize).toFixed(2)).toString() : '';
             }
             if (updatedSplit.priceUnit === 'pack') {
-                updatedSplit.displayPrice = updatedSplit.unitPrice ? (updatedSplit.unitPrice * newPackSize).toFixed(2) : '';
+                updatedSplit.displayPrice = updatedSplit.unitPrice ? parseFloat((updatedSplit.unitPrice * newPackSize).toFixed(2)).toString() : '';
             }
         }
 
@@ -425,16 +425,16 @@ export default function ReceivingCard({
         if (field === 'mrpUnit') {
             const storedBaseMrp = Number(newSplits[index].mrp) || 0;
             if (unit === 'pack') {
-                newSplits[index].displayMrp = storedBaseMrp ? (storedBaseMrp * packSize).toFixed(2) : '';
+                newSplits[index].displayMrp = storedBaseMrp ? parseFloat((storedBaseMrp * packSize).toFixed(2)).toString() : '';
             } else {
-                newSplits[index].displayMrp = storedBaseMrp ? storedBaseMrp.toFixed(2) : '';
+                newSplits[index].displayMrp = storedBaseMrp ? parseFloat(storedBaseMrp.toFixed(2)).toString() : '';
             }
         } else {
             const storedBasePrice = Number(newSplits[index].unitPrice) || 0;
             if (unit === 'pack') {
-                newSplits[index].displayPrice = storedBasePrice ? (storedBasePrice * packSize).toFixed(2) : '';
+                newSplits[index].displayPrice = storedBasePrice ? parseFloat((storedBasePrice * packSize).toFixed(2)).toString() : '';
             } else {
-                newSplits[index].displayPrice = storedBasePrice ? storedBasePrice.toFixed(2) : '';
+                newSplits[index].displayPrice = storedBasePrice ? parseFloat(storedBasePrice.toFixed(2)).toString() : '';
             }
         }
         setTransientSplits(newSplits);
@@ -525,11 +525,12 @@ export default function ReceivingCard({
                             <span className="text-sm font-medium text-gray-600">
                                 {(() => {
                                     const ps = Number(item.packSize) || 1;
-                                    const tu = item.orderedQty; // Already in units (e.g. 63)
-                                    const op = tu / ps; // Derived packs (e.g. 3)
+                                    const op = Number(item.orderedQty) || 0; // Ordered Packs
+                                    const tu = op * ps; // Total units
                                     const bu = getBaseUnit();
                                     const pu = getPackUnit();
-                                    return ps > 1 ? `${tu} ${bu}s (${op.toFixed(1)} ${pu}s)` : `${tu} ${pu}s`;
+                                    // Make sure op is shown as an integer or rounded if necessary, to match Received display style
+                                    return ps > 1 ? `${tu} ${bu}s (${op} ${pu}s)` : `${op} ${pu}s`;
                                 })()}
                             </span>
                         </div>

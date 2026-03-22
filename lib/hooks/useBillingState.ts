@@ -102,7 +102,14 @@ export function useBillingState(): BillingStateData {
 
         if (subscription?.activeVerticals && subscription.activeVerticals.length > 0) {
             // Use new vertical-based subscription fields
-            activeModules = subscription.activeVerticals.map((v: string) => v.toUpperCase());
+            activeModules = subscription.activeVerticals.map((v: string) => {
+                const tv = v.toLowerCase();
+                if (tv.includes('retail')) return 'RETAIL';
+                if (tv.includes('wholesale')) return 'WHOLESALE';
+                if (tv.includes('hospital')) return 'HOSPITAL';
+                if (tv.includes('multi')) return 'MULTICHAIN';
+                return v.toUpperCase();
+            });
         } else if (primaryStore.businessType) {
             // Fallback for backward compat - normalize names to match Feature requiredModules
             const types = Array.isArray(primaryStore.businessType)

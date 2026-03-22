@@ -31,8 +31,8 @@ const authenticate = async (req, res, next) => {
         const decoded = verifyAccessToken(token);
         // console.log('[Auth] Token decoded, userId:', decoded.userId);
 
-        // Get user from database with store information
-        const user = await userRepository.findById(decoded.userId);
+        // Get user from database with robust store and subscription information
+        const user = await userRepository.getUserWithStores(decoded.userId);
 
         if (!user) {
             // console.log('[Auth] User not found for ID:', decoded.userId);
@@ -62,19 +62,24 @@ const authenticate = async (req, res, next) => {
             role: effectiveRole,
             primaryStore: primaryStoreUser ? {
                 id: primaryStoreUser.store.id,
-                name: primaryStoreUser.store.name
+                name: primaryStoreUser.store.name,
+                businessType: primaryStoreUser.store.businessType,
+                subscription: primaryStoreUser.store.subscription
             } : null,
             storeUsers: user.storeUsers?.map(su => ({
                 storeId: su.store?.id,
                 storeName: su.store?.name,
                 isPrimary: su.isPrimary,
+                subscription: su.store?.subscription
             })) || [],
             stores: user.storeUsers?.map(su => ({
                 id: su.store?.id,
                 name: su.store?.name,
                 isPrimary: su.isPrimary,
+                subscription: su.store?.subscription
             })) || [],
             storeId: primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id,
+            onboarding: user.onboarding
         };
 
 

@@ -1,0 +1,166 @@
+{
+  "user": {
+    "email": "dikshantjangra1@gmail.com",
+    "phoneNumber": "000-mmz5w6y6gzbbe",
+    "firstName": "Dikshant",
+    "lastName": "Jangra",
+    "isEmailVerified": false
+  },
+  "onboarding": {
+    "currentStep": 10,
+    "completedSteps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "data": {
+      "pos": {
+        "upiId": "",
+        "footerText": "Thank you for your business!",
+        "billingType": "Hybrid",
+        "printFormat": "Thermal",
+        "autoRounding": true,
+        "invoiceFormat": "INV-{YY}{MM}-{SEQ:4}",
+        "paymentMethods": [
+          "Cash",
+          "UPI",
+          "Card",
+          "Wallet"
+        ],
+        "allowCreditSales": true,
+        "defaultCustomerType": "Walk-in",
+        "creditLimitPerCustomer": 5000
+      },
+      "users": [],
+      "imports": {
+        "sales": {
+          "count": 0,
+          "uploaded": false
+        },
+        "patients": {
+          "count": 0,
+          "uploaded": false
+        },
+        "inventory": {
+          "count": 0,
+          "uploaded": false
+        },
+        "suppliers": {
+          "count": 0,
+          "uploaded": false
+        }
+      },
+      "timings": {
+        "is24x7": false,
+        "holidays": [],
+        "lunchEnd": "14:00",
+        "openTime": "09:00",
+        "closeTime": "21:00",
+        "lunchBreak": true,
+        "lunchStart": "13:00",
+        "operatingDays": [
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Saturday",
+          "Friday"
+        ],
+        "deliveryAvailable": true
+      },
+      "inventory": {
+        "defaultUoM": "Units",
+        "autoDraftPO": false,
+        "batchTracking": true,
+        "defaultGSTSlab": "5",
+        "purchaseRounding": true,
+        "autoGenerateCodes": true,
+        "lowStockThreshold": 100,
+        "allowNegativeStock": true,
+        "nearExpiryThreshold": 50,
+        "strictExpiryControl": true,
+        "enableLowStockAlerts": true,
+        "showGenericSubstitutes": true
+      },
+      "licensing": {
+        "pan": "ABCDE1234F",
+        "gstin": "27ABCDE1234F2Z5",
+        "dlNumber": "DL-FORM-20",
+        "dlDocument": "",
+        "dlValidityEnd": "2040-01-01",
+        "dlNumberForm20": "DL-FORM-20",
+        "dlNumberForm21": "DL-FORM-21",
+        "gstCertificate": "",
+        "dlValidityStart": "2026-01-01"
+      },
+      "suppliers": [
+        {
+          "pan": "",
+          "city": "",
+          "name": "Jangra Supplier",
+          "email": "jangrasupplier@gmail.com",
+          "gstin": "24AAAGM0289C1ZP",
+          "phone": "9898989898",
+          "state": "",
+          "pinCode": "",
+          "category": "Distributor",
+          "dlNumber": "",
+          "whatsapp": "9898989898",
+          "contactName": "Jangra Supplier",
+          "creditLimit": "",
+          "creditTerms": "Net 30",
+          "addressLine1": "",
+          "addressLine2": "",
+          "deliveryArea": ""
+        }
+      ],
+      "integrations": {
+        "sms": {
+          "provider": "",
+          "connected": false
+        },
+        "email": {
+          "provider": "GMAIL",
+          "connected": false
+        },
+        "payment": {
+          "apiKey": "",
+          "provider": "",
+          "connected": false
+        },
+        "whatsapp": {
+          "number": "",
+          "verified": false,
+          "connected": false
+        }
+      },
+      "storeIdentity": {
+        "city": "Jangra City",
+        "email": "dikshantjangra1@gmail.com",
+        "state": "Haryana",
+        "address": "Jangra Address",
+        "pinCode": "125001",
+        "landmark": "Jangra Landmark",
+        "storeLogo": "https://pub-2270b227598a4bc0870d5a86a32be27c.r2.dev/tmp/onboarding/cmmz5w6y70000co2bvntsfu58/logo/logo-processed-1774072725557.webp",
+        "storeName": "Jangra Store",
+        "profileBio": "Jangra Pharmacy",
+        "profilePic": "https://pub-2270b227598a4bc0870d5a86a32be27c.r2.dev/tmp/onboarding/cmmz5w6y70000co2bvntsfu58/profile/profile-1774072699342.webp",
+        "approvalPin": "2005",
+        "phoneNumber": "8950625090",
+        "businessType": [
+          "Retail Pharmacy"
+        ],
+        "ownerLastName": "Jangra",
+        "ownerFirstName": "Dikshant"
+      }
+    },
+    "isComplete": true
+  },
+  "backedUpAt": "2026-03-21T09:22:27.480Z"
+}

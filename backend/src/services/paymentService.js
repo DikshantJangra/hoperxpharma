@@ -87,7 +87,12 @@ const createQuickStore = async (userId, storeData) => {
     });
 
     // Assign Admin Role
-    const adminRole = await prisma.role.findFirst({ where: { name: 'ADMIN', builtIn: true } });
+    const adminRole = await prisma.role.findFirst({ 
+        where: { 
+            name: { in: ['ADMIN', 'Admin'] },
+            builtIn: true 
+        } 
+    });
     if (adminRole) {
         await prisma.userRoleAssignment.create({
             data: { userId, roleId: adminRole.id, storeId: store.id }
@@ -393,7 +398,7 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
  * Transition payment state (enforces state machine rules)
  * @param {Object} params - Transition parameters
  */
-const transitionPaymentState = async (params) => {
+const transitionPaymentState = async (params, externalTx) => {
     const {
         paymentId,
         newStatus,
@@ -407,7 +412,7 @@ const transitionPaymentState = async (params) => {
         method
     } = params;
 
-    return await prisma.$transaction(async (tx) => {
+    const executeUpdate = async (tx) => {
         // Fetch current payment with row lock
         const payment = await tx.payment.findUnique({
             where: { id: paymentId }
@@ -496,14 +501,24 @@ const transitionPaymentState = async (params) => {
         });
 
         return updatedPayment;
-    });
+    };
+
+    // participates in external transaction if provided
+    if (externalTx) {
+        return await executeUpdate(externalTx);
+    } else {
+        return await prisma.$transaction(async (tx) => {
+            return await executeUpdate(tx);
+        });
+    }
 };
 
 /**
  * Log payment event (immutable audit trail)
  */
-const logPaymentEvent = async (eventData) => {
-    return await prisma.paymentEvent.create({
+const logPaymentEvent = async (eventData, tx) => {
+    const client = tx || prisma;
+    return await client.paymentEvent.create({
         data: eventData
     });
 };
@@ -582,7 +597,7 @@ const reconcilePayment = async (paymentId) => {
                     eventSource: EVENT_SOURCE.RECONCILIATION,
                     rawPayload: razorpayPayment,
                     createdBy: 'system'
-                });
+                }, tx);
 
                 // Activate subscription immediately
                 const subscriptionActivationService = require('./subscriptionActivationService');

@@ -60,15 +60,28 @@ const BUSINESS_TYPE_CONFIGS = [
             "prescription.read",
             "prescription.create",
             "prescription.fulfill",
+            "prescriber.read",
             "patient.read",
             "patient.create",
+            "prescription.refill",
             "inventory.read",
             "po.read",
             "po.create",
+            "po.receive",
             "sales.create",
             "sales.read",
+            "sales.refund",
+            "report.sales",
+            "report.financial",
+            "report.compliance",
             "communication.send",
-            "marketing.loyalty"
+            "communication.template",
+            "marketing.loyalty",
+            "marketing.campaign",
+            "system.audit.view",
+            "system.store.manage",
+            "system.user.manage",
+            "system.settings"
         ]
     },
     {
@@ -130,9 +143,17 @@ const BUSINESS_TYPE_CONFIGS = [
             "inventory.adjust",
             "po.read",
             "po.create",
+            "po.receive",
             "po.approve",
+            "sales.create",
+            "sales.read",
             "report.sales",
-            "report.financial"
+            "report.financial",
+            "report.compliance",
+            "system.audit.view",
+            "system.store.manage",
+            "system.user.manage",
+             "system.settings"
         ]
     },
     {
@@ -192,12 +213,26 @@ const BUSINESS_TYPE_CONFIGS = [
             "prescription.read",
             "prescription.create",
             "prescription.fulfill",
+            "prescriber.read",
             "patient.read",
+            "patient.create",
+            "prescription.refill",
             "inventory.read",
-            "inventory.adjust",
             "po.read",
             "po.create",
-            "report.compliance"
+            "po.receive",
+            "sales.create",
+            "sales.read",
+            "sales.refund",
+            "report.sales",
+            "report.financial",
+            "report.compliance",
+            "communication.send",
+            "communication.template",
+            "system.audit.view",
+            "system.store.manage",
+            "system.user.manage",
+            "system.settings"
         ]
     },
     {
@@ -258,16 +293,28 @@ const BUSINESS_TYPE_CONFIGS = [
             "prescription.read",
             "prescription.create",
             "prescription.fulfill",
+            "prescriber.read",
             "patient.read",
             "patient.create",
+            "prescription.refill",
             "inventory.read",
             "po.read",
             "po.create",
+            "po.receive",
             "sales.create",
             "sales.read",
+            "sales.refund",
+            "report.sales",
+            "report.financial",
+            "report.compliance",
             "communication.send",
+            "communication.template",
             "marketing.loyalty",
-            "system.store.manage"
+            "marketing.campaign",
+            "system.audit.view",
+            "system.store.manage",
+            "system.user.manage",
+            "system.settings"
         ]
     }
 ];

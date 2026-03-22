@@ -22,16 +22,28 @@ interface PermissionProviderProps {
 export function PermissionProvider({ children, initialPermissions = [] }: PermissionProviderProps) {
     const [permissions, setPermissions] = useState<string[]>(initialPermissions);
     const [loading, setLoading] = useState(false);
+    const [lastAttemptTime, setLastAttemptTime] = useState<number>(0);
 
     const refreshPermissions = async () => {
+        // Cooldown: Don't retry more than once every 10 seconds if it's failing
+        if (Date.now() - lastAttemptTime < 10000) {
+            console.log('[PermissionContext] Skipping refresh due to cooldown');
+            return;
+        }
+
         try {
             setLoading(true);
+            setLastAttemptTime(Date.now());
             const response = await authApi.getMyPermissions();
             if (response.success && response.data.permissions) {
                 setPermissions(response.data.permissions);
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('Failed to fetch permissions:', error);
+            // If it's a rate limit, we might want a longer cooldown
+            if (error?.status === 429) {
+                setLastAttemptTime(Date.now() + 20000); // Wait 30s total (10s standard + 20s extra)
+            }
         } finally {
             setLoading(false);
         }

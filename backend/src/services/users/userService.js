@@ -34,6 +34,16 @@ class UserService {
             userProfile.avatarUrl = user.faceDataUrl;
         }
 
+        // Ensure onboarding status is synchronized with store existence
+        // This prevents the frontend from thinking onboarding is complete when no store exists (corrupt state)
+        if (userProfile.onboarding) {
+            const hasStores = !!(user.storeUsers && user.storeUsers.length > 0);
+            if (userProfile.onboarding.isComplete && !hasStores) {
+                logger.warn(`User ${userId} profile shows onboarding complete but no stores found. Overriding isComplete to false.`);
+                userProfile.onboarding.isComplete = false;
+            }
+        }
+
         return userProfile;
     }
 
@@ -90,23 +100,34 @@ class UserService {
      * Check if user has completed onboarding
      */
     async hasCompletedOnboarding(userId) {
+        // Fetch onboarding progress
         const progress = await prisma.onboardingProgress.findUnique({
             where: { userId }
         });
 
-        // Use isComplete flag from onboarding progress as the source of truth
-        if (progress && progress.isComplete) {
+        // Fetch store associations
+        const user = await userRepository.getUserWithStores(userId);
+        const hasStores = !!(user?.storeUsers && user.storeUsers.length > 0);
+
+        // Core logic: To be 'complete', the user MUST have a progress record marked as complete 
+        // AND at least one associated store (the real source of truth for dashboard access).
+        if (progress && progress.isComplete && hasStores) {
             return true;
         }
 
-        // Fallback or explicit check: if progress exists but not complete, it's false
+        // If progress is complete but no stores (corrupt state), return false to force re-onboarding
+        if (progress && progress.isComplete && !hasStores) {
+            logger.warn(`User ${userId} has onboarding.isComplete but no associated stores. Returning false for safety.`);
+            return false;
+        }
+
+        // Standard incomplete case
         if (progress) {
             return false;
         }
 
-        // Legacy/Safety: If no progress record, check for stores
-        const user = await userRepository.getUserWithStores(userId);
-        return !!(user?.storeUsers && user.storeUsers.length > 0);
+        // Legacy/Safety: No progress record? Depend strictly on store existence.
+        return hasStores;
     }
     /**
      * Get all users (filtered by requesting user's stores)

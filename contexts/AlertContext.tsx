@@ -180,11 +180,13 @@ export function AlertProvider({ children }: { children: ReactNode }) {
         }
     }, [fetchCounts]);
 
-    const { isAuthenticated } = useAuthStore();
+    const { isAuthenticated, isOnboardingComplete } = useAuthStore();
 
     // Initial load and polling
     useEffect(() => {
-        if (!isAuthenticated) return;
+        // Only fetch alerts if authenticated AND onboarding is complete
+        // Dashboard alerts require a storeId which is only available after onboarding
+        if (!isAuthenticated || !isOnboardingComplete) return;
 
         refreshAlerts();
 
@@ -192,7 +194,7 @@ export function AlertProvider({ children }: { children: ReactNode }) {
         const interval = setInterval(refreshAlerts, 30000);
 
         return () => clearInterval(interval);
-    }, [refreshAlerts, isAuthenticated]);
+    }, [refreshAlerts, isAuthenticated, isOnboardingComplete]);
 
     return (
         <AlertContext.Provider

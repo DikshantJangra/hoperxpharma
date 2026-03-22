@@ -42,7 +42,7 @@ export default function MobileNav({ isOpen, onClose }: MobileNavProps) {
         }
     }, [isOpen])
 
-    const isAdmin = user?.role === 'ADMIN'
+    const isAdmin = user?.role?.toUpperCase() === 'ADMIN'
 
     // Filter items based on permissions and business type
     const filterItems = (items: MenuItem[]) => {

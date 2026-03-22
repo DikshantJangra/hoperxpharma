@@ -36,7 +36,7 @@ const SecureMarginReveal: React.FC<SecureMarginRevealProps> = ({
     const [isVisible, setIsVisible] = useState(false);
     const [timeLeft, setTimeLeft] = useState(0);
 
-    const isAuthorized = user?.role === 'OWNER' || user?.role === 'ADMIN';
+    const isAuthorized = user?.role?.toUpperCase() === 'OWNER' || user?.role?.toUpperCase() === 'ADMIN';
 
     useEffect(() => {
         let timer: NodeJS.Timeout;

@@ -1,10 +1,5 @@
-/**
- * Subscription Activation Service
- * Handles subscription creation/renewal after successful payment
- * Called ONLY from webhook service after payment confirmation
- */
-
 const { PAYMENT_STATUS } = require('../constants/payment.constants');
+const logger = require('../config/logger');
 
 /**
  * Activate or renew subscription (ATOMIC TRANSACTION)
@@ -15,10 +10,18 @@ const { PAYMENT_STATUS } = require('../constants/payment.constants');
  * @returns {Promise<Object>} Activation result
  */
 const activateSubscription = async (storeId, metadata, amountPaise, tx) => {
+    logger.info(`Activating subscription for store ${storeId}`, { metadata, amountPaise });
     // Use transaction if provided, otherwise create new one
     const prismaClient = tx || require('../db/prisma');
 
     const executeActivation = async (client) => {
+        // Destructure metadata and define required constants
+        const { planId, billingCycle, vertical, planName } = metadata;
+        logger.info(`Execution activation for ${planName} (${planId})`, { billingCycle, vertical });
+        const status = 'ACTIVE';
+        const now = new Date();
+        const periodDates = calculatePeriodDates(billingCycle, now);
+
         // Resolve active verticals (modules like RETAIL, WHOLESALE)
         // 1. From metadata (payment selection)
         // 2. Fallback: current store business types mapping
@@ -73,6 +76,8 @@ const activateSubscription = async (storeId, metadata, amountPaise, tx) => {
                 autoRenew: true,
                 planId,
                 activeVerticals,
+                billingCycle,
+                monthlyAmount: calculateMonthlyAmount(amountPaise, billingCycle),
                 updatedAt: now
             },
             create: {
@@ -83,7 +88,9 @@ const activateSubscription = async (storeId, metadata, amountPaise, tx) => {
                 trialEndsAt: null,
                 autoRenew: true,
                 planId,
-                activeVerticals
+                activeVerticals,
+                billingCycle,
+                monthlyAmount: calculateMonthlyAmount(amountPaise, billingCycle)
             }
         });
 

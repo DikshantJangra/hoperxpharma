@@ -215,6 +215,7 @@ class GRNService {
         const discountType = details.discountType !== undefined ? details.discountType : (item.discountType || 'BEFORE_GST');
         const gstPercent = details.gstPercent !== undefined ? details.gstPercent : item.gstPercent;
         const isGstInclusive = details.isGstInclusive !== undefined ? details.isGstInclusive : (item.isGstInclusive || false);
+        const isDiscountInclusive = details.isDiscountInclusive !== undefined ? details.isDiscountInclusive : (item.isDiscountInclusive || false);
         const manufacturerBarcode = details.manufacturerBarcode !== undefined ? details.manufacturerBarcode : item.manufacturerBarcode;
 
         // If unit price is GST-inclusive, back-calculate to get pre-GST price
@@ -252,9 +253,21 @@ class GRNService {
         // Recalculate GRN totals
         await this.recalculateGRNTotals(grnId);
 
-        // Check for discrepancies
-        if (details.receivedQty !== undefined && details.receivedQty !== item.orderedQty) {
-            await this.autoDetectDiscrepancy(grnId, itemId, item.orderedQty, details.receivedQty);
+        // Check for discrepancies (using base units for faithful comparison if receivedQty updated)
+        if (details.receivedQty !== undefined) {
+            const packSize = item.packSize || 1;
+            const receivedBaseUnits = details.receivedQty * packSize; // Convert packs back to base units
+            
+            if (receivedBaseUnits !== item.orderedQty) {
+                await this.autoDetectDiscrepancy(grnId, itemId, item.orderedQty, receivedBaseUnits);
+            } else {
+                // If it now matches, delete any existing discrepancy to clear from UI
+                const currentGrn = await grnRepository.getGRNById(grnId);
+                const exDisc = currentGrn.discrepancies?.find(d => d.grnItemId === itemId);
+                if (exDisc) {
+                    await prisma.gRNDiscrepancy.delete({ where: { id: exDisc.id } });
+                }
+            }
         }
 
         // logger.info(`GRN item updated: ${itemId} in GRN ${grn.grnNumber}`);
@@ -310,6 +323,7 @@ class GRNService {
             }
 
             const isGstInclusive = split.isGstInclusive ?? (originalItem.isGstInclusive || false);
+            const isDiscountInclusive = split.isDiscountInclusive ?? (originalItem.isDiscountInclusive || false);
             const gstPercent = split.gstPercent;
             const discountPercent = split.discountPercent || 0;
             const rawUnitPrice = split.unitPrice;
@@ -350,6 +364,7 @@ class GRNService {
                 discountType: split.discountType || 'BEFORE_GST',
                 gstPercent: split.gstPercent,
                 isGstInclusive: split.isGstInclusive !== undefined ? split.isGstInclusive : (originalItem.isGstInclusive || false),
+                isDiscountInclusive: split.isDiscountInclusive !== undefined ? split.isDiscountInclusive : (originalItem.isDiscountInclusive || false),
                 location: split.location || null,
                 manufacturerBarcode: split.manufacturerBarcode || null,
                 parentItemId: itemId,  // Link to parent
@@ -580,7 +595,8 @@ class GRNService {
                 return totalChildReceived === item.orderedQty;
             }
             // For regular items
-            return Number(item.receivedQty) === item.orderedQty;
+            const receivedUnits = Number(item.receivedQty) * (item.packSize || 1);
+            return receivedUnits === item.orderedQty;
         });
 
         // GRN status is either COMPLETED or IN_PROGRESS (if not fully received)
@@ -600,7 +616,8 @@ class GRNService {
 
         const allFullyReceived = items.every(item => {
             const orderedQty = item.poItem?.orderedQty || 0;
-            const totalReceived = (item.poItem?.totalReceivedQty || 0) + (item.receivedQty || 0);
+            const receivedUnits = (item.receivedQty || 0) * (item.packSize || 1);
+            const totalReceived = (item.poItem?.totalReceivedQty || 0) + receivedUnits;
             return totalReceived >= orderedQty;
         });
 
@@ -804,6 +821,7 @@ class GRNService {
             const gstPercent = Number(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
             const isGstInclusive = item.isGstInclusive ?? false;
+            const isDiscountInclusive = item.isDiscountInclusive ?? false;
 
             const packSize = Number(item.packSize) || 1;
             const totalUnits = receivedQty; // Stored in higher units (Packs/Strips) for rate consistency
@@ -877,7 +895,23 @@ class GRNService {
         const existingDiscrepancy = grn.discrepancies?.find(d => d.grnItemId === itemId);
 
         if (existingDiscrepancy) {
-            return null; // Don't create duplicate
+            // If quantities match the existing record, it's a true duplicate
+            if (existingDiscrepancy.expectedQty === expectedQty && existingDiscrepancy.actualQty === actualQty) {
+                return null;
+            }
+            // Otherwise, update existing record with new correct counts
+            const reason = actualQty < expectedQty ? 'SHORTAGE' : 'OVERAGE';
+            const discrepancyQty = Math.abs(expectedQty - actualQty);
+            
+            return await grnRepository.recordDiscrepancy({
+                grnId,
+                grnItemId: itemId,
+                reason,
+                expectedQty,
+                actualQty,
+                discrepancyQty,
+                description: `Auto-detected ${reason.toLowerCase()}: Expected ${expectedQty}, Received ${actualQty}`
+            });
         }
 
         const reason = actualQty < expectedQty ? 'SHORTAGE' : 'OVERAGE';

@@ -80,7 +80,7 @@ function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremiu
     if (!section || !Array.isArray(section.items)) return null;
 
     // ADMIN users see everything - bypass permission checks
-    const isAdmin = user?.role === 'ADMIN';
+    const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
 
     // Filter items based on permissions AND business type
     const visibleItems = section.items.filter((item: any) => {
@@ -167,7 +167,7 @@ function NavItem({ item, isOpen, expanded, onToggle, onClose, onExpand }: any) {
     const hasSubItems = item.subItems && Array.isArray(item.subItems) && item.subItems.length > 0
 
     // ADMIN users see everything - bypass permission checks
-    const isAdmin = user?.role === 'ADMIN'
+    const isAdmin = user?.role?.toUpperCase() === 'ADMIN'
 
     // Filter sub-items based on permissions
     const visibleSubItems = hasSubItems

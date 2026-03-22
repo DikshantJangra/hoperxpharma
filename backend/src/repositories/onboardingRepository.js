@@ -134,6 +134,17 @@ class OnboardingRepository {
      */
     async markComplete(userId) {
         try {
+            // Verify that the user has at least one associated store before marking as complete
+            // This prevents orphaned 'complete' states that cause 403 errors on the dashboard
+            const storeCount = await prisma.storeUser.count({
+                where: { userId }
+            });
+
+            if (storeCount === 0) {
+                console.error(`Cannot mark onboarding complete for user ${userId}: No associated stores found.`);
+                return false;
+            }
+
             await prisma.onboardingProgress.update({
                 where: { userId },
                 data: {
@@ -163,10 +174,30 @@ class OnboardingRepository {
                 'name', 'displayName', 'email', 'phoneNumber', 'businessType',
                 'logoUrl', 'addressLine1', 'addressLine2', 'city', 'state',
                 'pinCode', 'landmark', 'is24x7', 'homeDelivery', 'latitude',
-                'longitude', 'geofenceRadius', 'dlNumber', 'gstin', 'whatsapp'
+                'longitude', 'geofenceRadius', 'dlNumber', 'gstin', 'whatsapp',
+                'pan', 'jurisdiction', 'whatsappMode'
             ];
 
             const dbStoreData = {};
+
+            // Internal mapping for alternative keys coming from frontend
+            const keyMap = {
+                'storeName': 'name',
+                'pharmacyName': 'name',
+                'address': 'addressLine1',
+                'gstNumber': 'gstin',
+                'gstin': 'gstin',
+                'dlNumber': 'dlNumber',
+            };
+
+            // Apply mapping for aliased fields
+            Object.keys(keyMap).forEach(key => {
+                if (rest[key] !== undefined && dbStoreData[keyMap[key]] === undefined) {
+                    dbStoreData[keyMap[key]] = rest[key];
+                }
+            });
+
+            // Map all standard fields
             validStoreFields.forEach(field => {
                 if (rest[field] !== undefined) {
                     dbStoreData[field] = rest[field];
@@ -192,6 +223,7 @@ class OnboardingRepository {
             });
 
             // 2. Associate user & Update profile
+            logger.info(`[OnboardingRepo] Updating user ${userId} profile and role...`);
             if (storeData.ownerFirstName || storeData.contactName || storeData.phoneNumber || storeData.approvalPin || storeData.profilePic) {
                 // Check if phoneNumber is already taken by ANOTHER user
                 if (storeData.phoneNumber) {
@@ -199,24 +231,31 @@ class OnboardingRepository {
                         where: { phoneNumber: storeData.phoneNumber, NOT: { id: userId } }
                     });
                     if (existingPhoneUser) {
+                        logger.error(`[OnboardingRepo] Phone number collision: ${storeData.phoneNumber}`);
                         throw ApiError.conflict(`Phone number ${storeData.phoneNumber} is already associated with another account`);
                     }
                 }
 
+                const userUpdateData = {
+                    firstName: storeData.ownerFirstName || (storeData.contactName ? storeData.contactName.split(' ')[0] : undefined),
+                    lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
+                    phoneNumber: storeData.phoneNumber || undefined,
+                    approvalPin: storeData.approvalPin || undefined,
+                    faceDataUrl: storeData.profilePic || undefined,
+                    role: 'ADMIN',  // Set role enum to ADMIN for store owner
+                    ...(storeData.profileBio ? { preferences: { bio: storeData.profileBio } } : {})
+                };
+
+                logger.debug(`[OnboardingRepo] User update data: ${JSON.stringify(userUpdateData)}`);
                 await tx.user.update({
                     where: { id: userId },
-                    data: {
-                        firstName: storeData.ownerFirstName || (storeData.contactName ? storeData.contactName.split(' ')[0] : undefined),
-                        lastName: storeData.ownerLastName || (storeData.contactName ? storeData.contactName.split(' ').slice(1).join(' ') : undefined),
-                        phoneNumber: storeData.phoneNumber || undefined,
-                        approvalPin: storeData.approvalPin || undefined,
-                        role: 'ADMIN',  // Set role enum to ADMIN for store owner
-                        ...(storeData.profileBio ? { preferences: { bio: storeData.profileBio } } : {})
-                    }
+                    data: userUpdateData
                 });
+                logger.info(`[OnboardingRepo] User ${userId} successfully updated.`);
 
                 // Save profile picture to UserAvatar table if provided
                 if (storeData.profilePic) {
+                    logger.info(`[OnboardingRepo] Creating avatar for user ${userId}...`);
                     const crypto = require('crypto');
                     const sha = crypto.createHash('sha256').update(storeData.profilePic).digest('hex');
 
@@ -242,7 +281,10 @@ class OnboardingRepository {
 
             // Assign ADMIN role to the primary user
             const adminRole = await tx.role.findFirst({
-                where: { name: 'ADMIN', builtIn: true }
+                where: { 
+                    name: { in: ['ADMIN', 'Admin'] },
+                    builtIn: true 
+                }
             });
 
             if (adminRole) {
@@ -282,9 +324,9 @@ class OnboardingRepository {
                             data: {
                                 storeId: store.id,
                                 type: license.type,
-                                number: license.licenseNumber || license.number,
-                                validFrom: new Date(license.issuedDate || license.validFrom),
-                                validTo: new Date(license.expiryDate || license.validTo),
+                                number: license.licenseNumber || license.number || license.gstin || license.dlNumber,
+                                validFrom: new Date(license.issuedDate || license.validFrom || license.dlValidityStart || new Date()),
+                                validTo: new Date(license.expiryDate || license.validTo || license.dlValidityEnd || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)),
                                 documentUrl: license.documentUrl || null,
                                 status: 'Active',
                             },

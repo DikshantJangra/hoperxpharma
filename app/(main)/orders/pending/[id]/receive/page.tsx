@@ -121,7 +121,11 @@ export default function ReceiveShipmentPage() {
         const normalized = {
             ...item,
             // Convert BASE UNITS from API to PACKS for UI state
-            receivedQty: item.receivedQty !== undefined ? (Number(item.receivedQty) / packSize) : 0,
+            receivedQty: item.receivedQty !== undefined 
+                ? ( (!item.batchNumber || item.batchNumber === 'TBD' || item.batchNumber === '') 
+                    ? Number(item.receivedQty) // Fresh PO creation line from API (already in packs count)
+                    : (Number(item.receivedQty) / packSize) ) // Full saved draft (in base units)
+                : Number(item.orderedQty ?? item.quantity ?? 0),
             freeQty: item.freeQty !== undefined ? (Number(item.freeQty) / packSize) : 0,
             // Ensure orderedQty is recognized as total units
             orderedQty: Number(item.orderedQty ?? item.quantity ?? 0),
@@ -278,6 +282,7 @@ export default function ReceiveShipmentPage() {
 
                     if (item.discountType) itemPayload.discountType = item.discountType;
                     if (item.isGstInclusive !== undefined) itemPayload.isGstInclusive = item.isGstInclusive;
+                    if (item.isDiscountInclusive !== undefined) itemPayload.isDiscountInclusive = item.isDiscountInclusive;
 
                     await grnApi.updateItem(currentGrn.id, item.id, itemPayload);
                     return true;
@@ -323,7 +328,7 @@ export default function ReceiveShipmentPage() {
         }
 
         // Define fields that should propagate from parent to children
-        const PROPAGATABLE_FIELDS = ['batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode', 'hsnCode'];
+        const PROPAGATABLE_FIELDS = ['batchNumber', 'expiryDate', 'mrp', 'unitPrice', 'discountPercent', 'discountType', 'gstPercent', 'location', 'manufacturerBarcode', 'hsnCode', 'isGstInclusive', 'isDiscountInclusive'];
         const isPropagatingUpdate = Object.keys(updates).some(key => PROPAGATABLE_FIELDS.includes(key));
 
         // Optimistic update (immediate UI feedback) with REF update
@@ -453,27 +458,54 @@ export default function ReceiveShipmentPage() {
 
             const receivedQty = parseFloat(item.receivedQty) || 0; // Received in BASE UNITS (tablets)
             const freeQty = parseFloat(item.freeQty) || 0; // Free in BASE UNITS (tablets)
-            const baseUnitPrice = parseFloat(item.unitPrice) || 0; // Price per BASE UNIT (per tablet)
+            const baseUnitPrice = parseFloat(item.unitPrice) || 0; // Per pack unit rate matching computeLineSummary
             const packSize = parseFloat(item.packSize) || 1; // Units per pack
             const discountPercent = parseFloat(item.discountPercent) || 0;
             const gstPercent = parseFloat(item.gstPercent) || 0;
             const discountType = item.discountType || 'BEFORE_GST';
-            const isGstInclusive = item.isGstInclusive ?? (po?.items?.find((pi: any) => pi.id === item.poItemId)?.isGstInclusive) ?? false;
+            const poItem = po?.items?.find((pi: any) => pi.id === item.poItemId) || 
+                           po?.items?.find((pi: any) => pi.drugId === item.drugId);
+            const isGstInclusive = item.isGstInclusive ?? poItem?.isGstInclusive ?? false;
+            const isDiscountInclusive = item.isDiscountInclusive ?? poItem?.isDiscountInclusive ?? false;
 
             // If GST is inclusive, extract the base price (pre-GST)
             const unitPrice = isGstInclusive && gstPercent > 0
                 ? baseUnitPrice / (1 + gstPercent / 100)
                 : baseUnitPrice;
 
+            // Back-calculate Gross Rate for inclusive discounts
+            const grossRate = isDiscountInclusive && discountPercent > 0 
+                ? unitPrice / (1 - discountPercent / 100) 
+                : unitPrice;
+
             // To make the formula additive and consistent: (Ex-Tax Gross) - (Ex-Tax Discount) + Tax = Total
             // Note: receivedQty here is interpreted as "Number of Packs" (e.g. 3 strips)
             // so we multiply by packSize to get total base units (e.g. 63 tablets)
             const totalUnits = receivedQty * packSize;
-            const itemExTaxGross = (totalUnits * baseUnitPrice) / (isGstInclusive ? (1 + gstPercent / 100) : 1);
-            const itemExTaxDiscount = itemExTaxGross * (discountPercent / 100);
-            const itemExTaxTaxable = itemExTaxGross - itemExTaxDiscount;
-            const itemTax = itemExTaxTaxable * (gstPercent / 100);
-            const itemTotal = itemExTaxTaxable + itemTax;
+            const itemExTaxGross = totalUnits * grossRate; // Multiply base unit rate by base units
+
+            let itemExTaxDiscount = 0;
+            let itemExTaxTaxable = 0;
+            let itemTax = 0;
+            let itemTotal = 0;
+
+            if (discountType === 'AFTER_GST') {
+                // Discount on Tax-Inclusive amount
+                const grossTax = itemExTaxGross * (gstPercent / 100);
+                const totalInclusive = itemExTaxGross + grossTax;
+                const totalDiscount = totalInclusive * (discountPercent / 100);
+                itemTotal = totalInclusive - totalDiscount;
+                
+                itemExTaxTaxable = itemTotal / (1 + gstPercent / 100);
+                itemTax = itemTotal - itemExTaxTaxable;
+                itemExTaxDiscount = itemExTaxGross - itemExTaxTaxable;
+            } else {
+                // BEFORE_GST (Standard)
+                itemExTaxDiscount = itemExTaxGross * (discountPercent / 100);
+                itemExTaxTaxable = itemExTaxGross - itemExTaxDiscount;
+                itemTax = itemExTaxTaxable * (gstPercent / 100);
+                itemTotal = itemExTaxTaxable + itemTax;
+            }
 
             // Round line-level results to 4 decimals intermediate to avoid rounding creep
             // But final display values to 2.
@@ -1230,7 +1262,7 @@ export default function ReceiveShipmentPage() {
                                                                         </td>
                                                                         <td className="px-3 py-3 text-right font-medium text-gray-600">{row.discountPercent}%</td>
                                                                         <td className="px-3 py-3 text-right font-medium text-gray-600">{row.gstPercent}%</td>
-                                                                        <td className="px-3 py-3 text-right font-bold text-gray-900">₹{formatCurrency(row.taxable)}</td>
+                                                                        <td className="px-3 py-3 text-right font-bold text-gray-900">₹{formatCurrency(row.total)}</td>
                                                                     </tr>
                                                                 );
                                                             })}

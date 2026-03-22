@@ -49,6 +49,16 @@ class OnboardingService {
             }
         }
 
+        // Check if user has associated stores
+        const storeUser = await prisma.storeUser.findFirst({ where: { userId } });
+        const hasStores = !!storeUser;
+
+        // If progress record says complete but no stores (corrupt state), override to false
+        if (progress && progress.completed && !hasStores) {
+            logger.warn(`Onboarding for user ${userId} marked as complete but no stores found. Overriding to false for frontend.`);
+            progress.completed = false;
+        }
+
         return progress;
     }
 
@@ -90,7 +100,11 @@ class OnboardingService {
      * Complete onboarding (all steps at once)
      */
     async completeOnboarding(data, userId) {
-        const { store, licenses, operatingHours, suppliers, users, pos, inventory, integrations, imports } = data;
+        const { store, licensing, licenses, operatingHours, suppliers, users, pos, inventory, integrations, imports } = data;
+        const normalizedStore = {
+            ...(store || {}),
+            ...(licensing || {})
+        };
 
         // 1. First, check if this user already has ANY store associated with them
         const existingStoreUser = await prisma.storeUser.findFirst({
@@ -110,7 +124,7 @@ class OnboardingService {
 
         // Default to user email if store email is missing
         const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-        const storeEmail = store.email || user.email;
+        const storeEmail = (normalizedStore && normalizedStore.email) || user.email;
 
         // CRITICAL: Check if store with this email already exists
         const existingStore = await prisma.store.findUnique({
@@ -163,15 +177,15 @@ class OnboardingService {
             };
         }
 
-        const { storeLogo, contactName, ...sanitizedStore } = store;
+        const { storeLogo, contactName, ...sanitizedStore } = (normalizedStore || {});
 
         const storeData = {
             ...sanitizedStore,
-            displayName: store.displayName || store.name || 'My Pharmacy',
-            businessType: Array.isArray(store.businessType) ? store.businessType.join(',') : store.businessType,
+            displayName: (normalizedStore && normalizedStore.displayName) || (normalizedStore && normalizedStore.name) || 'My Pharmacy',
+            businessType: Array.isArray(normalizedStore && normalizedStore.businessType) ? normalizedStore.businessType.join(',') : (normalizedStore && normalizedStore.businessType),
             logoUrl: storeLogo || null,
             email: storeEmail,
-            phoneNumber: store.phoneNumber || '',
+            phoneNumber: (normalizedStore && normalizedStore.phoneNumber) || '',
             contactName: contactName // Keep for user update logic in repository
         };
 
@@ -188,6 +202,29 @@ class OnboardingService {
             inventory
         );
 
+        // Create initial free trial subscription automatically IF NO SUBSCRIPTION EXISTS
+        // (Prevent overwriting paid subscriptions from Payment flow)
+        try {
+            const existingSub = await prisma.subscription.findFirst({
+                where: { storeId: createdStore.id }
+            });
+
+            if (!existingSub) {
+                const trialPlan = await subscriptionService.getPlanByName('free_trial');
+                if (trialPlan) {
+                    await subscriptionService.updateSubscription(createdStore.id, trialPlan.id);
+                    logger.info(`Initial free trial created for store ${createdStore.id}`);
+                } else {
+                    logger.warn('Free trial plan not found during onboarding, skipping initial subscription');
+                }
+            } else {
+                logger.info(`Subscription already exists for store ${createdStore.id} (${existingSub.status}). Skipping default trial.`);
+            }
+        } catch (err) {
+            logger.error(`Failed to create initial trial for store ${createdStore.id}:`, err);
+            // Don't fail the whole onboarding if only subscription fails
+        }
+
         // Process Imports (Smart Import) - Fire and forget (Async)
         if (imports) {
             this.processImportsAsync(createdStore.id, imports, userId).catch(err => {
@@ -196,9 +233,9 @@ class OnboardingService {
         }
 
         // Handle Logo Migration from Temp to Perm
-        if (store.storeLogo && store.storeLogo.includes('/tmp/onboarding/')) {
+        if (normalizedStore && normalizedStore.storeLogo && normalizedStore.storeLogo.includes('/tmp/onboarding/')) {
             try {
-                const logoUrl = store.storeLogo;
+                const logoUrl = normalizedStore.storeLogo;
                 const urlObj = new URL(logoUrl);
 
                 let tempKey = urlObj.pathname.substring(1);
@@ -244,16 +281,16 @@ class OnboardingService {
         // Send welcome email to owner
         this.sendOwnerWelcomeEmail(createdStore.id, {
             email: storeEmail,
-            name: `${store.ownerFirstName || ''} ${store.ownerLastName || ''}`.trim() || store.contactName
+            name: `${normalizedStore.ownerFirstName || ''} ${normalizedStore.ownerLastName || ''}`.trim() || normalizedStore.contactName
         }, userId).catch(err =>
             logger.error('Failed to send owner welcome email', err)
         );
 
         // Update User Profile (Always do this if data is provided)
-        if (store.profilePic || store.profileBio || store.contactName || store.ownerFirstName || store.ownerLastName) {
+        if (normalizedStore && (normalizedStore.profilePic || normalizedStore.profileBio || normalizedStore.contactName || normalizedStore.ownerFirstName || normalizedStore.ownerLastName)) {
             try {
-                const firstName = store.ownerFirstName || (store.contactName ? store.contactName.split(' ')[0] : undefined);
-                const lastName = store.ownerLastName || (store.contactName ? store.contactName.split(' ').slice(1).join(' ') : undefined);
+                const firstName = normalizedStore.ownerFirstName || (normalizedStore.contactName ? normalizedStore.contactName.split(' ')[0] : undefined);
+                const lastName = normalizedStore.ownerLastName || (normalizedStore.contactName ? normalizedStore.contactName.split(' ').slice(1).join(' ') : undefined);
 
                 const updateData = {
                     firstName: firstName || undefined,
@@ -261,9 +298,9 @@ class OnboardingService {
                 };
 
                 // CRITICAL FIX: Migrate profile picture from temp onboarding location to permanent location
-                if (store.profilePic && store.profilePic.includes('/tmp/onboarding/')) {
+                if (normalizedStore.profilePic && normalizedStore.profilePic.includes('/tmp/onboarding/')) {
                     try {
-                        const urlObj = new URL(store.profilePic);
+                        const urlObj = new URL(normalizedStore.profilePic);
                         let tempKey = urlObj.pathname.substring(1);
                         const onboardingIndex = urlObj.pathname.indexOf('tmp/onboarding/');
                         if (onboardingIndex !== -1) {
@@ -274,7 +311,7 @@ class OnboardingService {
                             const fileName = tempKey.split('/').pop();
                             const finalKey = `identity/users/${userId}/avatar/${fileName}`;
 
-                            logger.info(`[DEBUG] Attempting profilePic copyObject. tempKey: ${tempKey}, finalKey: ${finalKey}, original URL: ${store.profilePic}`);
+                            logger.info(`[DEBUG] Attempting profilePic copyObject. tempKey: ${tempKey}, finalKey: ${finalKey}, original URL: ${normalizedStore.profilePic}`);
                             try {
                                 await copyObject(tempKey, finalKey);
                                 const avatarUrl = getPublicUrl(finalKey);
@@ -298,9 +335,9 @@ class OnboardingService {
                     } catch (err) {
                         logger.error('Failed to migrate onboarding profile pic', err);
                     }
-                } else if (store.profilePic && !store.profilePic.includes('/tmp/')) {
+                } else if (normalizedStore.profilePic && !normalizedStore.profilePic.includes('/tmp/')) {
                     // Already a permanent URL, just store it
-                    updateData.faceDataUrl = store.profilePic;
+                    updateData.faceDataUrl = normalizedStore.profilePic;
                 }
 
                 await prisma.user.update({

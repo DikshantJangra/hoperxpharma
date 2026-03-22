@@ -327,10 +327,11 @@ class GRNCompletionService {
     async _updatePurchaseOrder(grn, status, tx) {
         // Update PO item received quantities (only receivedQty, not free)
         for (const grnItem of grn.items) {
+            const receivedUnits = (grnItem.receivedQty || 0) * (grnItem.packSize || 1);
             await tx.purchaseOrderItem.update({
                 where: { id: grnItem.poItemId },
                 data: {
-                    receivedQty: { increment: grnItem.receivedQty }
+                    receivedQty: { increment: receivedUnits }
                 }
             });
         }

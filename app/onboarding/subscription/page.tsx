@@ -82,7 +82,7 @@ interface Plan {
 export default function SubscriptionPage() {
     const router = useRouter();
     const { state, completeOnboarding } = useOnboarding();
-    const { refreshUserData, primaryStore } = useAuthStore();
+    const { refreshUserData, primaryStore, user } = useAuthStore();
     const [plans, setPlans] = useState<Plan[]>([]);
     const [loadingPlans, setLoadingPlans] = useState(true);
     const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
@@ -245,68 +245,83 @@ export default function SubscriptionPage() {
 
     const isWorking = isCreatingStore || isProcessingPayment;
 
-    return (
-        <div className="min-h-screen bg-gradient-to-b from-gray-50 via-white to-gray-50">
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-                {/* ── Main Logo ── */}
-                <div className="flex justify-center mb-12">
-                    <Logo size="xl" showText={true} />
-                </div>
+    const storeName = (state.data.storeIdentity as any).storeName || state.data.storeIdentity.pharmacyName || 'Your Pharmacy';
+    const ownerName = state.data.storeIdentity.ownerFirstName || user?.firstName || 'there';
+    const storeInitial = storeName.charAt(0).toUpperCase();
 
-                {/* ── Ready to Launch Card ── */}
-                <div className="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl p-8 text-center text-white shadow-xl shadow-emerald-500/20 relative overflow-hidden mb-10">
-                    <div className="absolute top-0 right-0 -mt-4 -mr-4 w-24 h-24 bg-white/10 rounded-full blur-2xl" />
-                    <div className="absolute bottom-0 left-0 -mb-4 -ml-4 w-20 h-20 bg-white/10 rounded-full blur-xl" />
-                    <div className="relative z-10">
-                        <div className="flex justify-center mb-3">
-                            <div className="p-3 bg-white/20 rounded-full backdrop-blur-sm">
-                                <FiAward size={28} className="text-white" />
-                            </div>
+    return (
+        <div className="min-h-screen bg-gradient-to-br from-emerald-700 via-emerald-600 to-teal-700 relative">
+            {/* Glassmorphic ambient blobs */}
+            <div className="fixed inset-0 pointer-events-none overflow-hidden">
+                <div className="absolute -top-40 -right-40 w-[30rem] h-[30rem] bg-emerald-400/15 rounded-full blur-3xl" />
+                <div className="absolute top-1/2 -left-32 w-96 h-96 bg-teal-300/10 rounded-full blur-3xl" />
+                <div className="absolute -bottom-20 right-1/4 w-[25rem] h-[25rem] bg-emerald-300/10 rounded-full blur-3xl" />
+            </div>
+
+            <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+
+                {/* ── Centered Personalized Header ── */}
+                <div className="text-center mb-16">
+                    {/* Store Avatar */}
+                    <div className="flex justify-center mb-4">
+                        <div className="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur-xl border border-white/20 shadow-2xl flex items-center justify-center overflow-hidden">
+                            {state.data.storeIdentity.profilePic || user?.avatarUrl ? (
+                                <img src={state.data.storeIdentity.profilePic || user?.avatarUrl} alt="Store" className="w-full h-full object-cover" />
+                            ) : (
+                                <span className="text-2xl font-black text-white/90">{storeInitial}</span>
+                            )}
                         </div>
-                        <h1 className="font-bold text-2xl mb-1">Ready to Launch!</h1>
-                        <p className="text-emerald-100 text-sm max-w-lg mx-auto">
-                            Your pharmacy setup is complete. Choose a plan to unlock all features and start serving your patients.
-                        </p>
                     </div>
+                    <h1 className="text-2xl md:text-4xl font-black text-white tracking-tight mb-2">
+                        Ready to launch, {ownerName}!
+                    </h1>
+                    <p className="text-emerald-100/80 text-sm md:text-base font-medium max-w-xl mx-auto">
+                        <span className="inline-flex items-center gap-1.5 font-bold text-white">
+                            <FiStar className="w-4 h-4 text-yellow-300" />
+                            {storeName}
+                        </span>{' '}
+                        is fully set up. <br /> Pick a plan to go live and start serving patients.
+                    </p>
                 </div>
 
                 {/* ── Billing Toggle ── */}
-                <div className="flex items-center justify-center gap-3 mb-8">
-                    <span className={`text-sm font-medium transition-colors ${billingCycle === "monthly" ? "text-gray-900" : "text-gray-400"}`}>
+                <div className="flex items-center justify-center gap-3 mb-10">
+                    <span className={`text-sm font-bold transition-colors ${billingCycle === "monthly" ? "text-white" : "text-emerald-200/50"}`}>
                         Monthly
                     </span>
                     <button
                         onClick={() => setBillingCycle(billingCycle === "monthly" ? "yearly" : "monthly")}
-                        className={`relative w-14 h-7 rounded-full transition-all duration-300 ${billingCycle === "yearly" ? "bg-emerald-500" : "bg-gray-300"
-                            }`}
+                        className={`relative w-14 h-7 rounded-full transition-all duration-300 ${billingCycle === "yearly" ? "bg-white shadow-lg shadow-white/20" : "bg-white/20 border border-white/10"}`}
                     >
-                        <div className={`absolute top-1 left-1 w-5 h-5 bg-white rounded-full transition-transform shadow-sm ${billingCycle === "yearly" ? "translate-x-7" : ""
-                            }`} />
+                        <div className={`absolute top-1 left-1 w-5 h-5 rounded-full transition-transform shadow-sm ${billingCycle === "yearly" ? "bg-emerald-600 translate-x-7" : "bg-white"}`} />
                     </button>
-                    <span className={`text-sm font-medium transition-colors ${billingCycle === "yearly" ? "text-gray-900" : "text-gray-400"}`}>
+                    <span className={`text-sm font-bold transition-colors ${billingCycle === "yearly" ? "text-white" : "text-emerald-200/50"}`}>
                         Yearly
                     </span>
                     {billingCycle === "yearly" && (
-                        <span className="ml-1 px-2.5 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full border border-emerald-100 uppercase tracking-wider">
-                            20% Discount
+                        <span className="ml-1.5 px-2.5 py-1 bg-yellow-400 text-yellow-900 text-[10px] font-black rounded-full uppercase tracking-wider shadow-lg shadow-yellow-400/20">
+                            Save 20%
                         </span>
                     )}
                 </div>
 
                 {/* ── Plans Grid ── */}
-                <div className="grid md:grid-cols-3 gap-6 mb-10 items-stretch">
-                    {plans.map((plan) => {
+                <div className="grid md:grid-cols-3 gap-8 lg:gap-12 mb-20 items-stretch mt-12">
+                    {plans.map((plan, index) => {
                         const visual = PLAN_VISUALS[plan.name] || PLAN_VISUALS['starter'];
                         const price = billingCycle === "yearly" ? plan.yearlyPrice : plan.price;
-                        const isSelected = selectedPlanId === plan.id;
+                        const isGrowthPlan = plan.name?.toLowerCase() === 'growth';
 
                         return (
                             <div
                                 key={plan.id}
-                                onClick={() => setSelectedPlanId(plan.id)}
-                                className={`relative flex flex-col p-7 rounded-2xl border-2 cursor-pointer transition-all duration-300 bg-white ${isSelected ? "shadow-2xl scale-[1.03] z-10" : "border-gray-200 hover:border-gray-300 hover:shadow-lg opacity-90 hover:opacity-100"
-                                    }`}
-                                style={{ borderColor: isSelected ? visual.borderColor : undefined }}
+                                className={`relative flex flex-col p-8 rounded-[2rem] transition-all duration-500 bg-white group select-none min-h-[640px]
+                                    shadow-xl shadow-black/10 border border-white/20
+                                    ${isGrowthPlan 
+                                        ? "scale-110 z-10 ring-2 ring-emerald-400/30 shadow-2xl shadow-emerald-900/10" 
+                                        : "z-0"
+                                    }
+                                    hover:scale-[1.12] hover:shadow-2xl hover:shadow-emerald-900/20 hover:ring-2 hover:ring-emerald-400 hover:z-20`}
                             >
                                 {visual.badge && (
                                     <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -316,21 +331,19 @@ export default function SubscriptionPage() {
                                     </div>
                                 )}
 
-                                <div className="text-center mb-6">
+                                <div className="text-center mb-6 mt-2">
                                     <h3 className="text-2xl font-black text-gray-900 mb-1">{plan.displayName}</h3>
-                                    <p className="text-xs text-gray-400 font-bold uppercase tracking-tight">{visual.tagline}</p>
+                                    <p className="text-[11px] text-gray-400 font-bold uppercase tracking-tight">{visual.tagline}</p>
                                 </div>
 
                                 <div className="text-center mb-8">
                                     <div className="flex items-baseline justify-center gap-1">
-                                        <span className="text-4xl font-black text-gray-900">
+                                        <span className="text-4xl font-black text-gray-900 transition-transform duration-500 group-hover:scale-110">
                                             ₹{Number(price).toLocaleString('en-IN')}
                                         </span>
-                                        <span className="text-sm text-gray-400 font-bold uppercase">/mo</span>
+                                        <span className="text-xs text-gray-400 font-bold uppercase">/mo</span>
                                     </div>
-                                    <p className="text-[10px] text-gray-500 font-medium mt-1">
-                                        + 18% GST
-                                    </p>
+                                    <p className="text-[10px] text-gray-500 font-medium mt-1">+ 18% GST</p>
                                     <p className="text-[10px] text-gray-400 font-medium mt-0.5 uppercase tracking-wider">
                                         {billingCycle === 'yearly' ? `Billed ₹${(Number(price) * 12 * 1.18).toLocaleString('en-IN')} annually` : 'Billed monthly'}
                                     </p>
@@ -341,7 +354,7 @@ export default function SubscriptionPage() {
                                 <ul className="space-y-4 mb-8 flex-grow">
                                     {visual.features.map((f: any, i: number) => (
                                         <li key={i} className="flex items-start gap-3 text-sm">
-                                            <div className={`mt-0.5 flex-shrink-0 ${f.hl ? "text-emerald-500" : "text-gray-400"}`}>
+                                            <div className={`mt-0.5 flex-shrink-0 transition-transform duration-500 ${f.hl ? "text-emerald-500 group-hover:scale-125" : "text-gray-400"}`}>
                                                 {f.icon}
                                             </div>
                                             <span className={`${f.hl ? "text-gray-900 font-bold" : "text-gray-600 font-medium"} leading-tight`}>
@@ -366,9 +379,10 @@ export default function SubscriptionPage() {
                                     }}
                                     onSuccess={handlePaymentSuccess}
                                     onError={handlePaymentError}
-                                    className={`w-full py-4 rounded-xl font-black text-sm transition-all duration-300 transform active:scale-95 disabled:opacity-50 disabled:pointer-events-none ${isSelected
-                                        ? `bg-gradient-to-r ${visual.gradient} text-white shadow-xl hover:shadow-2xl`
-                                        : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                                    className={`w-full py-4 rounded-xl font-black text-sm transition-all duration-300 transform active:scale-95 disabled:opacity-50 disabled:pointer-events-none 
+                                        ${isGrowthPlan 
+                                            ? `bg-gradient-to-r ${visual.gradient} text-white shadow-lg` 
+                                            : `bg-gray-100 text-gray-600 group-hover:bg-gradient-to-r ${visual.gradient} group-hover:text-white group-hover:shadow-xl`
                                         }`}
                                 >
                                     <span className="flex items-center justify-center gap-2 tracking-widest uppercase">
@@ -382,25 +396,25 @@ export default function SubscriptionPage() {
                 </div>
 
                 {/* ── Footer Actions ── */}
-                <div className="flex flex-col items-center gap-6 mt-12 py-8 border-t border-gray-100">
-                    <div className="flex flex-wrap justify-center gap-8">
+                <div className="flex flex-col items-center gap-6 pt-8 border-t border-white/15">
+                    <div className="flex flex-wrap justify-center gap-6 md:gap-10">
                         {[
                             { icon: <FiShield />, text: "Secure Checkout" },
                             { icon: <FiClock />, text: "14-Day Free Trial" },
                             { icon: <FiTrendingUp />, text: "Cancel Anytime" }
                         ].map((badge, i) => (
-                            <div key={i} className="flex items-center gap-2 text-xs font-bold text-gray-400 uppercase tracking-widest">
+                            <div key={i} className="flex items-center gap-2 text-xs font-bold text-emerald-200/60 uppercase tracking-widest">
                                 {badge.icon}
                                 <span>{badge.text}</span>
                             </div>
                         ))}
                     </div>
 
-                    <div className="space-y-4 text-center">
+                    <div className="space-y-4 text-center pb-4">
                         <button
                             onClick={handleTryFree}
                             disabled={isWorking}
-                            className="text-gray-500 hover:text-emerald-600 text-sm font-medium transition-colors flex items-center justify-center gap-2 mx-auto"
+                            className="text-white/70 hover:text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 mx-auto"
                         >
                             Skip for now — Start Free Trial
                             <FiArrowRight className="w-4 h-4" />
@@ -409,11 +423,17 @@ export default function SubscriptionPage() {
                         <button
                             onClick={() => router.push("/onboarding/step-10")}
                             disabled={isWorking}
-                            className="text-gray-400 hover:text-gray-600 text-sm font-medium transition-colors flex items-center justify-center gap-2 mx-auto"
+                            className="text-emerald-200/40 hover:text-white text-sm font-medium transition-colors flex items-center justify-center gap-2 mx-auto"
                         >
                             <FiArrowLeft className="w-4 h-4" />
                             Back to Review
                         </button>
+                    </div>
+
+                    {/* Powered by HopeRxPharma */}
+                    <div className="flex flex-col items-center gap-1.5 pt-4 pb-2 opacity-50 hover:opacity-80 transition-opacity">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-200/60">Powered by</span>
+                        <Logo size="sm" showText={true} isWhite={true} />
                     </div>
                 </div>
             </div>
