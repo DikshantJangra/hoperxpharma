@@ -139,8 +139,27 @@ class DrugRepository {
             throw new Error('storeId is required to create a drug');
         }
 
+        // FIX BUG #1: Handle unit configurations as nested create
+        const { unitConfigurations, ...restData } = drugData;
+        
+        const createData = {
+            ...restData
+        };
+
+        // Add unit configurations if provided
+        if (unitConfigurations && Array.isArray(unitConfigurations) && unitConfigurations.length > 0) {
+            createData.unitConfigurations = {
+                create: unitConfigurations.map(config => ({
+                    parentUnit: config.parentUnit,
+                    childUnit: config.childUnit,
+                    conversion: config.conversion || 1,
+                    isDefault: config.isDefault || false
+                }))
+            };
+        }
+
         return await prisma.drug.create({
-            data: drugData
+            data: createData
         });
     }
 

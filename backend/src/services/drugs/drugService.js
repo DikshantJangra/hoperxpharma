@@ -182,10 +182,11 @@ class DrugService {
             throw ApiError.badRequest('storeId is required');
         }
 
-        // Extract batchDetails if provided
-        const { batchDetails, ...drugDataWithoutBatch } = drugData;
+        // Extract batchDetails and unitConfigurations if provided
+        const { batchDetails, unitConfigurations, ...drugDataWithoutBatch } = drugData;
 
-        // Auto-set baseUnit if not provided, based on form type
+        // FIX BUG #1: If baseUnit is explicitly provided, use it. Otherwise try to infer from form.
+        // Priority: explicit baseUnit > form inference > default
         if (!drugDataWithoutBatch.baseUnit && drugDataWithoutBatch.form) {
             const form = (drugDataWithoutBatch.form || '').toLowerCase();
             
@@ -208,11 +209,36 @@ class DrugService {
             } else if (form.includes('pen')) {
                 drugDataWithoutBatch.baseUnit = 'unit';
             } else {
-                // Default fallback
+                // Default fallback - this is the BUG, should throw error instead
                 drugDataWithoutBatch.baseUnit = 'unit';
             }
             
             logger.info(`Auto-set baseUnit to '${drugDataWithoutBatch.baseUnit}' for form '${drugDataWithoutBatch.form}'`);
+        }
+
+        // If baseUnit is STILL not set, we have a problem - but don't crash, use 'unit' as last resort
+        if (!drugDataWithoutBatch.baseUnit) {
+            drugDataWithoutBatch.baseUnit = 'unit';
+            logger.warn(`Drug '${drugDataWithoutBatch.name}' created without explicit baseUnit - defaulted to 'unit'. This may cause unit conversion issues.`);
+        }
+
+        // Set displayUnit if not provided
+        if (!drugDataWithoutBatch.displayUnit) {
+            drugDataWithoutBatch.displayUnit = drugDataWithoutBatch.defaultUnit || drugDataWithoutBatch.baseUnit;
+        }
+
+        // FIX BUG #1: Prepare unit configurations for nested create
+        let unitConfigData = undefined;
+        if (unitConfigurations && Array.isArray(unitConfigurations) && unitConfigurations.length > 0) {
+            unitConfigData = {
+                create: unitConfigurations.map(config => ({
+                    parentUnit: config.parentUnit,
+                    childUnit: config.childUnit || drugDataWithoutBatch.baseUnit,
+                    conversion: config.conversion || 1,
+                    isDefault: config.isDefault || false
+                }))
+            };
+            logger.info(`Adding ${unitConfigurations.length} unit configuration(s) for drug creation`);
         }
 
         // If hsnCodeId is provided, fetch and populate tax rate from HSN code

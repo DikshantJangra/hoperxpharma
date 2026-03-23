@@ -390,15 +390,32 @@ class InventoryRepository {
     _sanitizeBatchData(data) {
         const {
             storeId, drugId, batchNumber, baseUnitQuantity, expiryDate, purchasePrice, mrp, supplierId, location,
-            quantity, receivedUnit, tabletsPerStrip, // CRITICAL FIX: Include these fields
+            quantity, receivedUnit, tabletsPerStrip, packSize, // Include both old and new field names
             createdAt, updatedAt, deletedAt
         } = data;
+
+        // FIX BUG #2: Use baseUnitQuantity as authoritative field
+        // quantityInStock is deprecated - only use for legacy data compatibility
+        
+        // Determine the authoritative quantity
+        let authoritativeQuantity = baseUnitQuantity;
+        if (authoritativeQuantity === undefined || authoritativeQuantity === null) {
+            // Fall back to quantity if baseUnitQuantity not provided
+            authoritativeQuantity = quantity;
+        }
+
+        // Normalize packSize - accept both tabletsPerStrip and packSize
+        const normalizedPackSize = packSize !== undefined ? packSize : (tabletsPerStrip || 1);
+
         return {
             storeId, drugId, batchNumber, 
-            quantityInStock: quantity, // Map 'quantity' to 'quantityInStock' for Prisma schema
-            baseUnitQuantity, 
+            // baseUnitQuantity is the authoritative field
+            baseUnitQuantity: authoritativeQuantity, 
             expiryDate, purchasePrice, mrp, supplierId, location,
-            receivedUnit, tabletsPerStrip, // Include these fields
+            receivedUnit, 
+            // Use packSize as the normalized field name (not tabletsPerStrip)
+            tabletsPerStrip: normalizedPackSize,
+            packSize: normalizedPackSize,
             createdAt, updatedAt, deletedAt
         };
     }

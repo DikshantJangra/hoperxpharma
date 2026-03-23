@@ -45,34 +45,20 @@ const calculateAndRecordSaleMargin = async (saleId, storeId) => {
             // SKIP if item is a service or non-stock (if applicable)
             if (!item.batchId) continue;
 
-            const quantity = new Decimal(item.quantity); // Sold quantity (units or strips)
-            let costPerUnit = new Decimal(item.batch.purchasePrice || 0);
-            let sellingPriceTotal = new Decimal(item.lineTotal); // Net Revenue (post-discount)
-            const taxAmount = new Decimal(item.cgstAmount).plus(item.sgstAmount).plus(item.igstAmount).plus(item.cessAmount);
-
-            // Normalize Revenue: Exclude Tax from Margin Calculation?
-            // "Margin" is typically (Net Sales - COGS). Net Sales = Revenue - Tax.
-            // saleItem.lineTotal in this system usually includes Tax if it's MRP based? 
-            // Checking Schema: lineTotal seems to be final amount. taxableAmount is pre-tax.
-            // Let's use taxableAmount for Net Sales to be safe and accurate for margin.
-
-            let netRevenue = new Decimal(item.taxableAmount);
-
-            // Handle Partial Strips for Cost
-            // If item.isPartialSale is true, quantity is in tablets. 
-            // Batch Purchase Price is usually per STRIP / PACK.
-            // We need to derive cost per tablet.
-
-            if (item.isPartialSale) {
-                const tabletsPerStrip = item.batch.tabletsPerStrip || 10; // Fallback to 10 if missing safe
-                const costPerStrip = costPerUnit;
-                costPerUnit = costPerStrip.dividedBy(tabletsPerStrip);
-            } else {
-                // Whole sale. 
-                // Check if unit match? Assuming quantity is in same unit as price (Pack/Strip)
-            }
-
-            const totalCost = costPerUnit.times(quantity);
+            // FIX BUG #6: Simplified margin calculation
+            // CRITICAL: batch.purchasePrice is ALWAYS per base unit (tablet/ml/gm)
+            // DO NOT divide by packSize - it's already normalized
+            
+            const quantity = new Decimal(item.quantity); // Sold quantity in base units
+            const purchasePrice = new Decimal(item.batch.purchasePrice || 0); // Per base unit
+            
+            // Total cost = purchase price (per base unit) * quantity (in base units)
+            const totalCost = purchasePrice.times(quantity);
+            
+            // Revenue = taxable amount (excluding GST)
+            const netRevenue = new Decimal(item.taxableAmount || 0);
+            
+            // Margin calculation
             const marginAmount = netRevenue.minus(totalCost);
 
             let marginPercent = new Decimal(0);
@@ -86,9 +72,9 @@ const calculateAndRecordSaleMargin = async (saleId, storeId) => {
                 saleItemId: item.id,
                 batchId: item.batchId,
                 drugId: item.drugId,
-                costPrice: costPerUnit, // per unit used in this sale
-                sellingPrice: netRevenue.dividedBy(quantity), // net realization per unit
-                taxAmount: taxAmount,
+                costPrice: purchasePrice, // per base unit
+                sellingPrice: netRevenue.dividedBy(quantity), // net realization per base unit
+                taxAmount: new Decimal(item.cgstAmount || 0).plus(item.sgstAmount || 0).plus(item.igstAmount || 0).plus(item.cessAmount || 0),
                 quantity: quantity,
                 totalCost: totalCost,
                 totalRevenue: netRevenue,
@@ -187,7 +173,7 @@ const getAggregatedMargin = async (storeId, startDate, endDate) => {
  * 
  * @param {Array} items - List of items with { batchId, qty, unit, price, discount, gstRate, conversionFactor }
  * @returns {Promise<Object>} - { totalMargin, totalRevenue, totalCost, netMarginPercent }
- */
+  */
 async function calculateProvisionalMargin(items) {
     console.log('\n🔍 [MARGIN-BACKEND] Starting calculation for', items.length, 'items');
     let totalRevenue = new Decimal(0);
@@ -218,7 +204,7 @@ async function calculateProvisionalMargin(items) {
                 purchasePrice: batch.purchasePrice,
                 mrp: batch.mrp,
                 tabletsPerStrip: batch.tabletsPerStrip,
-                packSize: batch.packSize
+                packSize: batch.tabletsPerStrip || 1
             });
 
             const safeDecimal = (val) => {
@@ -226,49 +212,58 @@ async function calculateProvisionalMargin(items) {
                 return new Decimal(val);
             };
 
-            const conversionFactor = Number(item.conversionFactor) || 1;
-            let sellingPrice;
+            // FIX BUG #6: Simplified margin calculation
+            // CRITICAL ASSUMPTIONS:
+            // 1. batch.purchasePrice is ALWAYS per base unit (tablet/ml/gm) - NOT per pack
+            // 2. item.qty is in base units (same unit as purchasePrice)
+            // 3. item.price (if provided) is per base unit, otherwise use MRP
+            
+            const purchasePrice = safeDecimal(batch.purchasePrice);
+            const qty = safeDecimal(item.qty);
+            
+            // Calculate cost: cost = purchasePrice (per base unit) * quantity (in base units)
+            const lineCost = purchasePrice.mul(qty);
 
+            // Calculate revenue
+            // If item.price is explicitly provided, use it (it's already per base unit)
+            // Otherwise derive from MRP
+            let sellingPrice;
             if (item.price) {
                 sellingPrice = safeDecimal(item.price);
-            } else if (item.mrp && conversionFactor > 1) {
-                sellingPrice = safeDecimal(item.mrp).div(conversionFactor);
             } else {
-                sellingPrice = safeDecimal(item.mrp || 0);
+                // When selling whole packs (strips), MRP is per pack
+                // When selling base units (tablets), MRP is per tablet
+                // Use conversionFactor to normalize if selling whole packs
+                const conversionFactor = Number(item.conversionFactor) || 1;
+                if (conversionFactor > 1) {
+                    // Selling whole packs - divide MRP by pack size to get per-unit price
+                    const packSize = batch.tabletsPerStrip || conversionFactor;
+                    sellingPrice = safeDecimal(batch.mrp).div(packSize);
+                } else {
+                    // Selling base units - use MRP directly
+                    sellingPrice = safeDecimal(batch.mrp);
+                }
             }
 
-            const qty = safeDecimal(item.qty);
             const grossRevenue = sellingPrice.mul(qty);
 
+            // Calculate taxable amount (remove GST from revenue)
+            // MRP in India is tax-inclusive, so we need to extract taxable amount
             const gstRate = safeDecimal(item.gstRate);
             const taxableAmount = grossRevenue.div(new Decimal(1).plus(gstRate.div(100)));
 
-            console.log('Revenue calc:', { sellingPrice: sellingPrice.toNumber(), qty: qty.toNumber(), grossRevenue: grossRevenue.toNumber(), taxableAmount: taxableAmount.toNumber() });
+            console.log('Revenue calc:', { 
+                sellingPrice: sellingPrice.toNumber(), 
+                qty: qty.toNumber(), 
+                grossRevenue: grossRevenue.toNumber(), 
+                taxableAmount: taxableAmount.toNumber() 
+            });
 
-            const purchasePrice = safeDecimal(batch.purchasePrice);
-            let packSize = Number(batch.tabletsPerStrip || item.tabletsPerStrip || 1);
-            if (packSize === 1 && conversionFactor > 1) {
-                packSize = conversionFactor;
-            }
-
-            const normalizeString = (s) => (s || '').toLowerCase().trim();
-            const itemUnit = normalizeString(item.unit);
-            const drug = batch.drug || {};
-            const baseUnit = normalizeString(drug.baseUnit);
-
-            const isDerivedPrice = !item.price && item.mrp && conversionFactor > 1;
-            const isBaseUnitSale = isDerivedPrice ||
-                (itemUnit === baseUnit && baseUnit !== '') ||
-                (itemUnit.includes('tab')) ||
-                (itemUnit.includes('cap')) ||
-                (itemUnit.includes('pill'));
-
-            // CRITICAL FIX: purchasePrice is already per base unit (tablet)
-            // Don't divide by packSize - use it directly
-            let quantityInPackUnits = qty;
-            const lineCost = purchasePrice.mul(quantityInPackUnits);
-
-            console.log('Cost calc:', { purchasePrice: purchasePrice.toNumber(), packSize, isBaseUnitSale, quantityInPackUnits: quantityInPackUnits.toNumber(), lineCost: lineCost.toNumber() });
+            console.log('Cost calc:', { 
+                purchasePrice: purchasePrice.toNumber(), 
+                qty: qty.toNumber(), 
+                lineCost: lineCost.toNumber() 
+            });
 
             totalCost = totalCost.plus(lineCost);
             totalRevenue = totalRevenue.plus(taxableAmount);

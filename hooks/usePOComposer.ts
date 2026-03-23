@@ -89,15 +89,34 @@ export function usePOComposer(storeId: string) {
         return { ...prev, lines: updatedLines };
       }
 
+      // FIX BUG #7: Ensure unit fields are properly set with defaults
+      const packUnit = item.packUnit || 'Strip';
+      const packSize = item.packSize || 10;
+      
+      // Infer base unit from pack unit type
+      const packUnitToBaseUnit: Record<string, string> = {
+        'Strip': 'tablet',
+        'Bottle': 'ml',
+        'Box': 'unit',
+        'Tube': 'gm',
+        'Vial': 'ml',
+        'Ampoule': 'ml',
+        'Piece': 'unit',
+        'Sachet': 'unit',
+        'Jar': 'gm',
+        'Pack': 'unit'
+      };
+      
       // Item doesn't exist - add new line
       const newLine: POLine = {
         lineId: `L${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         drugId: item.drugId || '',
         description: item.description || '',
-        packUnit: item.packUnit || 'Strip',
-        packSize: item.packSize || 10,
+        packUnit: packUnit,
+        packSize: packSize,
         qty: item.qty || item.suggestedQty || 1,
-        unit: item.unit || 'strip',
+        // FIX BUG #7: Use proper base unit based on pack type
+        unit: item.unit || packUnitToBaseUnit[packUnit] || 'unit',
         pricePerUnit: item.pricePerUnit || item.lastPurchasePrice || 0,
         discountPercent: item.discountPercent || 0,
         gstPercent: normalizeGSTRate(item.gstPercent || 5),

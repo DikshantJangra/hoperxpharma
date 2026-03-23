@@ -11,6 +11,34 @@ interface AddCustomItemModalProps {
     initialName?: string;
 }
 
+// Map pack unit types to their base unit (dispensable unit)
+const PACK_UNIT_TO_BASE_UNIT: Record<string, string> = {
+    'Strip': 'tablet',
+    'Bottle': 'ml',
+    'Box': 'unit',
+    'Tube': 'gm',
+    'Vial': 'ml',
+    'Ampoule': 'ml',
+    'Piece': 'unit',
+    ' Sachet': 'unit',
+    'Jar': 'gm',
+    'Pack': 'unit'
+};
+
+// Map pack unit types to form for better categorization
+const PACK_UNIT_TO_FORM: Record<string, string> = {
+    'Strip': 'tablet',
+    'Bottle': 'syrup',
+    'Box': 'tablet',
+    'Tube': 'cream',
+    'Vial': 'injection',
+    'Ampoule': 'injection',
+    'Piece': 'device',
+    'Sachet': 'powder',
+    'Jar': 'cream',
+    'Pack': 'tablet'
+};
+
 export default function AddCustomItemModal({ isOpen, onClose, onAdd, initialName = '' }: AddCustomItemModalProps) {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({
@@ -33,30 +61,49 @@ export default function AddCustomItemModal({ isOpen, onClose, onAdd, initialName
         setIsSubmitting(true);
 
         try {
+            // Determine baseUnit based on selected pack unit
+            const baseUnit = PACK_UNIT_TO_BASE_UNIT[formData.packUnit] || 'unit';
+            const form = PACK_UNIT_TO_FORM[formData.packUnit] || 'tablet';
+
             const result = await apiClient.post('/drugs', {
                 name: formData.name,
                 manufacturer: formData.manufacturer || 'Custom',
                 defaultUnit: formData.packUnit,
+                // FIX BUG #1: Send baseUnit and form so backend knows the dispensable unit
+                baseUnit: baseUnit,
+                displayUnit: formData.packUnit,
+                form: form,
                 gstRate: Number(formData.gstPercent),
                 hsnCode: formData.hsn,
                 requiresPrescription: false, // Default for custom items
-                description: 'Custom item added via PO'
+                description: 'Custom item added via PO',
+                // Also add basic unit configuration for conversion
+                unitConfigurations: [
+                    {
+                        parentUnit: formData.packUnit,
+                        childUnit: baseUnit,
+                        conversion: formData.packSize,
+                        isDefault: true
+                    }
+                ]
             });
 
             // result is the body directly now
             const newDrug = result.data || result;
 
-            // 2. Add to PO with the REAL backend ID
+            // FIX BUG #1: Add to PO with proper unit conversion info
             onAdd({
                 id: newDrug.id,
                 name: newDrug.name,
                 packSize: Number(formData.packSize),
-                packUnit: newDrug.defaultUnit || formData.packUnit,
-                unit: (newDrug.defaultUnit || formData.packUnit).toLowerCase(),
+                packUnit: newDrug.displayUnit || newDrug.defaultUnit || formData.packUnit,
+                unit: (newDrug.baseUnit || PACK_UNIT_TO_BASE_UNIT[formData.packUnit] || 'unit').toLowerCase(),
                 price: Number(formData.price),
                 gstPercent: newDrug.gstRate !== undefined && newDrug.gstRate !== null ? Number(newDrug.gstRate) : Number(formData.gstPercent),
                 currentStock: 0,
-                isCustom: false // It is now a real persisted drug
+                isCustom: false,
+                // Include conversion factor for margin calculations
+                conversionFactor: Number(formData.packSize)
             });
 
             toast.success('Product added to catalog and PO');

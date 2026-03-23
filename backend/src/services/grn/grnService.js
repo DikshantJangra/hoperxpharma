@@ -90,19 +90,17 @@ class GRNService {
                                 updates.manufacturerBarcode = latest.manufacturerBarcode;
                             }
 
-                            // Auto-fill MRP, unitPrice if empty
-                            if ((!item.mrp || item.mrp === 0) && latest.mrp) {
-                                updates.mrp = latest.mrp;
-                            }
-                            if ((!item.unitPrice || item.unitPrice === 0) && latest.unitPrice) {
-                                updates.unitPrice = latest.unitPrice;
-                            }
-                            if ((!item.gstPercent && item.gstPercent !== 0) && latest.gstPercent !== null) {
+                            // FIX BUG #10: CRITICAL - Do NOT auto-fill prices from old batches!
+                            // Using stale historical prices is incorrect - current PO prices may be different
+                            // Only auto-fill NON-PRICE fields (batch, barcode, GST)
+                            // Leave pricing to be entered manually per PO
+                            
+                            if (!item.gstPercent && latest.gstPercent !== null) {
                                 updates.gstPercent = latest.gstPercent;
                             }
 
                             if (Object.keys(updates).length > 0) {
-                                logger.info(`[GRNService] Backfilling item ${item.id} (Drug: ${item.drugId}) with: ${JSON.stringify(updates)}`);
+                                logger.info(`[GRNService] Backfilling item ${item.id} (Drug: ${item.drugId}) with non-price fields: ${JSON.stringify(updates)}`);
                                 return grnRepository.updateGRNItem(draftGrn.id, item.id, updates);
                             }
                         } else {

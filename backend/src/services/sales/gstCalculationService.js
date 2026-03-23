@@ -46,15 +46,23 @@ class GSTCalculationService {
                     gstRate
                 } = item;
 
-                // In retail pharmacy, price (MRP) is ALWAYS tax-inclusive.
-                // finalAmount (what customer pays) = (price * quantity) - discountAmount
+                // FIX BUG #8: CRITICAL - In retail pharmacy India, MRP is ALWAYS tax-inclusive
+                // This is mandated by the Legal Metrology Act
+                // - price (MRP) includes all taxes
+                // - finalAmount = what customer pays
+                // - taxableAmount = base price before GST
+                
                 const grossAmount = quantity * price;
                 // Note: Frontend discount is usually an amount, but here it seems to be treated as a percentage in some places?
                 // Let's check the context. Line 53 says (grossAmount * discount) / 100.
                 const discountAmount = (grossAmount * (item.discount || 0)) / 100;
                 const finalAmount = Math.max(0, grossAmount - discountAmount);
 
-                // Extraction formula: Base = Final / (1 + Rate/100)
+                // Extraction formula for tax-inclusive MRP: 
+                // Base = Final / (1 + Rate/100)
+                // Example: MRP ₹112 includes 12% GST
+                // Base = 112 / 1.12 = ₹100
+                // Tax = ₹12
                 const taxableAmount = finalAmount / (1 + gstRate / 100);
                 const totalTax = finalAmount - taxableAmount;
 

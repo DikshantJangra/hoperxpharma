@@ -148,6 +148,15 @@ class GRNCompletionService {
             return existingDrug.id;
         }
 
+        // FIX BUG #5: Also copy baseUnit, displayUnit and unit configurations
+        // Fetch unit configurations from original drug if they exist
+        const originalDrugWithConfigs = await tx.drug.findUnique({
+            where: { id: drug.id },
+            include: { unitConfigurations: true }
+        });
+
+        const unitConfigs = originalDrugWithConfigs?.unitConfigurations || [];
+
         const newDrug = await tx.drug.create({
             data: {
                 storeId,
@@ -161,10 +170,26 @@ class GRNCompletionService {
                 hsnCodeId: drug.hsnCodeId,
                 requiresPrescription: drug.requiresPrescription,
                 defaultUnit: drug.defaultUnit,
+                // FIX BUG #5: Copy baseUnit and displayUnit
+                baseUnit: drug.baseUnit,
+                displayUnit: drug.displayUnit,
                 lowStockThreshold: drug.lowStockThreshold,
-                description: drug.description
+                description: drug.description,
+                // FIX BUG #5: Copy unit configurations if they exist
+                ...(unitConfigs.length > 0 && {
+                    unitConfigurations: {
+                        create: unitConfigs.map(config => ({
+                            parentUnit: config.parentUnit,
+                            childUnit: config.childUnit,
+                            conversion: config.conversion,
+                            isDefault: config.isDefault
+                        }))
+                    }
+                })
             }
         });
+
+        logger.info(`Created store-specific drug copy: ${newDrug.name} (ID: ${newDrug.id}) with ${unitConfigs.length} unit configuration(s)`);
 
         return newDrug.id;
     }
@@ -216,7 +241,7 @@ class GRNCompletionService {
      * Create  or update a single inventory batch
      */
     async _createInventoryBatch(item, grn, totalQty, userId, tx) {
-        // CRITICAL: totalQty is ALREADY in base units from the database
+        // FIX BUG #3: CRITICAL - totalQty is ALREADY in base units from the database
         // GRN items are stored with receivedQty/freeQty in BASE UNITS (tablets/ml/gm)
         // DO NOT multiply by packSize again - that causes 21x multiplication bugs!
         
@@ -229,8 +254,11 @@ class GRNCompletionService {
 
         logger.info(`Creating inventory batch: ${totalQty} base units (${receivedQuantity} ${packUnit}) for batch ${item.batchNumber}`);
 
-        // Calculate purchase price per base unit for accurate inventory value math
-        // Inventory math uses: baseUnitQuantity * purchasePrice
+        // FIX BUG #3: CRITICAL - purchasePrice must ALWAYS be stored per BASE UNIT
+        // This is the authoritative rule:
+        // - InventoryBatch.purchasePrice is ALWAYS per base unit (tablet/ml/gm)
+        // - InventoryMath: totalCost = baseUnitQuantity * purchasePrice
+        // NEVER divide purchasePrice by packSize - it's already normalized
         const purchasePricePerBaseUnit = item.unitPrice; // Already per base unit
 
         // Upsert batch

@@ -668,16 +668,21 @@ model Drug {
   hsnCode                  String?
   gstRate                  Decimal                   @default(0) @db.Decimal(5, 2)
   requiresPrescription     Boolean                   @default(false)
+  /// Default unit for purchase (e.g., Strip, Bottle) - for display in POs
   defaultUnit              String?
   lowStockThreshold        Int?
-  description              String?
+  description               String?
   lastSyncedAt             DateTime?
   createdAt                DateTime                  @default(now())
-  updatedAt                DateTime                  @updatedAt
+  updatedAt                DateTime                 @updatedAt
   storeId                  String
   hsnCodeId                String?
+  /// FIX BUG #9: baseUnit - the dispensable unit (tablet/ml/gm) - ALWAYS used for inventory math
+  /// This is the unit of measurement for all stock quantities and cost calculations
   baseUnit                 String?
+  /// FIX BUG #9: displayUnit - the unit shown in POS/frontend (e.g., Strip, Bottle)
   displayUnit              String?
+  /// FIX BUG #9: lowStockThresholdBase - threshold in base units (not packs)
   lowStockThresholdBase    Decimal?                  @db.Decimal(12, 3)
   ingestionStatus          DrugIngestionStatus       @default(SALT_PENDING)
   ocrMetadata              Json?
@@ -685,10 +690,11 @@ model Drug {
   confirmedAt              DateTime?
   confirmedBy              String?
   canonicalId              String?
+  /// FIX BUG #9: isDiscountInclusive - whether MRP includes discount
   isDiscountInclusive      Boolean                   @default(false)
   hsnCodeRef               HsnCode?                  @relation(fields: [hsnCodeId], references: [id])
   store                    Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  confirmedByUser          User?                     @relation("DrugConfirmer", fields: [confirmedBy], references: [id])
+  confirmedByUser          User?                      @relation("DrugConfirmer", fields: [confirmedBy], references: [id])
   medicineMaster           MedicineMaster?           @relation(fields: [canonicalId], references: [id])
   inventory                InventoryBatch[]
   prescriptionItems        PrescriptionItem[]
@@ -851,24 +857,33 @@ model InventoryBatch {
   drugId                   String
   batchNumber              String
   expiryDate               DateTime
+  /// @deprecated Use baseUnitQuantity instead - this field is not reliably updated
   quantityInStock          Int?
+  /// Maximum Retail Price - per pack unit (e.g., per strip, per bottle)
   mrp                      Decimal                   @db.Decimal(10, 2)
+  /// Cost price - MUST be per BASE UNIT (tablet/ml/gm), NOT per pack
+  /// For margin calculations: totalCost = baseUnitQuantity * purchasePrice
   purchasePrice            Decimal                   @db.Decimal(10, 2)
   gstPercent               Decimal?                  @db.Decimal(5, 2)
   supplierId               String?
   location                 String?
   createdAt                DateTime                  @default(now())
-  updatedAt                DateTime                  @updatedAt
+  updatedAt                DateTime                 @updatedAt
   deletedAt                DateTime?
   barcodeType              String?
+  /// Authoritative stock quantity - always in base units (tablet/ml/gm)
   baseUnitQuantity         Decimal?                  @db.Decimal(12, 3)
   baseUnitReserved         Decimal                   @default(0) @db.Decimal(12, 3)
   internalQRCode           String?                   @unique
   looseTabletsCount        Int                       @default(0)
   manufacturerBarcode      String?
   partialStripsCount       Int                       @default(0)
+  /// Quantity received in pack units (e.g., number of strips, bottles)
   receivedQuantity         Int?
+  /// The pack unit type (Strip, Bottle, Vial, etc.)
   receivedUnit             String?
+  /// Number of base units per pack (e.g., 10 tablets per strip, 100ml per bottle)
+  /// FIX BUG #4: Renamed conceptually - used for ALL pack types, not just tablets
   tabletsPerStrip          Int?
   store                    Store                     @relation(fields: [storeId], references: [id], onDelete: Cascade)
   drug                     Drug                      @relation(fields: [drugId], references: [id])
