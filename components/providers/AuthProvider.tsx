@@ -19,8 +19,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Initial Auth Check on Mount
     useEffect(() => {
-        checkAuth();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+        // Skip auth check on public routes to avoid unnecessary 401 errors
+        if (!pathname) return;
+        
+        const publicRoutes = ['/', '/login', '/signup', '/verify-magic-link', '/auth/callback', '/reset-password', '/forgot-password'];
+        const isPublicRoute = publicRoutes.includes(pathname) || pathname.startsWith('/setup') || pathname.startsWith('/magic-link');
+        
+        if (isPublicRoute) {
+            // On public routes, just set loading to false without checking auth
+            // This prevents unnecessary 401 errors from expired sessions
+            useAuthStore.setState({ isLoading: false });
+        } else {
+            // Only check auth on protected routes
+            checkAuth();
+        }
+    }, [pathname, checkAuth]);
 
     // Derived onboarding status from store
     const { isOnboardingComplete } = useAuthStore();
