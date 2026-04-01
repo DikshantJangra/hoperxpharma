@@ -41,6 +41,22 @@ body {
     transition-duration: 350ms;
   }
   
+  /* Dotted background pattern for auth pages */
+  .bg-dotted-brand {
+    background-color: #FAFAFA;
+    background-image: radial-gradient(circle at 1px 1px, rgba(18, 185, 129, 0.15) 2px, transparent 0);
+    background-size: 12px 12px;
+  }
+  
+  /* Glass card effect for auth pages */
+  .glass-card {
+    background-color: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
+  }
+  
   /* Premium shimmer animation for badges/pills */
   .animate-shimmer-premium {
     animation: shimmer-premium 2.5s ease-in-out infinite;

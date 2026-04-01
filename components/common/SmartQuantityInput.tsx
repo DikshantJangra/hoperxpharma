@@ -57,7 +57,7 @@ export default function SmartQuantityInput({
         onChange(newTotal);
     };
 
-    const handleTotalTabletsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleTotalUnitsChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const val = e.target.value;
         const newTotal = val === '' ? 0 : Math.max(0, parseInt(val));
 
@@ -91,7 +91,7 @@ export default function SmartQuantityInput({
                             type="number"
                             min="0"
                             value={value || ''}
-                            onChange={handleTotalTabletsChange}
+                            onChange={handleTotalUnitsChange}
                             disabled={disabled}
                             className={`border border-gray-300 rounded text-center focus:outline-none focus:ring-1 focus:ring-teal-500 disabled:bg-gray-100 font-bold text-gray-900 ${compact ? 'w-16 h-7 text-xs px-0.5' : 'w-24 py-1.5 text-sm'}`}
                             placeholder="0"

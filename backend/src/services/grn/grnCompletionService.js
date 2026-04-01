@@ -279,7 +279,7 @@ class GRNCompletionService {
                 manufacturerBarcode: item.manufacturerBarcode || undefined,
                 // Update pack configuration if provided
                 receivedUnit: packUnit,
-                tabletsPerStrip: packSize
+                unitsPerPack: packSize
             },
             create: {
                 storeId: grn.storeId,
@@ -290,7 +290,7 @@ class GRNCompletionService {
                 baseUnitReserved: 0,
                 receivedUnit: packUnit,
                 receivedQuantity: receivedQuantity,
-                tabletsPerStrip: packSize,
+                unitsPerPack: packSize,
                 mrp: item.mrp,
                 purchasePrice: purchasePricePerBaseUnit,
                 gstPercent: item.gstPercent,

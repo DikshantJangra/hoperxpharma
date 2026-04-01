@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { OnboardingProvider, useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
@@ -19,12 +19,29 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
     const pathname = usePathname();
     const { isPremium, tokens } = usePremiumTheme(); // Get isPremium and tokens
 
+    const profileRef = useRef<HTMLDivElement>(null);
+    const progressRef = useRef<HTMLDivElement>(null);
+
     // Redirect to dashboard if onboarding is already complete
     useEffect(() => {
         if (isOnboardingComplete && pathname !== '/onboarding/subscription') {
             router.push('/dashboard/overview');
         }
     }, [isOnboardingComplete, pathname, router]);
+
+    // Click outside handler for dropdowns
+    useEffect(() => {
+        function handleClickOutside(event: MouseEvent) {
+            if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
+                setIsProfileOpen(false);
+            }
+            if (progressRef.current && !progressRef.current.contains(event.target as Node)) {
+                setIsProgressOpen(false);
+            }
+        }
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
 
     const steps = [
         { number: 1, title: "Identity", path: "/onboarding/step-1" },
@@ -69,6 +86,11 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                 <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[60%] h-[30%] rounded-full bg-emerald-500/3 blur-3xl"></div>
             </div>
 
+            {/* Top Solid Mask - cleanly hides scrolling content in the gaps above and below the floating header */}
+            <div className="fixed top-0 left-0 right-0 h-[104px] bg-gray-50 z-[30] hidden lg:block"></div>
+            {/* Mobile Top Cover */}
+            <div className="fixed top-0 left-0 right-0 h-4 bg-gray-50 z-[45] lg:hidden"></div>
+
             {/* Header */}
             <header
                 className={`sticky top-4 z-40 mx-4 md:mx-auto md:max-w-5xl lg:max-w-6xl h-16 md:h-20 ${tokens.navbarGradient} rounded-2xl border ${!isPremium ? 'bg-white/80 border-gray-200 backdrop-blur-md' : tokens.navbar.border} flex items-center justify-between px-4 sm:px-6 ${isPremium ? 'shadow-2xl shadow-emerald-900/20' : 'shadow-lg shadow-gray-200/50'} transition-all ${isPremium ? tokens.motion.duration + ' ' + tokens.motion.easing : 'duration-300'} ${isModalOpen ? 'blur-sm pointer-events-none opacity-50' : ''}`}
@@ -98,7 +120,7 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                     </div>
 
                     <div className="flex items-center gap-4">
-                        <div className="relative">
+                        <div className="relative" ref={progressRef}>
                             <button
                                 onClick={() => setIsProgressOpen(!isProgressOpen)}
                                 className={`flex items-center gap-3 px-3 py-1.5 rounded-xl transition-all border ${
@@ -164,14 +186,10 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                                     </div>
                                 </div>
                             )}
-
-                            {isProgressOpen && (
-                                <div className="fixed inset-0 z-50" onClick={() => setIsProgressOpen(false)}></div>
-                            )}
                         </div>
 
                         {/* Profile Icon */}
-                        <div className="relative">
+                        <div className="relative" ref={profileRef}>
                             <button
                                 onClick={() => setIsProfileOpen(!isProfileOpen)}
                                 className={`flex items-center gap-2 p-1 rounded-full md:rounded-xl transition-colors ${isPremium ? 'hover:bg-white/10' : 'hover:bg-gray-200/50'}`}
@@ -206,25 +224,18 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                                     </button>
                                 </div>
                             )}
-
-                            {/* Click outside to close */}
-                            {isProfileOpen && (
-                                <div
-                                    className="fixed inset-0 z-50"
-                                    onClick={() => setIsProfileOpen(false)}
-                                ></div>
-                            )}
                         </div>
                     </div>
                 </div>
             </header>
 
             {/* Main Content Wrapper */}
-            <div className="relative z-10 pt-24 pb-24 px-4 sm:px-6">
-                <div className="max-w-4xl mx-auto">
+            <div className="relative z-10 pt-28 pb-24 px-4 sm:px-6">
+                <div className="max-w-4xl mx-auto relative">
                     {/* Desktop Stepper */}
-                    <div className="hidden lg:flex items-center justify-between mb-12 px-4">
-                        {steps.map((step, idx) => {
+                    <div className="hidden lg:block sticky top-[96px] z-[35] pt-2 pb-8 mb-8">
+                        <div className="flex items-center justify-between px-8 pt-5 pb-7 bg-white/80 backdrop-blur-xl rounded-2xl border border-white/60 shadow-[0_4px_24px_rgb(0,0,0,0.06)] relative z-10 transition-shadow">
+                            {steps.map((step, idx) => {
                             const isCompleted = state.completedSteps.includes(step.number);
                             const isCurrent = step.number === state.currentStep;
                             const isUpcoming = !isCompleted && !isCurrent;
@@ -274,8 +285,7 @@ function OnboardingLayoutContent({ children }: { children: React.ReactNode }) {
                             );
                         })}
 
-                        {/* Background Line for Stepper */}
-                        <div className="absolute top-4 left-0 w-full h-[2px] bg-gray-100 -z-0 hidden"></div>
+                        </div>
                     </div>
 
                     {/* Content */}

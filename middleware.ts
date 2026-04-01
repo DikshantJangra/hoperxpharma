@@ -24,7 +24,7 @@ export function middleware(request: NextRequest) {
     // BUT allow access to reset-password, verify-magic-link, and auth callback even if logged in
     const allowedWhenLoggedIn = ['/reset-password', '/verify-magic-link', '/auth/callback', '/magic-link'];
     const shouldRedirectToDashboard = loggedInCookie &&
-      (pathname === '/login' || pathname === '/signup' || pathname === '/') &&
+      (pathname === '/login' || pathname === '/signup') &&
       !allowedWhenLoggedIn.some(route => pathname.startsWith(route));
 
     if (shouldRedirectToDashboard) {

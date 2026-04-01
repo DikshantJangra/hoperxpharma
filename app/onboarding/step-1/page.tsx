@@ -22,9 +22,26 @@ const INDIAN_STATES = [
 
 
 export default function Step1Page() {
-    const { state, updateStoreIdentity, setCurrentStep, markStepComplete } = useOnboarding();
+    const { state, updateStoreIdentity, setCurrentStep, markStepComplete, canNavigateToStep } = useOnboarding();
     const { user: currentUser } = useAuthStore();
     const router = useRouter();
+
+    useEffect(() => {
+        // Validate navigation - redirect back if trying to skip ahead
+        if (!canNavigateToStep(1)) {
+            // Find first incomplete step
+            for (let step = 1; step <= 10; step++) {
+                if (!state.completedSteps.includes(step)) {
+                    router.replace(`/onboarding/step-${step}`);
+                    return;
+                }
+            }
+        }
+        
+        if (state.currentStep !== 1) {
+            setCurrentStep(1);
+        }
+    }, [state.currentStep, state.completedSteps, setCurrentStep, canNavigateToStep, router]);
 
     const [formData, setFormData] = useState({
         storeName: (state.data.storeIdentity as any).storeName || (state.data.storeIdentity as any).pharmacyName || (state.data.storeIdentity as any).displayName || "",
@@ -71,12 +88,6 @@ export default function Step1Page() {
             });
         }
     }, [currentUser]);
-
-    useEffect(() => {
-        if (state.currentStep !== 1) {
-            setCurrentStep(1);
-        }
-    }, [state.currentStep, setCurrentStep]);
 
     // Sync with context when data loads
     useEffect(() => {

@@ -470,7 +470,12 @@ const transitionPaymentState = async (params, externalTx) => {
                 const onboardingService = require('./onboarding/onboardingService');
                 setImmediate(async () => {
                     try {
-                        await onboardingService.completeOnboarding(onboardingData, payment.userId);
+                        const finalOnboardingData = {
+                            ...onboardingData,
+                            isPaidOnboarding: true,
+                            existingStoreId: store.id
+                        };
+                        await onboardingService.completeOnboarding(finalOnboardingData, payment.userId);
                     } catch (err) {
                         console.error('[Payment] Background onboarding failed:', err.message);
                     }

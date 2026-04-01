@@ -1,4 +1,6 @@
 const prisma = require('../db/prisma');
+const logger = require('../config/logger');
+const ApiError = require('../utils/ApiError');
 
 // Map day names to numbers (0 = Sunday, 6 = Saturday)
 const DAY_MAP = {
@@ -131,8 +133,11 @@ class OnboardingRepository {
 
     /**
      * Mark onboarding as complete
+     * @param {string} userId - The user ID
+     * @param {Object} options - Optional parameters
+     * @param {string} options.idempotencyKey - Key to prevent duplicate processing
      */
-    async markComplete(userId) {
+    async markComplete(userId, options = {}) {
         try {
             // Verify that the user has at least one associated store before marking as complete
             // This prevents orphaned 'complete' states that cause 403 errors on the dashboard
@@ -145,13 +150,30 @@ class OnboardingRepository {
                 return false;
             }
 
+            const updateData = {
+                isComplete: true,
+                currentStep: 10,
+                updatedAt: new Date()
+            };
+
+            // Store idempotency key if provided
+            if (options?.idempotencyKey) {
+                // Get existing data to merge
+                const existingProgress = await prisma.onboardingProgress.findUnique({
+                    where: { userId },
+                    select: { data: true }
+                });
+                
+                updateData.data = {
+                    ...(existingProgress?.data || {}),
+                    lastIdempotencyKey: options.idempotencyKey,
+                    completedAt: new Date().toISOString()
+                };
+            }
+
             await prisma.onboardingProgress.update({
                 where: { userId },
-                data: {
-                    isComplete: true,
-                    currentStep: 10,
-                    updatedAt: new Date()
-                }
+                data: updateData
             });
             return true;
         } catch (error) {
@@ -165,7 +187,7 @@ class OnboardingRepository {
     /**
      * Create complete store setup (atomic)
      */
-    async createCompleteStore(storeData, licenses, hours, suppliers, users, userId, integrations = null, posData = null, inventoryData = null) {
+    async createCompleteStore(storeData, licenses, hours, suppliers, users, userId, integrations = null, posData = null, inventoryData = null, existingStoreId = null) {
         return await prisma.$transaction(async (tx) => {
             // 1. Sanitize Store Data (Extract only fields present in schema)
             const { contactName, storeLogo, ...rest } = storeData;
@@ -217,10 +239,20 @@ class OnboardingRepository {
                 displayName: dbStoreData.displayName || dbStoreData.name
             };
 
-            // Create store
-            const store = await tx.store.create({
-                data: storeDataWithDefaults,
-            });
+            // Create or update store
+            let store;
+            if (existingStoreId) {
+                store = await tx.store.update({
+                    where: { id: existingStoreId },
+                    data: storeDataWithDefaults,
+                });
+                logger.info(`[OnboardingRepo] Updated existing store ${existingStoreId}`);
+            } else {
+                store = await tx.store.create({
+                    data: storeDataWithDefaults,
+                });
+                logger.info(`[OnboardingRepo] Created new store ${store.id}`);
+            }
 
             // 2. Associate user & Update profile
             logger.info(`[OnboardingRepo] Updating user ${userId} profile and role...`);
@@ -271,15 +303,24 @@ class OnboardingRepository {
                 }
             }
 
-            await tx.storeUser.create({
-                data: {
-                    storeId: store.id,
-                    userId,
-                    isPrimary: true, // This is the owner/primary user
-                },
+            // Ensure primary store user association exists
+            const existingAssociation = await tx.storeUser.findUnique({
+                where: {
+                    userId_storeId: { userId, storeId: store.id }
+                }
             });
 
-            // Assign ADMIN role to the primary user
+            if (!existingAssociation) {
+                await tx.storeUser.create({
+                    data: {
+                        storeId: store.id,
+                        userId,
+                        isPrimary: true, // This is the owner/primary user
+                    },
+                });
+            }
+
+            // Ensure ADMIN role assignment exists
             const adminRole = await tx.role.findFirst({
                 where: { 
                     name: { in: ['ADMIN', 'Admin'] },
@@ -288,13 +329,19 @@ class OnboardingRepository {
             });
 
             if (adminRole) {
-                await tx.userRoleAssignment.create({
-                    data: {
-                        userId,
-                        roleId: adminRole.id,
-                        storeId: store.id
-                    }
+                const existingRole = await tx.userRoleAssignment.findFirst({
+                    where: { userId, roleId: adminRole.id, storeId: store.id }
                 });
+
+                if (!existingRole) {
+                    await tx.userRoleAssignment.create({
+                        data: {
+                            userId,
+                            roleId: adminRole.id,
+                            storeId: store.id
+                        }
+                    });
+                }
             }
 
             // Save email integration to EmailAccount
@@ -510,41 +557,6 @@ class OnboardingRepository {
                     data: {
                         storeId: store.id,
                         maxCreditEstablished: posData.creditLimitPerCustomer || 5000,
-                    }
-                });
-            }
-
-            // 5. Create Free Trial Subscription (ATOMIC)
-            const trialPlan = await tx.subscriptionPlan.findUnique({
-                where: { name: 'free_trial' }
-            });
-
-            if (trialPlan) {
-                const startDate = new Date();
-                const endDate = new Date();
-                endDate.setDate(endDate.getDate() + 14); // 14-day trial
-
-                await tx.subscription.create({
-                    data: {
-                        storeId: store.id,
-                        planId: trialPlan.id,
-                        status: 'TRIAL',
-                        currentPeriodStart: startDate,
-                        currentPeriodEnd: endDate,
-                        trialEndsAt: endDate,
-                        activeVerticals: [
-                            'retail_pharmacy',
-                            'inventory',
-                            'billing',
-                            'pos',
-                            'finance',
-                            'prescriptions',
-                            'patients',
-                            'suppliers',
-                            'reports',
-                            'gst',
-                            'whatsapp'
-                        ]
                     }
                 });
             }

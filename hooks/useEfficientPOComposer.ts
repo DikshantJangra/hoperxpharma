@@ -4,7 +4,7 @@ import { SuggestedItem } from '@/types/po';
 import toast from 'react-hot-toast';
 import { normalizeGSTRate } from '@/utils/gst-utils';
 import { getApiBaseUrl } from '@/lib/config/env';
-import { tokenManager } from '@/lib/api/client';
+import { tokenManager, apiClient } from '@/lib/api/client';
 
 export interface Supplier {
     id: string;
@@ -262,19 +262,11 @@ export function useEfficientPOComposer(storeId: string, poId?: string) {
 
     const loadSuggestions = async () => {
         try {
-            const response = await fetch(
-                `${getApiBaseUrl()}/purchase-orders/inventory/suggestions?limit=100`,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${tokenManager.getAccessToken()}`
-                    },
-                    credentials: 'include'
-                }
-            );
+            const result = await apiClient.get('/purchase-orders/inventory/suggestions', {
+                params: { limit: 100 }
+            });
 
-            if (response.ok) {
-                const result = await response.json();
-                const items = result.data || result.results || [];
+            const items = result.data || result.results || [];
 
                 // Map API response to SuggestedItem type
                 const mapped: SuggestedItem[] = items.map((item: any) => {
@@ -299,7 +291,6 @@ export function useEfficientPOComposer(storeId: string, poId?: string) {
                 });
 
                 setSuggestions(mapped);
-            }
         } catch (error) {
             console.error('Failed to load suggestions:', error);
         }

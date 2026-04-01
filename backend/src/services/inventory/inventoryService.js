@@ -222,8 +222,8 @@ class InventoryService {
                     mrp: mrp,
                     purchasePrice: purchasePrice, // frontend sends purchaseRate
                     // CRITICAL: Get unit config from drug if not in batch
-                    receivedUnit: batchData.receivedUnit || drugData.displayUnit || 'Tablet',
-                    tabletsPerStrip: batchData.tabletsPerStrip || drugData.tabletsPerStrip || 1
+                    receivedUnit: batchData.receivedUnit || drugData.displayUnit || drug?.baseUnit || 'Unit',
+                    unitsPerPack: batchData.unitsPerPack || batchData.tabletsPerStrip || drugData.unitsPerPack || 1
                 };
 
                 console.error('🚨 DEBUG: batchPayload about to send to createBatch:', batchPayload);
@@ -339,27 +339,27 @@ class InventoryService {
             quantity: batchData.quantity,
             receivedUnit: batchData.receivedUnit,
             unit: batchData.unit,
-            tabletsPerStrip: batchData.tabletsPerStrip,
+            unitsPerPack: batchData.unitsPerPack || batchData.tabletsPerStrip,
             baseUnitQuantity: batchData.baseUnitQuantity,
             form: batchData.form
         }, null, 2));
 
         const quantity = Number(batchData.quantity || 0);
-        const unit = (batchData.receivedUnit || batchData.unit || 'Tablet').toUpperCase();
-        const tabletsPerStrip = batchData.tabletsPerStrip ? Number(batchData.tabletsPerStrip) : null;
+        const unit = (batchData.receivedUnit || batchData.unit || 'Unit').toUpperCase();
+        const unitsPerPack = batchData.unitsPerPack ? Number(batchData.unitsPerPack) : (batchData.tabletsPerStrip ? Number(batchData.tabletsPerStrip) : null);
 
         console.log('🔢 PARSED VALUES:', {
             quantity,
             unit,
-            tabletsPerStrip,
-            'isNaN(tabletsPerStrip)': tabletsPerStrip === null ? 'null' : isNaN(tabletsPerStrip)
+            unitsPerPack,
+            'isNaN(unitsPerPack)': unitsPerPack === null ? 'null' : isNaN(unitsPerPack)
         });
 
         logger.info('🔍 DEBUG createBatch - Parsed Values:', {
             quantity,
             unit,
-            tabletsPerStrip,
-            'isNaN(tabletsPerStrip)': tabletsPerStrip === null ? 'null' : isNaN(tabletsPerStrip)
+            unitsPerPack,
+            'isNaN(unitsPerPack)': unitsPerPack === null ? 'null' : isNaN(unitsPerPack)
         });
 
         let baseUnitQuantity;
@@ -371,7 +371,7 @@ class InventoryService {
             logger.info(`✅ Using PRE-CALCULATED baseUnitQuantity: ${baseUnitQuantity} base units`);
         } else {
             const needsConversion = (unit === 'STRIP' || unit === 'BOX' || unit === 'BOTTLE');
-            const hasValidConversion = tabletsPerStrip !== null && !isNaN(tabletsPerStrip) && tabletsPerStrip > 0;
+            const hasValidConversion = unitsPerPack !== null && !isNaN(unitsPerPack) && unitsPerPack > 0;
 
             console.log('🔍 CONVERSION CHECK:', {
                 needsConversion,
@@ -387,14 +387,14 @@ class InventoryService {
 
             // Check if unit requires conversion AND tabletsPerStrip is a valid number > 0
             if (needsConversion && hasValidConversion) {
-                baseUnitQuantity = quantity * tabletsPerStrip;
-                console.log(`✅ Batch conversion APPLIED: ${quantity} ${unit} × ${tabletsPerStrip} = ${baseUnitQuantity} tablets`);
-                logger.info(`✅ Batch conversion APPLIED: ${quantity} ${unit} × ${tabletsPerStrip} = ${baseUnitQuantity} tablets`);
+                baseUnitQuantity = quantity * unitsPerPack;
+                console.log(`✅ Batch conversion APPLIED: ${quantity} ${unit} × ${unitsPerPack} = ${baseUnitQuantity} base units`);
+                logger.info(`✅ Batch conversion APPLIED: ${quantity} ${unit} × ${unitsPerPack} = ${baseUnitQuantity} base units`);
             } else {
                 baseUnitQuantity = quantity;
                 if (needsConversion && !hasValidConversion) {
-                    console.warn(`⚠️ WARNING: Unit "${unit}" needs conversion but tabletsPerStrip is invalid (${tabletsPerStrip}). Using quantity as-is: ${baseUnitQuantity}`);
-                    logger.warn(`⚠️ WARNING: Unit "${unit}" needs conversion but tabletsPerStrip is invalid (${tabletsPerStrip}). Using quantity as-is: ${baseUnitQuantity}`);
+                    console.warn(`⚠️ WARNING: Unit "${unit}" needs conversion but unitsPerPack is invalid (${unitsPerPack}). Using quantity as-is: ${baseUnitQuantity}`);
+                    logger.warn(`⚠️ WARNING: Unit "${unit}" needs conversion but unitsPerPack is invalid (${unitsPerPack}). Using quantity as-is: ${baseUnitQuantity}`);
                 } else {
                     console.log(`ℹ️ No conversion needed for unit "${unit}". Using quantity directly: ${baseUnitQuantity}`);
                     logger.info(`ℹ️ No conversion needed for unit "${unit}". Using quantity directly: ${baseUnitQuantity}`);
@@ -405,7 +405,7 @@ class InventoryService {
         console.log('📊 FINAL CALCULATION:', {
             quantity,
             unit,
-            tabletsPerStrip,
+            unitsPerPack,
             baseUnitQuantity,
             calculation: batchData.baseUnitQuantity ? 'PRE-CALCULATED' : 'BACKEND-CALCULATED'
         });
@@ -416,7 +416,7 @@ class InventoryService {
             batchNumber: new BatchNumber(batchData.batchNumber),
             baseUnitQuantity,
             receivedUnit: unit,
-            tabletsPerStrip
+            unitsPerPack
         });
 
         // Check expiry warnings
@@ -435,7 +435,7 @@ class InventoryService {
         const batchPrismaData = batch.toPrisma();
         console.log('🔵 DATA BEING SENT TO PRISMA:', {
             receivedUnit: batchPrismaData.receivedUnit,
-            tabletsPerStrip: batchPrismaData.tabletsPerStrip,
+            unitsPerPack: batchPrismaData.unitsPerPack,
             quantity: batchPrismaData.quantity,
             baseUnitQuantity: batchPrismaData.baseUnitQuantity
         });
@@ -448,7 +448,7 @@ class InventoryService {
             quantity: created.quantity,
             baseUnitQuantity: created.baseUnitQuantity,
             receivedUnit: created.receivedUnit,
-            tabletsPerStrip: created.tabletsPerStrip
+            unitsPerPack: created.unitsPerPack
         });
 
         logger.info(`Batch created: ${batch.batchNumber.toString()} by user ${userId}`);
@@ -536,8 +536,8 @@ class InventoryService {
         if (updates.receivedUnit !== undefined) {
             updateData.receivedUnit = updates.receivedUnit;
         }
-        if (updates.tabletsPerStrip !== undefined) {
-            updateData.tabletsPerStrip = updates.tabletsPerStrip;
+        if (updates.unitsPerPack !== undefined || updates.tabletsPerStrip !== undefined) {
+            updateData.unitsPerPack = updates.unitsPerPack || updates.tabletsPerStrip;
         }
         
         // Supplier
@@ -681,7 +681,7 @@ class InventoryService {
      * Allocate stock using domain service (FEFO by default)
      */
     async allocateStock(storeId, drugId, quantity, strategy = AllocationStrategy.FEFO) {
-        const qty = new Quantity(quantity, Unit.TABLET);
+        const qty = new Quantity(quantity, Unit.UNIT);
         const allocations = await this.inventoryDomain.allocateStock(storeId, drugId, qty, strategy);
 
         return allocations.map(alloc => ({

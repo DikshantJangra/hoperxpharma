@@ -71,6 +71,7 @@ export const onboardingApi = {
         completedSteps: number[];
         data: any;
         isComplete: boolean;
+        idempotencyKey?: string;
     }) {
         const response = await apiClient.post('/onboarding/progress', data);
         return response.data;

@@ -57,8 +57,8 @@ export function formatStockQuantity(
     let conversionFactor = 1;
 
     if (baseUnit !== displayUnit) {
-        // Priority: batch.tabletsPerStrip > drug.tabletsPerStrip > unitConfigurations > 1
-        conversionFactor = batch.tabletsPerStrip || batch.drug?.tabletsPerStrip || batch.conversionFactor || batch.conversion || 1;
+        // Priority: batch.unitsPerPack > batch.tabletsPerStrip (legacy) > drug.unitsPerPack > unitConfigurations > 1
+        conversionFactor = batch.unitsPerPack || batch.tabletsPerStrip || batch.drug?.unitsPerPack || batch.drug?.tabletsPerStrip || batch.conversionFactor || batch.conversion || 1;
 
         if (batch.drug?.unitConfigurations) {
             const config = batch.drug.unitConfigurations.find(
@@ -173,7 +173,7 @@ export function renderStockQuantity(
 
     // Only apply conversion if preferDisplayUnit is true and units differ
     if (preferDisplayUnit && baseUnit !== displayUnit) {
-        conversionFactor = batch.tabletsPerStrip || batch.drug?.tabletsPerStrip || batch.conversionFactor || batch.conversion || 1;
+        conversionFactor = batch.unitsPerPack || batch.tabletsPerStrip || batch.drug?.unitsPerPack || batch.drug?.tabletsPerStrip || batch.conversionFactor || batch.conversion || 1;
 
         if (batch.drug?.unitConfigurations) {
             const config = batch.drug.unitConfigurations.find(

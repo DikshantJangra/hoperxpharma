@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, Suspense, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { FiArrowRight, FiLock, FiCheck } from "react-icons/fi";
@@ -74,12 +74,37 @@ function BusinessTypeSelectionPageContent() {
     const searchParams = useSearchParams();
     const mode = searchParams?.get("mode") as "demo" | "real" | null;
 
-    const { setMode, updateStoreIdentity } = useOnboarding();
+    const { setMode, updateStoreIdentity, state } = useOnboarding();
     const { refreshUserData } = useAuthStore();
     const { setShouldAutoStart } = useTourStore();
 
     const [selectedType, setSelectedType] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    const toastShown = useRef(false);
+
+    const shouldRedirect = state.isComplete || state.completedSteps.length > 0 || state.currentStep > 1 || (state.data?.storeIdentity?.businessType && state.data.storeIdentity.businessType.length > 0);
+
+    useEffect(() => {
+        if (shouldRedirect) {
+            if (state.isComplete) {
+                router.replace('/dashboard/overview');
+            } else {
+                if (!toastShown.current) {
+                    toast.success("Resuming your onboarding progress.");
+                    toastShown.current = true;
+                }
+                router.replace(`/onboarding/step-${Math.max(1, state.currentStep)}`);
+            }
+        }
+    }, [shouldRedirect, state, router]);
+
+    if (shouldRedirect) {
+        return (
+            <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+                <div className="w-16 h-16 border-4 border-[#0ea5a3] border-t-transparent rounded-full animate-spin"></div>
+            </div>
+        );
+    }
 
     const handleTypeSelect = (typeId: string, available: boolean) => {
         if (!available) return;

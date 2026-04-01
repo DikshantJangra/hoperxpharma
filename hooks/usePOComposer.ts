@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect } from 'react';
 import { PurchaseOrder, POLine, Supplier, ValidationResult, SuggestedItem } from '@/types/po';
 import { normalizeGSTRate } from '@/utils/gst-utils';
 import { getApiBaseUrl } from '@/lib/config/env';
-import { tokenManager } from '@/lib/api/client';
+import { tokenManager, apiClient } from '@/lib/api/client';
 
 export function usePOComposer(storeId: string) {
   const [po, setPO] = useState<PurchaseOrder>({
@@ -163,20 +163,9 @@ export function usePOComposer(storeId: string) {
 
   const loadSuggestions = useCallback(async () => {
     try {
-      const response = await fetch(`${getApiBaseUrl()}/purchase-orders/inventory/suggestions?limit=100`, {
-        headers: {
-          'Authorization': `Bearer ${tokenManager.getAccessToken()}`
-        },
-        credentials: 'include'
+      const result = await apiClient.get('/purchase-orders/inventory/suggestions', {
+        params: { limit: 100 }
       });
-
-      if (!response.ok) {
-        console.warn('Suggestions API not available, using catalog search instead');
-        setSuggestions([]);
-        return;
-      }
-
-      const result = await response.json();
       setSuggestions(result.data || result.results || []);
     } catch (error) {
       console.warn('Failed to load suggestions, using catalog search instead');

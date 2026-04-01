@@ -16,7 +16,7 @@ const Unit = {
 };
 
 class Quantity {
-    constructor(value, unit = Unit.TABLET) {
+    constructor(value, unit = Unit.UNIT) {
         if (value < 0) {
             throw new Error('Quantity cannot be negative');
         }
@@ -29,11 +29,11 @@ class Quantity {
         this.unit = unit;
     }
 
-    static zero(unit = Unit.TABLET) {
+    static zero(unit = Unit.UNIT) {
         return new Quantity(0, unit);
     }
 
-    static fromPrisma(value, unit = Unit.TABLET) {
+    static fromPrisma(value, unit = Unit.UNIT) {
         return new Quantity(value, unit);
     }
 

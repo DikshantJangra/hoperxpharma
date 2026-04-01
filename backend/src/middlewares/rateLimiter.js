@@ -124,12 +124,13 @@ const authLimiter = rateLimit({
 
 /**
  * Refresh token rate limiter (lenient for legitimate use)
- * Refresh tokens are called frequently by frontend
- * CRITICAL: Always enforce to prevent infinite loops
+ * Refresh tokens are called frequently by frontend during initialization
+ * With proper frontend debouncing, this should rarely trigger
+ * Increased from 2 to 10 per 10s to handle multi-component initialization
  */
 const refreshLimiter = rateLimit({
     windowMs: 10 * 1000, // 10 seconds
-    max: 2, // Max 2 refresh requests per 10 seconds (prevents loops)
+    max: 10, // Max 10 refresh requests per 10 seconds (allows legitimate multi-component init)
     validate: { trustProxy: false },
     skip: () => false, // NEVER skip - always enforce
     message: {
@@ -142,7 +143,7 @@ const refreshLimiter = rateLimit({
         prefix: 'rl:refresh:'
     }) : undefined,
     handler: (req, res) => {
-        logger.error('⚠️ REFRESH RATE LIMIT EXCEEDED - Possible infinite loop detected', {
+        logger.warn('⚠️ REFRESH RATE LIMIT EXCEEDED', {
             ip: req.ip,
             path: req.path,
             userAgent: req.headers['user-agent']

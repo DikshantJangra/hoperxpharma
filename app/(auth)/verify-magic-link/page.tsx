@@ -92,7 +92,7 @@ function VerifyContent() {
     }, [searchParams, router, checkAuth]);
 
     return (
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-lg px-10 py-10">
+        <div className="w-full max-w-md glass-card rounded-2xl px-10 py-10">
             {/* Logo */}
             <div className="flex flex-col items-center text-center mb-8">
                 <div className="relative mb-4 flex justify-center items-center w-[98px] h-[98px]">
@@ -168,9 +168,9 @@ function VerifyContent() {
 
 export default function VerifyMagicLink() {
     return (
-        <div className="min-h-screen w-full bg-[#FAFAFA] flex items-center justify-center p-6">
+        <div className="min-h-screen w-full flex items-center justify-center p-6 bg-dotted-brand">
             <Suspense fallback={
-                <div className="w-full max-w-md bg-white rounded-2xl shadow-lg px-10 py-10 flex items-center justify-center">
+                <div className="w-full max-w-md glass-card rounded-2xl px-10 py-10 flex items-center justify-center">
                     <div className="animate-spin w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full"></div>
                 </div>
             }>

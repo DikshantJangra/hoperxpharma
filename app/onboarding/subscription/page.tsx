@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
     FiCheck, FiZap, FiTrendingUp, FiShield, FiArrowRight, FiClock,
@@ -81,14 +81,14 @@ interface Plan {
 
 export default function SubscriptionPage() {
     const router = useRouter();
-    const { state, completeOnboarding } = useOnboarding();
-    const { refreshUserData, primaryStore, user } = useAuthStore();
+    const { state, completeOnboarding, setIsSubmitting, setIdempotencyKey, clearOnboardingData, isSubmitting: contextIsSubmitting } = useOnboarding();
+    const { refreshUserData, primaryStore, user: authUser } = useAuthStore();
     const [plans, setPlans] = useState<Plan[]>([]);
     const [loadingPlans, setLoadingPlans] = useState(true);
     const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
     const [billingCycle, setBillingCycle] = useState<"monthly" | "yearly">("yearly");
     const [isCreatingStore, setIsCreatingStore] = useState(false);
-    const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+    const hasCreatedStore = useRef(false);
 
     // ── Fetch plans from DB ──
     useEffect(() => {
@@ -108,7 +108,7 @@ export default function SubscriptionPage() {
                 }));
 
                 setPlans(mappedPlans);
-                const growthPlan = mappedPlans.find((p: any) => p.name === 'growth');
+                const growthPlan = mappedPlans.find((p: Plan) => p.name === 'growth');
                 setSelectedPlanId(growthPlan?.id || mappedPlans[0]?.id || null);
             } catch (err) {
                 console.error("Failed to fetch plans:", err);
@@ -166,18 +166,36 @@ export default function SubscriptionPage() {
 
     // ── Legacy Sync Store Creation (For Trial) ──
     const ensureStoreExists = async (): Promise<string | null> => {
+        // Prevent duplicate store creation
+        if (hasCreatedStore.current) {
+            console.log("[Subscription] Store creation already in progress, skipping...");
+            return primaryStore?.id || useAuthStore.getState().primaryStore?.id || null;
+        }
+        
         if (primaryStore?.id) {
             // Already have a store, but ensure it's marked complete
             try { await onboardingApi.markComplete(); } catch (e) { console.error("Mark complete failed:", e); }
             return primaryStore.id;
         }
 
+        hasCreatedStore.current = true;
         setIsCreatingStore(true);
+        setIsSubmitting(true);
+        
+        // Generate idempotency key
+        const key = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+        setIdempotencyKey(key);
+        
         try {
-            const payload = getOnboardingPayload();
+            const payload = {
+                ...getOnboardingPayload(),
+                idempotencyKey: key
+            };
             await onboardingApi.completeOnboarding(payload);
             completeOnboarding();
             await refreshUserData();
+            // Clear onboarding data after successful store creation
+            clearOnboardingData();
             return useAuthStore.getState().primaryStore?.id || null;
         } catch (error: any) {
             console.error("Failed to create store:", error);
@@ -187,18 +205,31 @@ export default function SubscriptionPage() {
                     await onboardingApi.markComplete();
                     completeOnboarding();
                     await refreshUserData();
+                    clearOnboardingData();
                     return useAuthStore.getState().primaryStore?.id || null;
                 } catch (e) { }
             }
             toast.error(error?.message || "Failed to create store.");
+            hasCreatedStore.current = false;
             return null;
         } finally {
             setIsCreatingStore(false);
+            setIsSubmitting(false);
+            setIdempotencyKey(null);
         }
     };
 
     // ── Subscribe: Pay first, then Dashboard ──
     const handlePaymentSuccess = async () => {
+        // Prevent multiple calls
+        if (hasCreatedStore.current) {
+            console.log("[Subscription] Payment already processed, skipping...");
+            router.push("/dashboard/overview");
+            return;
+        }
+        
+        hasCreatedStore.current = true;
+        
         // IMPORTANT: Set session key IMMEDIATELY for the blast
         sessionStorage.setItem('show_welcome_blast', 'true');
         toast.success("Payment successful! Welcome to HopeRx 🎉");
@@ -206,6 +237,7 @@ export default function SubscriptionPage() {
         // Refresh data and redirect
         await refreshUserData();
         completeOnboarding(); // Mark onboarding as done in local state
+        clearOnboardingData(); // Clear onboarding data after completion
 
         // Small delay to ensure sessionStorage is persistence and toast is seen
         setTimeout(() => {
@@ -219,7 +251,14 @@ export default function SubscriptionPage() {
     };
 
     const handleTryFree = async () => {
+        // Prevent multiple clicks
+        if (isCreatingStore || contextIsSubmitting) {
+            return;
+        }
+        
         setIsCreatingStore(true);
+        setIsSubmitting(true);
+        
         try {
             const storeId = await ensureStoreExists();
             if (storeId) {
@@ -229,6 +268,7 @@ export default function SubscriptionPage() {
             }
         } finally {
             setIsCreatingStore(false);
+            setIsSubmitting(false);
         }
     };
 
@@ -243,10 +283,10 @@ export default function SubscriptionPage() {
         );
     }
 
-    const isWorking = isCreatingStore || isProcessingPayment;
+    const isWorking = isCreatingStore || contextIsSubmitting;
 
-    const storeName = (state.data.storeIdentity as any).storeName || state.data.storeIdentity.pharmacyName || 'Your Pharmacy';
-    const ownerName = state.data.storeIdentity.ownerFirstName || user?.firstName || 'there';
+    const storeName = (state.data.storeIdentity as Record<string, unknown>).storeName as string || state.data.storeIdentity.pharmacyName || 'Your Pharmacy';
+    const ownerName = state.data.storeIdentity.ownerFirstName || 'there';
     const storeInitial = storeName.charAt(0).toUpperCase();
 
     return (
@@ -265,8 +305,8 @@ export default function SubscriptionPage() {
                     {/* Store Avatar */}
                     <div className="flex justify-center mb-4">
                         <div className="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur-xl border border-white/20 shadow-2xl flex items-center justify-center overflow-hidden">
-                            {state.data.storeIdentity.profilePic || user?.avatarUrl ? (
-                                <img src={state.data.storeIdentity.profilePic || user?.avatarUrl} alt="Store" className="w-full h-full object-cover" />
+                            {state.data.storeIdentity.profilePic || authUser?.avatarUrl ? (
+                                <img src={state.data.storeIdentity.profilePic || authUser?.avatarUrl} alt="Store" className="w-full h-full object-cover" />
                             ) : (
                                 <span className="text-2xl font-black text-white/90">{storeInitial}</span>
                             )}

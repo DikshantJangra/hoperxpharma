@@ -177,53 +177,12 @@ export default function Step10Page() {
                 password: user.password,
             }));
 
-            await onboardingApi.completeOnboarding({
-                store: {
-                    name: (si as any).storeName || si.pharmacyName,
-                    displayName: (si as any).storeName || si.pharmacyName || si.displayName,
-                    businessType: Array.isArray(si.businessType)
-                        ? si.businessType.join(',')
-                        : (si.businessType || "Retail Pharmacy"),
-                    addressLine1: state.data.storeIdentity.address,
-                    city: state.data.storeIdentity.city,
-                    state: state.data.storeIdentity.state,
-                    pinCode: state.data.storeIdentity.pinCode,
-                    landmark: state.data.storeIdentity.landmark,
-                    phoneNumber: state.data.storeIdentity.phoneNumber,
-                    email: state.data.storeIdentity.email,
-                    gstin: state.data.licensing.gstin,
-                    dlNumber: state.data.licensing.dlNumber,
-                    pan: state.data.licensing.pan,
-                    is24x7: state.data.timings?.is24x7 || false,
-                    homeDelivery: state.data.timings?.deliveryAvailable || false,
-                    profilePic: state.data.storeIdentity.profilePic,
-                    profileBio: state.data.storeIdentity.profileBio,
-                    storeLogo: state.data.storeIdentity.storeLogo,
-                    contactName: `${state.data.storeIdentity.ownerFirstName || ''} ${state.data.storeIdentity.ownerLastName || ''}`.trim(),
-                    ownerFirstName: state.data.storeIdentity.ownerFirstName,
-                    ownerLastName: state.data.storeIdentity.ownerLastName,
-                    approvalPin: state.data.storeIdentity.approvalPin,
-                },
-                licenses,
-                operatingHours,
-                suppliers,
-                users,
-                pos: state.data.pos,
-                inventory: state.data.inventory,
-                integrations: state.data.integrations,
-                imports: state.data.imports,
-            });
-
-            completeOnboarding();
-            await refreshUserData();
-
-
-            toast.success("Store setup completed successfully!");
-            sessionStorage.setItem('show_welcome_blast', 'true');
-            window.location.href = "/dashboard/overview";
+            // Remove premature completeOnboarding API call from here.
+            // Move user to the subscription page where store creation actually happens.
+            router.push("/onboarding/subscription");
         } catch (error: any) {
-            console.error("Failed to complete onboarding:", error);
-            const errorMessage = error?.response?.data?.message || error?.message || "Failed to create store. Please try again.";
+            console.error("Failed to complete step 10 validation:", error);
+            const errorMessage = error?.message || "Validation failed. Please try again.";
             toast.error(errorMessage);
             setIsSubmitting(false);
         }
@@ -607,11 +566,16 @@ export default function Step10Page() {
                         Your pharmacy is fully configured. Click below to enter your dashboard.
                     </p>
                     <button
-                        onClick={() => router.push("/onboarding/subscription")}
-                        className="w-full py-3.5 bg-white text-emerald-600 rounded-xl font-bold text-sm hover:bg-emerald-50 transition-all shadow-lg transform hover:-translate-y-0.5 active:translate-y-0 flex items-center justify-center gap-2"
+                        onClick={handleFinish}
+                        disabled={isSubmitting}
+                        className={`w-full py-3.5 rounded-xl font-bold text-sm transition-all shadow-lg flex items-center justify-center gap-2 ${
+                            isSubmitting 
+                                ? 'bg-white/80 text-emerald-600/50 cursor-not-allowed' 
+                                : 'bg-white text-emerald-600 hover:bg-emerald-50 transform hover:-translate-y-0.5 active:translate-y-0'
+                        }`}
                     >
-                        Ready to Launch!
-                        <FiArrowRight className="w-4 h-4" />
+                        {isSubmitting ? 'Validating...' : 'Ready to Launch!'}
+                        {!isSubmitting && <FiArrowRight className="w-4 h-4" />}
                     </button>
                 </div>
 

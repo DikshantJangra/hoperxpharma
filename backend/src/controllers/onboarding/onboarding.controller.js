@@ -70,7 +70,7 @@ const saveProgress = asyncHandler(async (req, res) => {
         console.log('[DEBUG_SAVE_REQ] req.body.data is MISSING or NULL');
     }
 
-    const { currentStep, completedSteps, data, isComplete } = req.body;
+    const { currentStep, completedSteps, data, isComplete, idempotencyKey } = req.body;
 
     // Debug Log
     if (data) {
@@ -117,6 +117,11 @@ const saveProgress = asyncHandler(async (req, res) => {
     }
     if (existingData.integrations && newData.integrations) {
         mergedData.integrations = { ...existingData.integrations, ...newData.integrations };
+    }
+
+    // Store idempotency key if provided
+    if (idempotencyKey) {
+        mergedData.lastIdempotencyKey = idempotencyKey;
     }
 
     const progress = await prisma.onboardingProgress.upsert({

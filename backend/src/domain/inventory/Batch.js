@@ -39,8 +39,8 @@ class Batch {
         this.supplier = data.supplier;
 
         // Multi-unit support - baseUnitQuantity is the source of truth
-        this.receivedUnit = (data.receivedUnit || data.unit || 'TABLET').toUpperCase();
-        this.tabletsPerStrip = data.tabletsPerStrip || 1;
+        this.receivedUnit = (data.receivedUnit || data.unit || 'UNIT').toUpperCase();
+        this.unitsPerPack = data.unitsPerPack || data.tabletsPerStrip || 1;
 
         // baseUnitQuantity can be passed directly or calculated from quantity if provided during creation
         if (data.baseUnitQuantity !== undefined) {
@@ -48,7 +48,7 @@ class Batch {
         } else {
             const quantityValue = Number(data.quantity || 0);
             this.baseUnitQuantity = (this.receivedUnit === 'STRIP' || this.receivedUnit === 'BOX' || this.receivedUnit === 'BOTTLE')
-                ? quantityValue * this.tabletsPerStrip
+                ? quantityValue * this.unitsPerPack
                 : quantityValue;
         }
 
@@ -63,7 +63,7 @@ class Batch {
      */
     getQuantityInReceivedUnit() {
         if (this.receivedUnit === 'STRIP' || this.receivedUnit === 'BOX' || this.receivedUnit === 'BOTTLE') {
-            return Math.floor(this.baseUnitQuantity / this.tabletsPerStrip);
+            return Math.floor(this.baseUnitQuantity / this.unitsPerPack);
         }
         return this.baseUnitQuantity;
     }
@@ -79,7 +79,7 @@ class Batch {
             drugName: prismaData.drug?.name,
             baseUnitQuantity: prismaData.baseUnitQuantity || 0,
             receivedUnit: prismaData.receivedUnit,
-            tabletsPerStrip: prismaData.tabletsPerStrip,
+            unitsPerPack: prismaData.unitsPerPack || prismaData.tabletsPerStrip,
             expiryDate: prismaData.expiryDate,
             costPrice: prismaData.purchasePrice,
             sellingPrice: prismaData.mrp,
@@ -253,7 +253,7 @@ class Batch {
             quantity: this.getQuantityInReceivedUnit(), // CRITICAL FIX: Add quantity field
             baseUnitQuantity: this.baseUnitQuantity,
             receivedUnit: this.receivedUnit,
-            tabletsPerStrip: this.tabletsPerStrip,
+            unitsPerPack: this.unitsPerPack,
             expiryDate: this.expiryDate,
             purchasePrice: this.costPrice.toPrisma(), // MAPS TO DB purchasePrice
             mrp: this.sellingPrice.toPrisma(),
@@ -264,7 +264,7 @@ class Batch {
         
         console.log('🟣 BATCH.toPrisma() OUTPUT:', {
             receivedUnit: prismaData.receivedUnit,
-            tabletsPerStrip: prismaData.tabletsPerStrip,
+            unitsPerPack: prismaData.unitsPerPack,
             quantity: prismaData.quantity,
             baseUnitQuantity: prismaData.baseUnitQuantity
         });
@@ -294,7 +294,7 @@ class Batch {
             supplier: this.supplier,
             location: this.location,
             receivedUnit: this.receivedUnit,
-            tabletsPerStrip: this.tabletsPerStrip,
+            unitsPerPack: this.unitsPerPack,
             baseUnitQuantity: this.baseUnitQuantity
         };
     }

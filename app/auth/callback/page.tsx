@@ -67,7 +67,17 @@ function CallbackContent() {
                 if (state.isOnboardingComplete) {
                     router.replace('/dashboard/overview');
                 } else {
-                    router.replace('/onboarding');
+                    try {
+                        const { onboardingApi } = await import('@/lib/api/onboarding');
+                        const progress = await onboardingApi.getProgress();
+                        if (progress && (progress.completedSteps?.length > 0 || (progress.currentStep && progress.currentStep > 1) || progress.mode || (progress.data?.storeIdentity?.businessType && progress.data.storeIdentity.businessType.length > 0))) {
+                            router.replace(`/onboarding/step-${Math.max(1, progress.currentStep || 1)}`);
+                        } else {
+                            router.replace('/onboarding/welcome');
+                        }
+                    } catch (e) {
+                         router.replace('/onboarding/welcome');
+                    }
                 }
             } catch (err) {
                 console.error('Callback error:', err);

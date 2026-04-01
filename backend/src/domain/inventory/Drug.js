@@ -19,7 +19,7 @@ class Drug {
         // Physical characteristics
         this.strength = data.strength;
         this.form = data.form; // TABLET, CAPSULE, SYRUP, etc.
-        this.defaultUnit = data.defaultUnit || Unit.TABLET;
+        this.defaultUnit = data.defaultUnit || this.deriveBaseUnitFromForm(data.form) || 'Unit';
 
         // Regulatory & Classification
         this.schedule = data.schedule; // H, H1, X, etc.

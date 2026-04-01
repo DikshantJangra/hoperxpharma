@@ -231,10 +231,10 @@ class ScanService {
             mrp: batch.mrp,
             gstRate: getGstRateForDrug(batch.drug),
             location: batch.location,
-            tabletsPerStrip: batch.tabletsPerStrip,
-            hasPartialStrips: batch.partialStripsCount > 0,
-            partialStripsCount: batch.partialStripsCount,
-            looseTabletsCount: batch.looseTabletsCount
+            unitsPerPack: batch.unitsPerPack,
+            hasPartialPacks: batch.partialPacksCount > 0,
+            partialPacksCount: batch.partialPacksCount,
+            looseUnitsCount: batch.looseUnitsCount
         };
     }
 

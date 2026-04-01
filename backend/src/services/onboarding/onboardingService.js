@@ -100,7 +100,46 @@ class OnboardingService {
      * Complete onboarding (all steps at once)
      */
     async completeOnboarding(data, userId) {
-        const { store, licensing, licenses, operatingHours, suppliers, users, pos, inventory, integrations, imports } = data;
+        const { store, licensing, licenses, operatingHours, suppliers, users, pos, inventory, integrations, imports, idempotencyKey } = data;
+        
+        // Idempotency check: If same idempotency key was recently processed, return existing result
+        if (idempotencyKey) {
+            const progressRecord = await prisma.onboardingProgress.findUnique({ where: { userId } });
+            const progressData = progressRecord?.data || {};
+
+            if (progressData.lastIdempotencyKey === idempotencyKey) {
+                const existingStoreUser = await prisma.storeUser.findFirst({
+                    where: { userId },
+                    include: { store: true }
+                });
+                if (existingStoreUser) {
+                    return {
+                        store: existingStoreUser.store,
+                        message: 'Onboarding already processed with this idempotency key.',
+                        alreadyCompleted: true
+                    };
+                }
+            }
+            
+            // Check if currently processing this exact key (Race Condition Lock)
+            if (progressData.processingKey === idempotencyKey) {
+                throw ApiError.conflict('Store creation is already in progress. Please wait.');
+            }
+
+            // Lock this idempotency key
+            await prisma.onboardingProgress.update({
+                where: { userId },
+                data: {
+                    data: {
+                        ...progressData,
+                        processingKey: idempotencyKey
+                    }
+                }
+            });
+        }
+        
+        try {
+        
         const normalizedStore = {
             ...(store || {}),
             ...(licensing || {})
@@ -112,7 +151,7 @@ class OnboardingService {
             include: { store: true }
         });
 
-        if (existingStoreUser) {
+        if (existingStoreUser && !data.isPaidOnboarding) {
             logger.info(`User ${userId} already has an associated store ${existingStoreUser.storeId}. Marking onboarding as complete.`);
             await onboardingRepository.markComplete(userId);
             return {
@@ -137,20 +176,22 @@ class OnboardingService {
                 where: { storeId: existingStore.id, userId }
             });
 
-            if (association) {
+            if (association && !data.isPaidOnboarding) {
                 logger.info(`Store already exists and associated with user: ${userId}.`);
                 await onboardingRepository.markComplete(userId);
                 return { store: existingStore, message: 'Store already exists and associated.' };
-            } else {
+            } else if (!association) {
                 // If it exists but NOT associated with THIS user, check if it's orphaned
                 const userCount = await prisma.storeUser.count({
                     where: { storeId: existingStore.id }
                 });
 
                 if (userCount === 0) {
-                    logger.warn(`Found orphaned store ${existingStore.id} (${existingStore.name}) with email ${storeEmail}. Deleting to allow fresh onboarding.`);
-                    await prisma.store.delete({ where: { id: existingStore.id } });
-                    // No return here, let it fall through to create fresh
+                    // Only delete if we are NOT in paid onboarding, OR if existingStoreId doesn't match
+                    if (!data.isPaidOnboarding || data.existingStoreId !== existingStore.id) {
+                        logger.warn(`Found orphaned store ${existingStore.id} (${existingStore.name}) with email ${storeEmail}. Deleting to allow fresh onboarding.`);
+                        await prisma.store.delete({ where: { id: existingStore.id } });
+                    }
                 } else {
                     throw ApiError.conflict(`A pharmacy with the email ${storeEmail} is already registered. Please use a different business email address.`);
                 }
@@ -189,7 +230,7 @@ class OnboardingService {
             contactName: contactName // Keep for user update logic in repository
         };
 
-        // Create store with all data atomically
+        // Create or Update store with all data atomically
         const createdStore = await onboardingRepository.createCompleteStore(
             storeData,
             licenses,
@@ -199,7 +240,8 @@ class OnboardingService {
             userId,
             finalIntegrations,
             pos,
-            inventory
+            inventory,
+            data.existingStoreId // Pass the existing store ID if it was created by the payment webhook
         );
 
         // Create initial free trial subscription automatically IF NO SUBSCRIPTION EXISTS
@@ -360,13 +402,26 @@ class OnboardingService {
 
         logger.info(`Complete onboarding finished for user ${userId}, store ${createdStore.id}`);
 
-        // Mark onboarding as complete in DB
-        await onboardingRepository.markComplete(userId);
+        // Mark onboarding as complete in DB (and store idempotency key, clearing processingKey)
+        await onboardingRepository.markComplete(userId, { idempotencyKey });
 
         return {
             store: createdStore,
             message: 'Onboarding completed successfully',
         };
+        } finally {
+            if (idempotencyKey) {
+                // Read current to safely modify
+                const currentProgress = await prisma.onboardingProgress.findUnique({ where: { userId } });
+                if (currentProgress && currentProgress.data && currentProgress.data.processingKey === idempotencyKey) {
+                    const { processingKey, ...cleanedData } = currentProgress.data;
+                    await prisma.onboardingProgress.update({
+                        where: { userId },
+                        data: { data: cleanedData }
+                    });
+                }
+            }
+        }
     }
 
     async sendOwnerWelcomeEmail(storeId, owner, adminUserId) {
@@ -914,11 +969,11 @@ class OnboardingService {
                         storeId,
                         name: drugName,
                         manufacturer: item['Manufacturer'] || 'Unknown',
-                        form: item['Form'] || 'Tablet',
+                        form: item['Form'] || 'Unknown',
                         hsnCode: item['HSN Code'] || item['HSN'],
-                        baseUnit: item['Base Unit'] || 'Tablet',
+                        baseUnit: item['Base Unit'] || 'Unit',
                         displayUnit: item['Display Unit'] || 'Strip',
-                        tabletsPerStrip: parseInt(item['Tablets Per Strip'] || 1),
+                        unitsPerPack: parseInt(item['Units Per Pack'] || item['Tablets Per Strip'] || 1),
                         genericName: item['Generic Name'],
                         gstRate: parseFloat(item['GST'] || item['GST Rate'] || item['Tax'] || 12)
                     }, userId);
@@ -928,7 +983,7 @@ class OnboardingService {
                 // 3. Create Inventory Batch
                 if (item['Batch Number']) {
                     const receivedUnit = item['Display Unit'] || item['Unit'] || 'Strip';
-                    const tabletsPerStrip = parseInt(item['Tablets Per Strip'] || 1);
+                    const unitsPerPack = parseInt(item['Units Per Pack'] || item['Tablets Per Strip'] || 1);
 
                     await inventoryService.createBatch({
                         storeId,
@@ -941,7 +996,7 @@ class OnboardingService {
                         supplierId: supplierId,
                         location: item['Rack/Shelf'] || item['Rack'] || item['Shelf'],
                         receivedUnit: receivedUnit,
-                        tabletsPerStrip: tabletsPerStrip
+                        unitsPerPack: unitsPerPack
                     }, userId);
                 }
                 successCount++;

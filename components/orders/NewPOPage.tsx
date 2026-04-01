@@ -205,7 +205,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
           expiryDate: latestBatch?.expiryDate || '',
           supplierId: latestBatch?.supplierId || '',
           packUnit: drug.defaultUnit || latestBatch?.receivedUnit || 'Strip',
-          packSize: latestBatch?.tabletsPerStrip || 1,
+          packSize: latestBatch?.unitsPerPack || latestBatch?.tabletsPerStrip || 1,
           gstRate: drug.gstRate !== undefined && drug.gstRate !== null ? drug.gstRate : 12,
           hsnCode: drug.hsnCode || ''
         };

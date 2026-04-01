@@ -162,7 +162,7 @@ const getAggregatedMargin = async (storeId, startDate, endDate) => {
  * - item.price is the price PER SOLD UNIT (e.g. if selling "Tablet", price is per tablet = ₹2)
  * - item.qty is the quantity IN THE SOLD UNIT (e.g. "5" tablets)
  * - batch.purchasePrice is per BATCH/PACK UNIT (e.g. per Strip = ₹78)
- * - tabletsPerStrip tells us how many BASE units are in one BATCH unit (e.g. 10 tablets per strip)
+ * - unitsPerPack tells us how many BASE units are in one BATCH unit (e.g. 10 tablets per strip)
  * 
  * Example:
  * - Selling: 1 Tablet at ₹2/tablet
@@ -203,8 +203,8 @@ async function calculateProvisionalMargin(items) {
                 batchId: batch.id,
                 purchasePrice: batch.purchasePrice,
                 mrp: batch.mrp,
-                tabletsPerStrip: batch.tabletsPerStrip,
-                packSize: batch.tabletsPerStrip || 1
+                unitsPerPack: batch.unitsPerPack,
+                packSize: batch.unitsPerPack || 1
             });
 
             const safeDecimal = (val) => {
@@ -237,7 +237,7 @@ async function calculateProvisionalMargin(items) {
                 const conversionFactor = Number(item.conversionFactor) || 1;
                 if (conversionFactor > 1) {
                     // Selling whole packs - divide MRP by pack size to get per-unit price
-                    const packSize = batch.tabletsPerStrip || conversionFactor;
+                    const packSize = batch.unitsPerPack || conversionFactor;
                     sellingPrice = safeDecimal(batch.mrp).div(packSize);
                 } else {
                     // Selling base units - use MRP directly

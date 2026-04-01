@@ -161,13 +161,17 @@ export const useAuthStore = create<AuthState>()(
                         console.log('[AUTH_STORE] After refresh attempt:', { hasToken: !!token });
                     } catch (refreshError: any) {
                         const isNetError = isNetworkError(refreshError) || isTimeoutError(refreshError);
+                        const isRateLimited = refreshError?.message?.includes('rate limited') || refreshError?.message?.includes('Rate limited');
 
                         if (isNetError) {
                             console.warn('Network error during auth check, will retry on next request');
                             set({ isLoading: false });
                             return;
+                        } else if (isRateLimited) {
+                            console.warn('Rate limited during auth check, preserving existing state');
+                            set({ isLoading: false });
+                            return;
                         } else {
-                            // Session is dead (e.g. 401/Unauthorized)
                             console.log('Auth check failed - session invalid');
                             tokenManager.clearTokens();
                             authApi.clearLoggedInCookie();

@@ -839,7 +839,7 @@ exports.getAlternatives = async (req, res, next) => {
                 mrp: altPrice,
                 totalStock: drugTotalStock,
                 displayUnit: drug.displayUnit || 'Unit',
-                baseUnit: drug.baseUnit || 'Tablet',
+                baseUnit: drug.baseUnit || 'Unit',
                 unitConfigurations: drug.unitConfigurations,
                 conversionFactor: conversionFactor,
                 batches: drug.inventory.map(batch => ({

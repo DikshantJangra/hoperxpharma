@@ -243,10 +243,10 @@ export default function Basket({ items, onUpdateItem, onRemoveItem, onClear, onE
                                   baseUnit: item.baseUnit,
                                   displayUnit: item.displayUnit || item.unit,
                                   unitConfigurations: item.unitConfigurations,
-                                  tabletsPerStrip: item.conversionFactor || item.tabletsPerStrip
+                                  unitsPerPack: item.conversionFactor || item.unitsPerPack || item.tabletsPerStrip
                                 },
-                                conversionFactor: item.conversionFactor || item.tabletsPerStrip,
-                                tabletsPerStrip: item.conversionFactor || item.tabletsPerStrip
+                                conversionFactor: item.conversionFactor || item.unitsPerPack || item.tabletsPerStrip,
+                                unitsPerPack: item.conversionFactor || item.unitsPerPack || item.tabletsPerStrip
                               }, {
                                 forceBoth: !!detailedStock[index],
                                 // If NOT detailed view, we want to see simple Tablets count

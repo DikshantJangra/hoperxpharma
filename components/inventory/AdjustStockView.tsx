@@ -23,7 +23,7 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
     const [location, setLocation] = useState('');
     const [notes, setNotes] = useState('');
     const [receivedUnit, setReceivedUnit] = useState('');
-    const [tabletsPerStrip, setTabletsPerStrip] = useState(1);
+    const [unitsPerPack, setUnitsPerPack] = useState(1);
     const [supplierId, setSupplierId] = useState('');
 
     // Advanced fields - Drug level
@@ -91,10 +91,10 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
             
             setReceivedUnit(finalReceivedUnit);
             
-            // Fetch tabletsPerStrip with proper fallback
-            const batchTabletsPerStrip = batch.tabletsPerStrip || batch.unitsPerPack;
-            const finalTabletsPerStrip = Number(batchTabletsPerStrip) || 1;
-            setTabletsPerStrip(finalTabletsPerStrip);
+            // Fetch unitsPerPack with proper fallback
+            const batchUnitsPerPack = batch.unitsPerPack || batch.tabletsPerStrip;
+            const finalUnitsPerPack = Number(batchUnitsPerPack) || 1;
+            setUnitsPerPack(finalUnitsPerPack);
             
             setSupplierId(batch.supplierId || '');
 
@@ -121,9 +121,9 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                 batchNumber: batch.batchNumber,
                 batchReceivedUnit,
                 drugDisplayUnit,
-                batchTabletsPerStrip,
+                batchUnitsPerPack,
                 finalReceivedUnit,
-                finalTabletsPerStrip,
+                finalUnitsPerPack: Number(batchUnitsPerPack) || 1,
                 itemForm: item.form,
                 itemBaseUnit: item.baseUnit,
                 normalizedUnit: finalReceivedUnit
@@ -248,7 +248,7 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                 expiry !== currentExpiryFormatted ||
                 location !== (batch.location || '') ||
                 receivedUnit !== (batch.receivedUnit || '') ||
-                tabletsPerStrip !== Number(batch.tabletsPerStrip || 1) ||
+                unitsPerPack !== Number(batch.unitsPerPack || batch.tabletsPerStrip || 1) ||
                 supplierId !== (batch.supplierId || '');
 
             if (hasBatchChanges) {
@@ -258,7 +258,7 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                     expiryDate: getExpiryISO(expiry),
                     location,
                     receivedUnit,
-                    tabletsPerStrip,
+                    unitsPerPack,
                 };
                 
                 if (supplierId) {
@@ -288,7 +288,7 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
             // Check if unit configuration changed (this affects drug-level fields)
             const hasUnitConfigChanges = 
                 receivedUnit !== (batch.receivedUnit || '') ||
-                tabletsPerStrip !== Number(batch.tabletsPerStrip || 1);
+                unitsPerPack !== Number(batch.unitsPerPack || batch.tabletsPerStrip || 1);
 
             // CRITICAL: Always update drug baseUnit/displayUnit if they're null (legacy data fix)
             const needsUnitConfigFix = !item.baseUnit || !item.displayUnit;
@@ -717,11 +717,11 @@ export default function AdjustStockView({ item, onClose, onSuccess }: AdjustStoc
                             <input
                                 type="number"
                                 min="1"
-                                value={tabletsPerStrip}
+                                value={unitsPerPack}
                                 onChange={(e) => {
                                     const val = parseInt(e.target.value) || 1;
                                     console.log('🔄 Units per pack changed to:', val);
-                                    setTabletsPerStrip(val);
+                                    setUnitsPerPack(val);
                                 }}
                                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
                                 disabled={isSubmitting}

@@ -363,9 +363,9 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                           <span className="text-[#64748b]">Qty: {renderStockQuantity({ ...batch, drug: { ...item, ...mappedItem } }, { className: "text-gray-700", forceBoth: true })}</span>
                           <span className="text-[#64748b]">Cost: ₹{Number(batch.purchasePrice).toFixed(2)} • MRP: ₹{Number(batch.mrp).toFixed(2)}</span>
                         </div>
-                        {batch.tabletsPerStrip && batch.tabletsPerStrip > 1 && (
+                        {(batch.unitsPerPack || batch.tabletsPerStrip) && (batch.unitsPerPack || batch.tabletsPerStrip) > 1 && (
                           <p className="text-xs text-[#64748b] mb-2">
-                            Pack size: {batch.tabletsPerStrip} {item.baseUnit || mappedItem.baseUnit || 'units'} per {batch.receivedUnit || item.displayUnit || mappedItem.displayUnit || 'Strip'}
+                            Pack size: {batch.unitsPerPack || batch.tabletsPerStrip} {item.baseUnit || mappedItem.baseUnit || 'units'} per {batch.receivedUnit || item.displayUnit || mappedItem.displayUnit || 'Pack'}
                           </p>
                         )}
                         {batch.supplier && (
@@ -428,12 +428,12 @@ export default function StockDetailPanel({ item, onClose, onUpdate }: any) {
                         
                         // Determine the display unit and quantity
                         const receivedUnit = batch.receivedUnit || item.displayUnit || mappedItem.displayUnit || 'Strip';
-                        const tabletsPerStrip = batch.tabletsPerStrip || 1;
+                        const unitsPerPack = batch.unitsPerPack || batch.tabletsPerStrip || 1;
                         const baseUnit = item.baseUnit || mappedItem.baseUnit || 'Unit';
                         
                         // Calculate display quantity (e.g., 200 base units / 10 per box = 20 boxes)
-                        const displayQty = tabletsPerStrip > 1 ? Math.floor(baseUnitQty / tabletsPerStrip) : baseUnitQty;
-                        const remainingBaseUnits = tabletsPerStrip > 1 ? baseUnitQty % tabletsPerStrip : 0;
+                        const displayQty = unitsPerPack > 1 ? Math.floor(baseUnitQty / unitsPerPack) : baseUnitQty;
+                        const remainingBaseUnits = unitsPerPack > 1 ? baseUnitQty % unitsPerPack : 0;
                         
                         return (
                           <div key={movement.id} className="p-3 hover:bg-[#f8fafc] transition-colors">

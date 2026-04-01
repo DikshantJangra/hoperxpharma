@@ -61,7 +61,7 @@ export default function AddDrugModal({ isOpen, onClose, onSuccess }: AddDrugModa
                     purchaseRate: parseFloat(formData.initialStock.purchaseRate || '0'),
                     // Add unit configuration to batch
                     receivedUnit: formData.defaultUnit,
-                    tabletsPerStrip: parseInt(formData.initialStock.tabletsPerUnit) || 1
+                    unitsPerPack: parseInt(formData.initialStock.tabletsPerUnit) || 1
                 } : undefined
             } as any);
 

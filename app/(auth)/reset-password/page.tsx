@@ -163,8 +163,8 @@ function ResetPasswordForm() {
     };
 
     return (
-        <div className="min-h-screen w-full bg-[#FAFAFA] flex items-center justify-center p-6">
-            <div className="w-full max-w-md bg-white rounded-2xl shadow-lg px-10 py-10">
+        <div className="min-h-screen w-full flex items-center justify-center p-6 bg-dotted-brand">
+            <div className="w-full max-w-md glass-card rounded-2xl px-10 py-10">
                 
                 {/* Logo and Brand - Always visible */}
                 <div className="flex flex-col items-center text-center mb-8">
@@ -380,8 +380,8 @@ function ResetPasswordForm() {
 export default function ResetPassword() {
     return (
         <Suspense fallback={
-            <div className="min-h-screen w-full bg-[#FAFAFA] flex items-center justify-center p-6">
-                <div className="w-full max-w-md bg-white rounded-2xl shadow-lg px-10 py-10 flex justify-center items-center">
+        <div className="min-h-screen w-full flex items-center justify-center p-6 bg-dotted-brand">
+                <div className="w-full max-w-md glass-card rounded-2xl px-10 py-10 flex justify-center items-center">
                     <div className="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
                 </div>
             </div>

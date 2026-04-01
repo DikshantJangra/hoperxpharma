@@ -42,7 +42,7 @@ export interface Batch {
     storeId: string;
     location: string | null;
     receivedUnit: string;
-    tabletsPerStrip: number | null;
+    unitsPerPack: number | null;
     baseUnitQuantity: number;
     createdAt: string;
     updatedAt: string;

@@ -502,16 +502,16 @@ router.get('/:id/units', async (req, res, next) => {
     // Determine display and base units
     // Use defaultUnit or fallback to 'Strip' and 'Tablet'
     const displayUnit = drug.displayUnit || drug.defaultUnit || 'Strip';
-    const baseUnit = drug.baseUnit || 'Tablet';
+    const baseUnit = drug.baseUnit || 'Unit';
 
     // Get conversion factor from:
     // 1. InventoryBatch.tabletsPerStrip (if exists)
     // 2. Default to 10
     let conversionFactor = 10;
 
-    // Check batch tabletsPerStrip
-    if (drug.inventory && drug.inventory.length > 0 && drug.inventory[0].tabletsPerStrip) {
-      conversionFactor = drug.inventory[0].tabletsPerStrip;
+    // Check batch unitsPerPack
+    if (drug.inventory && drug.inventory.length > 0 && drug.inventory[0].unitsPerPack) {
+      conversionFactor = drug.inventory[0].unitsPerPack;
     }
 
     // Add display unit (primary selling unit, e.g., Strip)
@@ -530,7 +530,7 @@ router.get('/:id/units', async (req, res, next) => {
         unit: baseUnit,
         isDefault: false,
         isBase: true,
-        conversionFactor: conversionFactor, // e.g., 10 Tablets = 1 Strip
+        conversionFactor: conversionFactor, // e.g., 10 units per pack
       });
     }
 

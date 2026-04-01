@@ -131,8 +131,8 @@ const importInventory = async (tx, row, storeId) => {
     }
 
     const quantity = parseInt(row.quantity) || 0;
-    const tabletsPerStrip = drug.tabletsPerStrip || 1;
-    const baseUnitQuantity = quantity * tabletsPerStrip;
+    const unitsPerPack = drug.unitsPerPack || drug.tabletsPerStrip || 1;
+    const baseUnitQuantity = quantity * unitsPerPack;
 
     // Create Batch
     await tx.inventoryBatch.create({

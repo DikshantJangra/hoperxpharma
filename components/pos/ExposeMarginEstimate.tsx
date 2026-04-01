@@ -112,7 +112,7 @@ export default function ExposeMarginEstimate({ items, additionalDiscount = 0 }: 
                     discount: 0, // Already applied to price
                     gstRate: item.gstRate,
                     conversionFactor: item.conversionFactor,
-                    tabletsPerStrip: item.tabletsPerStrip,
+                    unitsPerPack: item.unitsPerPack || item.tabletsPerStrip,
                     name: item.name,
                     drugId: item.drugId || item.id,
                     id: item.id

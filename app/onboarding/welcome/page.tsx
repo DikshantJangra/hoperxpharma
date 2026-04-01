@@ -1,13 +1,45 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { FiCheckCircle, FiArrowRight, FiPlayCircle, FiBriefcase } from "react-icons/fi";
 import Logo from "@/components/ui/Logo";
+import { useOnboarding } from "@/contexts/OnboardingContext";
+import { toast } from "sonner";
 
 export default function WelcomePage() {
     const router = useRouter();
+    const { state } = useOnboarding();
     const [loading, setLoading] = useState<string | null>(null);
+    const toastShown = useRef(false);
+    const hasRedirected = useRef(false);
+
+    const shouldRedirect = state.isComplete || state.completedSteps.length > 0 || state.currentStep > 1 || state.mode || (state.data?.storeIdentity?.businessType && state.data.storeIdentity.businessType.length > 0);
+
+    useEffect(() => {
+        // Prevent multiple redirects
+        if (hasRedirected.current || !shouldRedirect) return;
+        
+        hasRedirected.current = true;
+        
+        if (state.isComplete) {
+            router.replace('/dashboard/overview');
+        } else {
+            if (!toastShown.current) {
+                toast.success("Resuming your onboarding progress.");
+                toastShown.current = true;
+            }
+            router.replace(`/onboarding/step-${Math.max(1, state.currentStep)}`);
+        }
+    }, [shouldRedirect, state, router]);
+
+    if (shouldRedirect) {
+        return (
+            <div className="h-screen bg-gray-50 flex items-center justify-center">
+                <div className="w-16 h-16 border-4 border-[#0ea5a3] border-t-transparent rounded-full animate-spin"></div>
+            </div>
+        );
+    }
 
     const handleModeSelect = async (mode: 'REAL' | 'DEMO') => {
         setLoading(mode);

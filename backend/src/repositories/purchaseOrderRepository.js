@@ -246,7 +246,7 @@ class PurchaseOrderRepository {
                                 name: medicineMaster?.name || name,
                                 genericName: medicineMaster?.genericName || name,
                                 manufacturer: medicineMaster?.manufacturerName || '',
-                                form: medicineMaster?.form || 'Tablet',
+                                form: medicineMaster?.form || 'Unknown',
                                 strength: medicineMaster?.strength || '',
                                 gstRate: item.gstRate || item.gstPercent || medicineMaster?.defaultGstRate || 12,
                                 storeId: poData.storeId,
@@ -343,7 +343,7 @@ class PurchaseOrderRepository {
                                 name: name,
                                 genericName: composition || name,
                                 strength: '', // Will be updated later
-                                form: 'Tablet', // Default
+                                form: 'Unknown', // Will be updated on GRN
                                 manufacturer: '', // Will be updated later
                                 schedule: 'OTC', // Default
                                 gstRate: item.gstPercent || 5,

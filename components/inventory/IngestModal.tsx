@@ -665,14 +665,14 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
           expiryDate: '',
           supplierId: '',
           unit: defaultUnit,
-          packSize: (fullMedicine.packSize || fullMedicine.tabletsPerStrip || '10').toString(),
+          packSize: (fullMedicine.packSize || fullMedicine.unitsPerPack || fullMedicine.tabletsPerStrip || '10').toString(),
           location: fullMedicine.location || '',
         });
       } else {
         newBatches[0] = {
           ...newBatches[0],
           // Use master pack size or default to 10
-          packSize: (fullMedicine.packSize || fullMedicine.tabletsPerStrip || '10').toString(),
+          packSize: (fullMedicine.packSize || fullMedicine.unitsPerPack || fullMedicine.tabletsPerStrip || '10').toString(),
           unit: defaultUnit,
           // If we have a default location in master/store overlay, use it
           location: fullMedicine.location || newBatches[0]?.location || ''
@@ -1464,8 +1464,8 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
             console.log('📦 Box calculation:', {
               boxes: quantityNum,
               stripsPerBox: containersPerBox,
-              tabletsPerStrip: secondaryPackSize,
-              totalTablets: baseUnitQuantity,
+              unitsPerPack: secondaryPackSize,
+              totalUnits: baseUnitQuantity,
               formula: `${quantityNum} × ${containersPerBox} × ${secondaryPackSize} = ${baseUnitQuantity}`
             });
           } else if (baseUnit === 'Tablet') {
@@ -1475,7 +1475,7 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
             console.log('💊 Tablet/Strip calculation:', {
               quantity: quantityNum,
               packSize: packSizeNum,
-              totalTablets: baseUnitQuantity,
+              totalUnits: baseUnitQuantity,
               formula: `${quantityNum} × ${packSizeNum} = ${baseUnitQuantity}`
             });
           } else {
@@ -1496,7 +1496,7 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
             quantity: quantityNum,
             baseUnitQuantity,
             receivedUnit: batch.unit,
-            tabletsPerStrip: packSizeNum, // Keep for backward compatibility, but represents units per container
+            unitsPerPack: packSizeNum, // Number of base units per container
             expiryDate: `${year}-${month}-01`,
             supplierId: batch.supplierId.trim(),
             location: batch.location.trim(),
@@ -2324,7 +2324,7 @@ export default function IngestModal({ isOpen, onClose, onSuccess, returnPath }: 
                               expiryDate: batch.expiryDate?.split('T')[0] || '',
                               supplierId: batch.supplier?.id || '',
                               unit: 'Tablet',
-                              packSize: batch.tabletsPerStrip?.toString() || '10',
+                              packSize: batch.unitsPerPack?.toString() || batch.tabletsPerStrip?.toString() || '10',
                               location: batch.location || ''
                             }];
                             setBatches(newBatches);

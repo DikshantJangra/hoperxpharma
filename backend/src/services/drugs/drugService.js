@@ -122,7 +122,7 @@ class DrugService {
             storeId,
             name: row.name || row.drug_name || row.product_name,
             strength: row.strength || row.dosage,
-            form: row.form || row.dosage_form || 'Tablet',
+            form: row.form || row.dosage_form || 'Unknown',
             manufacturer: row.manufacturer || row.company,
             hsnCode: row.hsnCode || row.hsn_code || row.hsn,
             gstRate: parseFloat(row.gstRate || row.gst_rate || row.gst || 5),

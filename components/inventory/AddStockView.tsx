@@ -23,7 +23,7 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
         batchNumber: '',
         expiryDate: '',
         unit: 'Tablet',
-        tabletsPerStrip: 10,
+        unitsPerPack: 10,
         quantity: 0,
         mrp: 0,
         purchaseRate: 0,
@@ -71,7 +71,7 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                         ...prev,
                         location: latest.location || '',
                         unit: latest.receivedUnit || 'Tablet',
-                        tabletsPerStrip: latest.tabletsPerStrip || 10,
+                        unitsPerPack: latest.unitsPerPack || latest.tabletsPerStrip || 10,
                     }));
                 } else {
                     console.log('🟣 No batches found for drug:', drugId);
@@ -105,7 +105,7 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                     batchNumber: batch.batchNumber || '',
                     expiryDate: expiryFormatted,
                     unit: batch.receivedUnit || 'Tablet',
-                    tabletsPerStrip: batch.tabletsPerStrip || 10,
+                    unitsPerPack: batch.unitsPerPack || batch.tabletsPerStrip || 10,
                     quantity: 0, // User will enter additional quantity
                     mrp: Number(batch.mrp) || 0,
                     purchaseRate: Number(batch.purchasePrice || batch.purchaseRate) || 0,
@@ -169,7 +169,7 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
 
             // Calculate baseUnitQuantity
             const baseUnitQuantity = formData.unit === 'Strip'
-                ? formData.quantity * formData.tabletsPerStrip
+                ? formData.quantity * formData.unitsPerPack
                 : formData.quantity;
 
             if (mode === 'create') {
@@ -216,7 +216,7 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                     location: formData.location,
                     expiryDate: getExpiryISO(formData.expiryDate),
                     receivedUnit: formData.unit,
-                    tabletsPerStrip: formData.tabletsPerStrip,
+                    unitsPerPack: formData.unitsPerPack,
                     supplierId: selectedSupplier?.id,
                 });
 
@@ -443,8 +443,8 @@ export default function AddStockView({ drugId, drugName, onClose, onSuccess }: A
                             <input
                                 type="number"
                                 min="1"
-                                value={formData.tabletsPerStrip || ''}
-                                onChange={(e) => setFormData({ ...formData, tabletsPerStrip: Math.max(1, parseInt(e.target.value) || 1) })}
+                                value={formData.unitsPerPack || ''}
+                                onChange={(e) => setFormData({ ...formData, unitsPerPack: Math.max(1, parseInt(e.target.value) || 1) })}
                                 className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 transition-all text-sm"
                                 disabled={isSubmitting}
                             />

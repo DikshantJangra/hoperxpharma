@@ -28,8 +28,8 @@ export interface ScanProcessResponse {
     mrp: number;
     gstRate: number;
     location?: string;
-    tabletsPerStrip?: number;
-    hasPartialStrips: boolean;
+    unitsPerPack?: number;
+    hasPartialPacks: boolean;
 }
 
 export interface BulkLookupRequest {

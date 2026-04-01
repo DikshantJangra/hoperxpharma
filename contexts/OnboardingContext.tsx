@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { onboardingApi } from "@/lib/api/onboarding";
 
 export interface StoreIdentityData {
@@ -117,10 +117,10 @@ export interface IntegrationData {
 }
 
 export interface ImportData {
-    inventory: { uploaded: boolean; count: number; data?: any[] };
-    patients: { uploaded: boolean; count: number; data?: any[] };
-    suppliers: { uploaded: boolean; count: number; data?: any[] };
-    sales: { uploaded: boolean; count: number; data?: any[] };
+    inventory: { uploaded: boolean; count: number; data?: Record<string, unknown>[] };
+    patients: { uploaded: boolean; count: number; data?: Record<string, unknown>[] };
+    suppliers: { uploaded: boolean; count: number; data?: Record<string, unknown>[] };
+    sales: { uploaded: boolean; count: number; data?: Record<string, unknown>[] };
 }
 
 export interface OnboardingState {
@@ -166,6 +166,12 @@ interface OnboardingContextType {
     reloadData: () => Promise<void>;
     isModalOpen: boolean;
     setModalOpen: (isOpen: boolean) => void;
+    isSubmitting: boolean;
+    setIsSubmitting: (val: boolean) => void;
+    idempotencyKey: string | null;
+    setIdempotencyKey: (key: string | null) => void;
+    clearOnboardingData: () => void;
+    canNavigateToStep: (targetStep: number) => boolean;
 }
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -230,9 +236,11 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     const [error, setError] = useState<string | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
-    const [isIdempotent, setIsIdempotent] = useState(true); // Flag to skip sync-back saves
     const [last429Time, setLast429Time] = useState<number>(0);
     const [isModalOpen, setModalOpen] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
+    const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
 
     const loadProgress = useCallback(async () => {
         setIsLoading(true);
@@ -325,17 +333,26 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         }
 
         setIsSaving(true);
-        const timer = setTimeout(() => {
+        
+        // Clear any existing timer to prevent race conditions
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+        }
+        
+        saveTimerRef.current = setTimeout(() => {
             const payload = {
                 currentStep: state.currentStep,
                 completedSteps: state.completedSteps,
                 data: state.data,
-                isComplete: state.isComplete
+                isComplete: state.isComplete,
+                idempotencyKey: idempotencyKey || undefined
             };
 
             onboardingApi.saveProgress(payload).then(() => {
                 setLastSaved(new Date());
-                setError(null); // Clear any saving error on success
+                setError(null);
+                // Clear idempotency key after successful save
+                setIdempotencyKey(null);
             }).catch(err => {
                 console.warn("Failed to save onboarding progress:", err);
                 if (err.status === 429) {
@@ -349,8 +366,14 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
             });
         }, 2000); // 2s debounce
 
-        return () => clearTimeout(timer);
-    }, [state, isLoading, isDataLoaded, last429Time]);
+        // Cleanup on unmount or state change
+        return () => {
+            if (saveTimerRef.current) {
+                clearTimeout(saveTimerRef.current);
+                saveTimerRef.current = null;
+            }
+        };
+    }, [state, isLoading, isDataLoaded, last429Time, idempotencyKey]);
 
     const updateStoreIdentity = useCallback((data: Partial<StoreIdentityData>) => {
         setState(prev => ({
@@ -476,14 +499,56 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const completeOnboarding = useCallback(() => {
+        // Clear the save timer to prevent any pending saves after completion
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+        }
         setState(prev => ({ ...prev, isComplete: true }));
-        // Progress is automatically saved to API via useEffect
     }, []);
 
     const resetOnboarding = useCallback(() => {
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+        }
         setState(initialState);
-        // Progress is automatically saved to API via useEffect
     }, []);
+
+    const clearOnboardingData = useCallback(() => {
+        // Clear pending saves first
+        if (saveTimerRef.current) {
+            clearTimeout(saveTimerRef.current);
+            saveTimerRef.current = null;
+        }
+        // Reset to initial state but keep mode and isComplete (to prevent looping)
+        setState(prev => ({
+            ...initialState,
+            mode: prev.mode,
+            isComplete: prev.isComplete
+        }));
+    }, []);
+
+    // Validate step navigation - ensures user can't skip ahead without completing prior steps
+    const canNavigateToStep = useCallback((targetStep: number): boolean => {
+        const requiredStepsForStep: Record<number, number[]> = {
+            2: [1],  // Step 2 requires step 1
+            3: [1, 2],
+            4: [1, 2, 3],
+            5: [1, 2, 3, 4],
+            6: [1, 2, 3, 4, 5],
+            7: [1, 2, 3, 4, 5, 6],
+            8: [1, 2, 3, 4, 5, 6, 7],
+            9: [1, 2, 3, 4, 5, 6, 7, 8],
+            10: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        };
+
+        const required = requiredStepsForStep[targetStep];
+        if (!required) return true;
+
+        // Check if all required steps are completed
+        return required.every(step => state.completedSteps.includes(step));
+    }, [state.completedSteps]);
 
     const setMode = useCallback(async (mode: 'REAL' | 'DEMO', businessType?: string) => {
         try {
@@ -540,7 +605,13 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
                 error,
                 reloadData: loadProgress,
                 isModalOpen,
-                setModalOpen
+                setModalOpen,
+                isSubmitting,
+                setIsSubmitting,
+                idempotencyKey,
+                setIdempotencyKey,
+                clearOnboardingData,
+                canNavigateToStep
             }}
         >
             {children}
