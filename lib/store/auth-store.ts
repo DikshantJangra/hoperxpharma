@@ -175,6 +175,12 @@ export const useAuthStore = create<AuthState>()(
                             console.log('Auth check failed - session invalid');
                             tokenManager.clearTokens();
                             authApi.clearLoggedInCookie();
+                            
+                            // Clear persisted state immediately
+                            if (typeof window !== 'undefined') {
+                                localStorage.removeItem('auth-storage');
+                            }
+                            
                             set({ isAuthenticated: false, user: null, primaryStore: null, hasStore: false, permissions: [], isLoading: false });
                             return;
                         }
