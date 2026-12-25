@@ -95,10 +95,11 @@ class AuthService {
 
         logger.info(`New user registered: ${user.email} (role: ${effectiveRole}, employeeId: ${user.employeeId}, firstUser: ${isFirstUser})`);
 
-        // Return clean user object with role
+        // Return clean user object with role (never expose sensitive hashes)
+        const { passwordHash: _passwordHash, pinHash: _pinHash, approvalPin: _approvalPin, ...userWithoutSecrets } = JSON.parse(JSON.stringify(user));
         return {
             user: {
-                ...JSON.parse(JSON.stringify(user)),
+                ...userWithoutSecrets,
                 role: effectiveRole
             },
             ...tokens,
@@ -241,6 +242,86 @@ class AuthService {
                 throw ApiError.unauthorized(MESSAGES.AUTH.TOKEN_INVALID);
             }
         }
+    }
+
+    /**
+     * Instant Demo Login - creates an isolated verified demo user + demo store with seeded data
+     * No email verification or onboarding wizard required.
+     */
+    async demoLogin() {
+        const prisma = require('../../db/prisma');
+        const demoDataService = require('../onboarding/demoDataService');
+        const permissionService = require('../permissionService');
+
+        const uniqueSuffix = crypto.randomBytes(6).toString('hex');
+        const demoEmail = `demo-${uniqueSuffix}@demo.hoperx.local`;
+        const demoPhone = `9${Math.floor(100000000 + Math.random() * 899999999)}`;
+        const passwordHash = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
+        const employeeId = await userRepository.generateNextEmployeeId();
+
+        const user = await prisma.user.create({
+            data: {
+                email: demoEmail,
+                phoneNumber: demoPhone,
+                passwordHash,
+                firstName: 'Demo',
+                lastName: 'Pharmacist',
+                role: 'ADMIN',
+                isActive: true,
+                isEmailVerified: true,
+                employeeId,
+            },
+        });
+
+        // Create seeded demo store (without activating any subscription)
+        const store = await demoDataService.createDemoStore(user.id, 'Retail Pharmacy');
+
+        // Mark onboarding complete so user goes straight to dashboard
+        await prisma.onboardingProgress.create({
+            data: {
+                userId: user.id,
+                currentStep: 10,
+                completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                data: { mode: 'DEMO', businessType: 'Retail Pharmacy' },
+                isComplete: true,
+                mode: 'DEMO',
+            },
+        });
+
+        // Assign built-in ADMIN RBAC role if available
+        try {
+            const roleRecord = await prisma.role.findFirst({
+                where: { name: 'ADMIN', builtIn: true },
+            });
+            if (roleRecord) {
+                await prisma.userRoleAssignment.create({
+                    data: {
+                        userId: user.id,
+                        roleId: roleRecord.id,
+                        storeId: store.id,
+                    },
+                });
+            }
+        } catch (rbacError) {
+            logger.warn(`Demo login RBAC assignment skipped: ${rbacError.message}`);
+        }
+
+        const effectiveRole = 'ADMIN';
+        const tokens = generateTokens(user.id, effectiveRole);
+        const permissions = await permissionService.getUserPermissions(user.id).catch(() => []);
+
+        logger.info(`Instant Demo session created: ${user.email} (store: ${store.id})`);
+
+        const { passwordHash: _passwordHash, pinHash: _pinHash, approvalPin: _approvalPin, ...userWithoutSecrets } = user;
+
+        return {
+            user: {
+                ...userWithoutSecrets,
+                role: effectiveRole,
+            },
+            permissions,
+            ...tokens,
+        };
     }
 
     /**

@@ -3,9 +3,7 @@
 import React, { useState } from 'react';
 import { toast } from "sonner";
 import { MdOutlineMailLock } from 'react-icons/md';
-import { toast } from "sonner";
 import { apiClient } from '@/lib/api/client';
-import { toast } from "sonner";
 
 interface EmailLinkFormProps {
     mode: 'login' | 'signup';

@@ -8,6 +8,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/unit/*.test.ts",
+    "test:unit": "tsx --test tests/unit/*.test.ts",
+    "test:backend": "npm --prefix backend test -- --runInBand --forceExit",
+    "typecheck:backend": "npm --prefix backend run type-check",
+    "check": "npm run typecheck && npm run lint && npm test && npm run typecheck:backend && npm run test:backend",
     "seed:medicines": "node backend/prisma/seeds/medicineMasterSeeder.js",
     "build:medicine-index": "tsx scripts/buildMedicineIndex.ts",
     "generate:client": "prisma generate --schema=./backend/prisma/schema.prisma"

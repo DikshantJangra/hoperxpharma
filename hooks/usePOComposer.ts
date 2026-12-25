@@ -173,14 +173,22 @@ export function usePOComposer(storeId: string) {
     }
   }, []);
 
+  const getAuthHeaders = () => {
+    const token = tokenManager.getAccessToken();
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    return headers;
+  };
+
   const validate = useCallback(async (): Promise<boolean> => {
     try {
       const response = await fetch(`${getApiBaseUrl()}/purchase-orders/validate`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenManager.getAccessToken()}`
-        },
+        headers: getAuthHeaders(),
         credentials: 'include',
         body: JSON.stringify(po)
       });
@@ -190,8 +198,9 @@ export function usePOComposer(storeId: string) {
       }
 
       const result = await response.json();
-      setValidationResult(result.data || result);
-      return result.data?.valid || result.valid || true;
+      const validation = result.data || result;
+      setValidationResult(validation);
+      return Boolean(validation?.valid);
     } catch (error) {
       console.error('Validation failed:', error);
       return false;
@@ -248,16 +257,13 @@ export function usePOComposer(storeId: string) {
 
       const response = await fetch(url, {
         method,
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenManager.getAccessToken()}`
-        },
+        headers: getAuthHeaders(),
         credentials: 'include',
         body: JSON.stringify(payload)
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
         // Backend wraps errors as { error: { code, message, details } }
         const errorObj = errorData.error || {};
         const errorMessage = errorObj.message || errorData.message || 'Failed to save draft';
@@ -295,16 +301,15 @@ export function usePOComposer(storeId: string) {
     try {
       const response = await fetch(`${getApiBaseUrl()}/purchase-orders/${po.poId}/request-approval`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenManager.getAccessToken()}`
-        },
+        headers: getAuthHeaders(),
         credentials: 'include',
         body: JSON.stringify({ approvers, note })
       });
 
       if (!response.ok) {
-        throw new Error('Failed to request approval');
+        const errorData = await response.json().catch(() => ({}));
+        const message = errorData?.error?.message || errorData?.message || 'Failed to request approval';
+        throw new Error(message);
       }
 
       return await response.json();
@@ -321,17 +326,14 @@ export function usePOComposer(storeId: string) {
     try {
       const response = await fetch(`${getApiBaseUrl()}/purchase-orders/${idToUse}/send`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${tokenManager.getAccessToken()}`
-        },
+        headers: getAuthHeaders(),
         credentials: 'include',
         body: JSON.stringify({ ...sendRequest, sendAsPdf: true })
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
-        const errorMessage = errorData.message || errorData.error || 'Failed to send PO';
+        const errorData = await response.json().catch(() => ({}));
+        const errorMessage = errorData?.error?.message || errorData.message || (typeof errorData.error === 'string' ? errorData.error : '') || 'Failed to send PO';
         const errors = errorData.errors || [];
         const fullMessage = errors.length > 0
           ? `${errorMessage}\n${errors.join('\n')}`

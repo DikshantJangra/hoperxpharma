@@ -20,6 +20,11 @@ npm run dev:https              # Start with HTTPS
 npm run build                  # Build Next.js app
 npm run start                  # Run production server
 npm run lint                   # Run ESLint
+npm run typecheck              # Run frontend TypeScript check
+npm run test                   # Run frontend/shared unit tests (tests/unit/*.test.ts)
+npm run test:backend           # Run backend Jest suite
+npm run typecheck:backend      # Run backend TypeScript check
+npm run check                  # Run all typechecks, lint, frontend unit tests, and backend tests
 npm run seed:medicines         # Seed medicine master data
 npm run generate:client        # Generate Prisma client
 ```
@@ -181,7 +186,7 @@ hoperxpharma/
 ├── public/                 # Static assets
 ├── scripts/                # Maintained project and data utilities
 ├── src/                    # Legacy JavaScript components and services
-├── tests/                  # frontend E2E and load checks
+├── tests/                  # Unit, E2E, load, and manual checks
 ├── types/                  # Shared TypeScript declarations
 └── utils/                  # Shared utility modules
 ```

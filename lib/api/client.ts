@@ -255,7 +255,7 @@ async function baseFetch(
     const hasToken = !!tokenManager.getAccessToken();
     const hasLoggedInCookie = typeof document !== 'undefined' && document.cookie.includes('logged_in=true');
 
-    const publicAuthEndpoints = ['/auth/login', '/auth/signup', '/auth/refresh', '/auth/verify'];
+    const publicAuthEndpoints = ['/auth/login', '/auth/signup', '/auth/demo-login', '/auth/refresh', '/auth/verify'];
     const isPublicAuth = publicAuthEndpoints.some(e => endpoint.includes(e));
 
     const shouldRefresh = !isPublicAuth && (hasToken || hasLoggedInCookie);
@@ -427,7 +427,7 @@ async function baseFetch(
  * API client with automatic token refresh
  */
 export const apiClient = {
-    async get(endpoint: string, options?: RequestInit & { params?: Record<string, any>; responseType?: 'json' | 'blob'; timeout?: number }) {
+    async get<T = any>(endpoint: string, options?: RequestInit & { params?: Record<string, any>; responseType?: 'json' | 'blob'; timeout?: number }): Promise<T> {
         let url = endpoint;
 
         // Append query parameters if provided
@@ -447,7 +447,7 @@ export const apiClient = {
         return baseFetch(url, { ...options, method: 'GET' });
     },
 
-    async post(endpoint: string, data?: any, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }) {
+    async post<T = any>(endpoint: string, data?: any, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }): Promise<T> {
         return baseFetch(endpoint, {
             ...options,
             method: 'POST',
@@ -455,7 +455,7 @@ export const apiClient = {
         });
     },
 
-    async put(endpoint: string, data?: any, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }) {
+    async put<T = any>(endpoint: string, data?: any, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }): Promise<T> {
         return baseFetch(endpoint, {
             ...options,
             method: 'PUT',
@@ -463,7 +463,7 @@ export const apiClient = {
         });
     },
 
-    async patch(endpoint: string, data?: any, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }) {
+    async patch<T = any>(endpoint: string, data?: any, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }): Promise<T> {
         return baseFetch(endpoint, {
             ...options,
             method: 'PATCH',
@@ -471,8 +471,13 @@ export const apiClient = {
         });
     },
 
-    async delete(endpoint: string, options?: RequestInit & { responseType?: 'json' | 'blob'; timeout?: number }) {
-        return baseFetch(endpoint, { ...options, method: 'DELETE' });
+    async delete<T = any>(endpoint: string, options?: RequestInit & { data?: any; responseType?: 'json' | 'blob'; timeout?: number }): Promise<T> {
+        const { data, ...rest } = options || {};
+        return baseFetch(endpoint, {
+            ...rest,
+            method: 'DELETE',
+            body: data !== undefined ? JSON.stringify(data) : rest.body,
+        });
     },
 };
 

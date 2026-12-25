@@ -360,13 +360,17 @@ class PatientRepository {
      */
     async create(patientData) {
         const patient = await prisma.patient.create({
-            data: patientData,
+            data: {
+                ...patientData,
+                lastName: patientData.lastName ?? '',
+            },
         });
 
         return {
             ...patient,
             walletBalance: 0,
-            currentBalance: Number(patient.currentBalance || 0)
+            currentBalance: Number(patient.currentBalance || 0),
+            creditLimit: Number(patient.creditLimit || 0),
         };
     }
 
@@ -393,6 +397,7 @@ class PatientRepository {
         return {
             ...patient,
             currentBalance: Number(patient.currentBalance || 0),
+            creditLimit: Number(patient.creditLimit || 0),
             walletBalance: Number(walletAgg._sum.balance || 0)
         };
     }
@@ -464,16 +469,22 @@ class PatientRepository {
     async getPatientStats(storeId) {
         const result = await prisma.$queryRaw`
       SELECT 
-        COUNT(*) as "totalPatients",
-        COUNT(CASE WHEN "createdAt" >= NOW() - INTERVAL '30 days' THEN 1 END) as "newPatientsThisMonth",
-        COUNT(CASE WHEN UPPER("gender") = 'MALE' THEN 1 END) as "maleCount",
-        COUNT(CASE WHEN UPPER("gender") = 'FEMALE' THEN 1 END) as "femaleCount"
+        COUNT(*)::int as "totalPatients",
+        COUNT(CASE WHEN "createdAt" >= NOW() - INTERVAL '30 days' THEN 1 END)::int as "newPatientsThisMonth",
+        COUNT(CASE WHEN UPPER("gender") = 'MALE' THEN 1 END)::int as "maleCount",
+        COUNT(CASE WHEN UPPER("gender") = 'FEMALE' THEN 1 END)::int as "femaleCount"
       FROM "Patient"
       WHERE "storeId" = ${storeId}
         AND "deletedAt" IS NULL
     `;
 
-        return result[0];
+        const stats = result[0] || {};
+        return {
+            totalPatients: Number(stats.totalPatients || 0),
+            newPatientsThisMonth: Number(stats.newPatientsThisMonth || 0),
+            maleCount: Number(stats.maleCount || 0),
+            femaleCount: Number(stats.femaleCount || 0),
+        };
     }
 
     /**

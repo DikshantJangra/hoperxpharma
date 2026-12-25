@@ -30,12 +30,12 @@ describe('Confidence Scoring Property Tests', () => {
         fc.array(
           fc.record({
             name: fc.string({ minLength: 1 }),
-            strengthValue: fc.option(fc.float({ min: 1, max: 1000 }), { nil: null }),
+            strengthValue: fc.option(fc.float({ min: 1, max: 1000, noNaN: true }), { nil: null }),
             strengthUnit: fc.option(fc.constantFrom('mg', 'g', 'ml'), { nil: null })
           }),
           { minLength: 1, maxLength: 5 }
         ),
-        fc.float({ min: 0, max: 59 }), // OCR confidence below 60%
+        fc.float({ min: 0, max: 59, noNaN: true }), // OCR confidence below 60%
         (components, ocrConfidence) => {
           // Act: Apply OCR confidence threshold
           const flaggedComponents = components.map(comp => ({
@@ -57,7 +57,7 @@ describe('Confidence Scoring Property Tests', () => {
     fc.assert(
       fc.property(
         fc.string({ minLength: 1 }),
-        fc.float({ min: 0.1, max: 1000 }),
+        fc.float({ min: Math.fround(0.1), max: Math.fround(1000), noNaN: true }),
         fc.constantFrom('mg', 'g', 'ml', 'mcg'),
         (name, strength, unit) => {
           // Arrange: Component with all fields
@@ -83,7 +83,7 @@ describe('Confidence Scoring Property Tests', () => {
       fc.property(
         fc.string({ minLength: 1 }),
         fc.oneof(
-          fc.record({ strengthValue: fc.float({ min: 1, max: 1000 }), strengthUnit: fc.constant(null) }),
+          fc.record({ strengthValue: fc.float({ min: 1, max: 1000, noNaN: true }), strengthUnit: fc.constant(null) }),
           fc.record({ strengthValue: fc.constant(null), strengthUnit: fc.constantFrom('mg', 'g') })
         ),
         (name, partial) => {
@@ -110,7 +110,7 @@ describe('Confidence Scoring Property Tests', () => {
         fc.oneof(
           fc.record({ name: fc.string({ minLength: 1 }), strengthValue: fc.constant(null), strengthUnit: fc.constant(null) }),
           fc.record({ name: fc.constant(''), strengthValue: fc.constant(null), strengthUnit: fc.constant(null) }),
-          fc.record({ name: fc.constant(null), strengthValue: fc.float({ min: 1 }), strengthUnit: fc.constant('mg') })
+          fc.record({ name: fc.constant(null), strengthValue: fc.float({ min: 1, max: 1000, noNaN: true }), strengthUnit: fc.constant('mg') })
         ),
         (component) => {
           // Act
@@ -129,7 +129,7 @@ describe('Confidence Scoring Property Tests', () => {
       fc.property(
         fc.record({
           name: fc.option(fc.string({ minLength: 1 }), { nil: null }),
-          strengthValue: fc.option(fc.float({ min: 1, max: 1000 }), { nil: null }),
+          strengthValue: fc.option(fc.float({ min: 1, max: 1000, noNaN: true }), { nil: null }),
           strengthUnit: fc.option(fc.constantFrom('mg', 'g', 'ml'), { nil: null })
         }),
         (component) => {

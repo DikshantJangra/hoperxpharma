@@ -7,7 +7,7 @@ const poTemplateService = require('../../services/purchaseOrders/poTemplateServi
  * Get all templates for a store
  */
 const getTemplates = asyncHandler(async (req, res) => {
-    const { storeId } = req.user;
+    const storeId = req.storeId;
     const { isActive, limit } = req.query;
 
     const templates = await poTemplateService.getTemplates(storeId, {
@@ -24,7 +24,7 @@ const getTemplates = asyncHandler(async (req, res) => {
  */
 const getTemplateById = asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { storeId } = req.user;
+    const storeId = req.storeId;
 
     const template = await poTemplateService.getTemplateById(id, storeId);
 
@@ -36,11 +36,12 @@ const getTemplateById = asyncHandler(async (req, res) => {
  * Create new template
  */
 const createTemplate = asyncHandler(async (req, res) => {
-    const { storeId, userId } = req.user;
+    const storeId = req.storeId;
+    const userId = req.user.id;
 
     const template = await poTemplateService.createTemplate(storeId, req.body, userId);
 
-    const response = ApiResponse.success(template, 'Template created successfully', 201);
+    const response = ApiResponse.created(template, 'Template created successfully');
     res.status(response.statusCode).json(response);
 });
 
@@ -49,7 +50,8 @@ const createTemplate = asyncHandler(async (req, res) => {
  */
 const updateTemplate = asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { storeId, userId } = req.user;
+    const storeId = req.storeId;
+    const userId = req.user.id;
 
     const template = await poTemplateService.updateTemplate(id, storeId, req.body, userId);
 
@@ -62,7 +64,7 @@ const updateTemplate = asyncHandler(async (req, res) => {
  */
 const deleteTemplate = asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { storeId } = req.user;
+    const storeId = req.storeId;
 
     await poTemplateService.deleteTemplate(id, storeId);
 
@@ -75,7 +77,7 @@ const deleteTemplate = asyncHandler(async (req, res) => {
  */
 const loadTemplate = asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { storeId } = req.user;
+    const storeId = req.storeId;
 
     const templateData = await poTemplateService.loadTemplate(id, storeId);
 
@@ -88,11 +90,12 @@ const loadTemplate = asyncHandler(async (req, res) => {
  */
 const duplicateTemplate = asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const { storeId, userId } = req.user;
+    const storeId = req.storeId;
+    const userId = req.user.id;
 
     const duplicate = await poTemplateService.duplicateTemplate(id, storeId, userId);
 
-    const response = ApiResponse.success(duplicate, 'Template duplicated successfully', 201);
+    const response = ApiResponse.created(duplicate, 'Template duplicated successfully');
     res.status(response.statusCode).json(response);
 });
 

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { Search, Package, Clock, User } from 'react-icons/fi';
+import { FiSearch as Search, FiPackage as Package, FiClock as Clock, FiUser as User } from 'react-icons/fi';
 import { toast } from 'sonner';
 import { baseFetch } from '@/lib/api-client';
 

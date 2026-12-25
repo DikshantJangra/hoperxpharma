@@ -1,276 +1,362 @@
 /**
- * End-to-End Tests - Complete Workflow
- * Tests full business workflows from start to finish
+ * End-to-End HTTP Workflow Tests
+ * Boots the real Express application (middleware stack, router, validation, errorHandler)
+ * with mocked persistence boundaries so every suite runs fast and deterministically without Postgres.
  */
 
-const request = require('supertest');
+// Ensure required environment variables exist before importing src/app (validateEnv runs at import)
+process.env.NODE_ENV = 'test';
+process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgresql://test:test@localhost:5432/testdb';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-jwt-secret-key-minimum-32-chars-long';
+process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'test-jwt-refresh-secret-min-32-chars-long';
+process.env.GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'test-google-client-id';
+process.env.GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || 'test-google-client-secret';
+process.env.API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:8000';
+process.env.ENABLE_WORKERS = 'false';
+
+jest.mock('../../src/services/auth/tokenService', () => ({
+    generateAccessToken: jest.fn(() => 'mock-access-token'),
+    generateRefreshToken: jest.fn(() => 'mock-refresh-token'),
+    generateTokens: jest.fn(() => ({ accessToken: 'mock-access-token', refreshToken: 'mock-refresh-token' })),
+    verifyAccessToken: jest.fn((token) => {
+        if (token === 'valid-pharmacist-token') return { userId: 'user-pharm-1', role: 'PHARMACIST' };
+        if (token === 'valid-admin-token') return { userId: 'user-admin-1', role: 'ADMIN' };
+        const err = new Error('invalid token');
+        err.name = 'JsonWebTokenError';
+        throw err;
+    }),
+    verifyRefreshToken: jest.fn(() => ({ userId: 'user-pharm-1' })),
+}));
+
+const mockUserWithStores = (userId) => ({
+    id: userId,
+    email: userId === 'user-admin-1' ? 'admin@hoperx.test' : 'pharm@hoperx.test',
+    role: userId === 'user-admin-1' ? 'ADMIN' : 'PHARMACIST',
+    isActive: true,
+    storeUsers: [{
+        isPrimary: true,
+        store: {
+            id: 'cm12345678901234567890123',
+            name: 'HopeRx Main',
+            businessType: 'Retail Pharmacy',
+            subscription: { status: 'ACTIVE' },
+        },
+    }],
+    userRoles: [{
+        storeId: 'cm12345678901234567890123',
+        role: { name: userId === 'user-admin-1' ? 'ADMIN' : 'PHARMACIST' },
+    }],
+});
+
+jest.mock('../../src/repositories/userRepository', () => ({
+    getUserWithStores: jest.fn(async (id) => mockUserWithStores(id)),
+    findById: jest.fn(async (id) => mockUserWithStores(id)),
+}));
+
+jest.mock('../../src/middlewares/activityLogger', () => ({
+    activityLogger: (req, res, next) => next(),
+}));
+
+jest.mock('../../src/middlewares/auditLogger', () => ({
+    logActivity: () => (req, res, next) => next(),
+}));
+
+jest.mock('../../src/middlewares/sessionTimeout', () => ({
+    sessionTimeout: (req, res, next) => next(),
+}));
+
+jest.mock('../../src/services/inventory/inventoryService', () => ({
+    searchDrugsForPOS: jest.fn(),
+    getBatchById: jest.fn(),
+    adjustStock: jest.fn(),
+}));
+
+jest.mock('../../src/services/sales/saleService', () => ({
+    createSale: jest.fn(),
+    createQuickSale: jest.fn(),
+    getSales: jest.fn(),
+    getSaleById: jest.fn(),
+}));
+
+jest.mock('../../src/services/prescriptions/prescriptionService', () => ({
+    createPrescription: jest.fn(),
+    verifyPrescription: jest.fn(),
+}));
+
+jest.mock('../../src/services/grn/grnService', () => ({
+    initializeGRN: jest.fn(),
+    completeGRN: jest.fn(),
+}));
+
 const app = require('../../src/app');
-const prisma = require('../../src/db/prisma');
+const inventoryService = require('../../src/services/inventory/inventoryService');
+const saleService = require('../../src/services/sales/saleService');
+const prescriptionService = require('../../src/services/prescriptions/prescriptionService');
+const grnService = require('../../src/services/grn/grnService');
+const ApiError = require('../../src/utils/ApiError');
 
-describe('E2E: Complete Sale Workflow', () => {
-    let authToken;
-    let storeId;
-    let drugId;
-    let batchId;
+const STORE_ID = 'cm12345678901234567890123';
+let server;
+let baseUrl;
 
-    beforeAll(async () => {
-        // Setup: Create test data
-        // Note: In real scenario, use test database
+beforeAll(async () => {
+    server = app.listen(0, '127.0.0.1');
+    await new Promise((resolve) => server.once('listening', resolve));
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterAll(async () => {
+    if (server) {
+        await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    }
+});
+
+beforeEach(() => {
+    jest.clearAllMocks();
+});
+
+async function apiFetch(path, { method = 'GET', token, body, headers = {} } = {}) {
+    const response = await fetch(`${baseUrl}${path}`, {
+        method,
+        headers: {
+            ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+            ...headers,
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
 
-    afterAll(async () => {
-        // Cleanup
-        await prisma.$disconnect();
+    const contentType = response.headers.get('content-type') || '';
+    const parsed = contentType.includes('application/json') ? await response.json() : await response.text();
+    return { status: response.status, headers: response.headers, body: parsed };
+}
+
+describe('E2E: Security, Routing & Error Middleware Stack', () => {
+    test('root endpoint sets Helmet security headers and returns API metadata', async () => {
+        const res = await apiFetch('/');
+        expect(res.status).toBe(200);
+        expect(res.body.success).toBe(true);
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(res.headers.get('x-frame-options')).toBe('DENY');
     });
 
-    describe('Walk-in Sale Flow', () => {
-        test('should complete full walk-in sale workflow', async () => {
-            // 1. Search for drug
-            const searchResponse = await request(app)
-                .get('/api/v1/inventory/drugs/search')
-                .query({ q: 'Paracetamol', storeId })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(searchResponse.status).toBe(200);
-            expect(searchResponse.body.length).toBeGreaterThan(0);
-
-            // 2. Check stock availability
-            const drug = searchResponse.body[0];
-            expect(drug.totalStock).toBeGreaterThan(0);
-
-            // 3. Allocate stock
-            const allocationResponse = await request(app)
-                .post('/api/v1/inventory/allocate')
-                .send({
-                    storeId,
-                    drugId: drug.id,
-                    quantity: 10
-                })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(allocationResponse.status).toBe(200);
-            const allocations = allocationResponse.body;
-            expect(allocations.length).toBeGreaterThan(0);
-
-            // 4. Create sale
-            const saleResponse = await request(app)
-                .post('/api/v1/sales/quick')
-                .send({
-                    storeId,
-                    items: [{
-                        drugId: drug.id,
-                        batchId: allocations[0].batch.id,
-                        quantity: 10,
-                        price: drug.mrp,
-                        gstRate: drug.gstRate
-                    }],
-                    payments: [{
-                        method: 'CASH',
-                        amount: 56 // Calculated total
-                    }]
-                })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(saleResponse.status).toBe(201);
-            expect(saleResponse.body).toHaveProperty('invoiceNumber');
-            expect(saleResponse.body.status).toBe('COMPLETED');
-
-            // 5. Verify stock deduction
-            const stockCheckResponse = await request(app)
-                .get(`/api/v1/inventory/batches/${allocations[0].batch.id}`)
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(stockCheckResponse.body.quantity.value)
-                .toBe(allocations[0].batch.quantity.value - 10);
-
-            // 6. Verify stock movement created
-            const movementsResponse = await request(app)
-                .get('/api/v1/inventory/movements')
-                .query({ batchId: allocations[0].batch.id })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            const saleMovement = movementsResponse.body.find(
-                m => m.movementType === 'OUT' && m.signedQuantity === -10
-            );
-            expect(saleMovement).toBeDefined();
+    test('blocks SQL injection payloads before hitting controllers', async () => {
+        const res = await apiFetch(`/api/v1/inventory/pos/search?q=${encodeURIComponent("paracetamol' OR 1=1 --")}`, {
+            token: 'valid-pharmacist-token',
         });
+        expect(res.status).toBe(400);
+        expect(res.body.error).toBe('INVALID_INPUT');
     });
 
-    describe('Prescription Workflow', () => {
-        test('should complete prescription to sale workflow', async () => {
-            // 1. Create prescription
-            const prescriptionResponse = await request(app)
-                .post('/api/v1/prescriptions')
-                .send({
-                    patientId: 'patient-123',
-                    doctorId: 'doctor-456',
-                    items: [{
-                        drugId,
-                        dosage: '500mg',
-                        frequency: 'TID',
-                        duration: '7 days',
-                        quantity: 21
-                    }]
-                })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(prescriptionResponse.status).toBe(201);
-            const prescription = prescriptionResponse.body;
-            expect(prescription.status).toBe('DRAFT');
-
-            // 2. Verify prescription
-            const verifyResponse = await request(app)
-                .post(`/api/v1/prescriptions/${prescription.id}/verify`)
-                .send({ userId: 'pharmacist-123' })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(verifyResponse.status).toBe(200);
-            expect(verifyResponse.body.status).toBe('VERIFIED');
-
-            // 3. Activate prescription
-            const activateResponse = await request(app)
-                .post(`/api/v1/prescriptions/${prescription.id}/activate`)
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(activateResponse.status).toBe(200);
-            expect(activateResponse.body.status).toBe('ACTIVE');
-            expect(activateResponse.body.canBeDispensed).toBe(true);
-
-            // 4. Create sale from prescription
-            const saleResponse = await request(app)
-                .post('/api/v1/sales/from-prescription')
-                .send({
-                    prescriptionId: prescription.id,
-                    storeId,
-                    payments: [{
-                        method: 'CASH',
-                        amount: 105 // Calculated
-                    }]
-                })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(saleResponse.status).toBe(201);
-            expect(saleResponse.body.prescriptionId).toBe(prescription.id);
-            expect(saleResponse.body.items).toHaveLength(1);
-            expect(saleResponse.body.items[0]).toHaveProperty('dosage');
-        });
+    test('rejects unauthenticated requests to protected routes with 401', async () => {
+        const res = await apiFetch('/api/v1/sales');
+        expect(res.status).toBe(401);
+        expect(res.body.error).toBeDefined();
     });
 
-    describe('GRN to Sale Workflow', () => {
-        test('should complete GRN receipt and subsequent sale', async () => {
-            // 1. Create GRN
-            const grnResponse = await request(app)
-                .post('/api/v1/grn')
-                .send({
-                    poId: 'po-123',
-                    storeId,
-                    items: [{
-                        drugId,
-                        batchNumber: 'B-NEW-001',
-                        receivedQty: 100,
-                        freeQty: 10,
-                        unitPrice: 5,
-                        mrp: 10,
-                        expiryDate: '2025-12-31'
-                    }]
-                })
-                .set('Authorization', `Bearer ${authToken}`);
+    test('returns standardized 404 JSON for unknown routes', async () => {
+        const res = await apiFetch('/api/v1/does-not-exist-xyz');
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('NOT_FOUND');
+    });
 
-            expect(grnResponse.status).toBe(201);
-            const grn = grnResponse.body;
+    test('restricts /api/v1/health/detailed to authenticated ADMIN users', async () => {
+        const unauthRes = await apiFetch('/api/v1/health/detailed');
+        expect(unauthRes.status).toBe(401);
 
-            // 2. Complete GRN
-            const completeResponse = await request(app)
-                .post(`/api/v1/grn/${grn.id}/complete`)
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(completeResponse.status).toBe(200);
-            expect(completeResponse.body.status).toBe('COMPLETED');
-
-            // 3. Verify batch created
-            const batchesResponse = await request(app)
-                .get('/api/v1/inventory/batches')
-                .query({ drugId, batchNumber: 'B-NEW-001' })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(batchesResponse.body.length).toBeGreaterThan(0);
-            const newBatch = batchesResponse.body[0];
-            expect(newBatch.quantity.value).toBe(110); // 100 + 10 free
-
-            // 4. Sell from new batch
-            const sale Response = await request(app)
-                .post('/api/v1/sales/quick')
-                .send({
-                    storeId,
-                    items: [{
-                        drugId,
-                        batchId: newBatch.id,
-                        quantity: 10,
-                        price: newBatch.sellingPrice.amount,
-                        gstRate: 12
-                    }],
-                    payments: [{ method: 'CASH', amount: 112 }]
-                })
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(saleResponse.status).toBe(201);
-
-            // 5. Verify stock reduced
-            const updatedBatch = await request(app)
-                .get(`/api/v1/inventory/batches/${newBatch.id}`)
-                .set('Authorization', `Bearer ${authToken}`);
-
-            expect(updatedBatch.body.quantity.value).toBe(100);
+        const pharmRes = await apiFetch('/api/v1/health/detailed', {
+            token: 'valid-pharmacist-token',
         });
+        expect(pharmRes.status).toBe(403);
     });
 });
 
-describe('E2E: Domain Events', () => {
-    test('should emit and handle domain events', async () => {
-        // Test that domain events are properly emitted and handled
-        // This would require event listener mocks or test event bus
-    });
-});
+describe('E2E: Walk-in Sale HTTP Workflow', () => {
+    test('completes POS search -> create sale -> fetch sale HTTP flow', async () => {
+        inventoryService.searchDrugsForPOS.mockResolvedValue([
+            {
+                id: 'drug-para-1',
+                name: 'Paracetamol 500mg',
+                totalStock: 100,
+                batches: [{ id: 'batch-1', baseUnitQuantity: 100, mrp: 56 }],
+            },
+        ]);
 
-describe('E2E: Error Scenarios', () => {
-    test('should handle insufficient stock gracefully', async () => {
-        const response = await request(app)
-            .post('/api/v1/sales/quick')
-            .send({
-                storeId: 'store1',
+        saleService.createQuickSale.mockResolvedValue({
+            id: 'sale-1',
+            invoiceNumber: 'INV-202604-0001',
+            status: 'COMPLETED',
+            total: 56,
+            storeId: STORE_ID,
+            items: [{ drugId: 'drug-para-1', batchId: 'batch-1', quantity: 10, lineTotal: 56 }],
+            paymentSplits: [{ paymentMethod: 'CASH', amount: 56 }],
+        });
+
+        saleService.getSaleById.mockResolvedValue({
+            id: 'sale-1',
+            invoiceNumber: 'INV-202604-0001',
+            status: 'COMPLETED',
+            storeId: STORE_ID,
+        });
+
+        const searchRes = await apiFetch('/api/v1/inventory/pos/search?search=Paracetamol', {
+            token: 'valid-pharmacist-token',
+        });
+        expect(searchRes.status).toBe(200);
+        expect(searchRes.body.data).toHaveLength(1);
+
+        const createRes = await apiFetch('/api/v1/sales', {
+            method: 'POST',
+            token: 'valid-pharmacist-token',
+            body: {
                 items: [{
-                    drugId: 'drug1',
-                    batchId: 'batch1',
-                    quantity: 1000000, // More than available
-                    price: 10,
-                    gstRate: 12
+                    drugId: 'drug-para-1',
+                    batchId: 'batch-1',
+                    quantity: 10,
+                    mrp: 5.6,
+                    discount: 0,
+                    gstRate: 12,
+                    lineTotal: 56,
                 }],
-                payments: [{ method: 'CASH', amount: 1000 }]
-            })
-            .set('Authorization', `Bearer token`);
+                paymentSplits: [{ paymentMethod: 'CASH', amount: 56 }],
+                subtotal: 50,
+                discountAmount: 0,
+                taxAmount: 6,
+                roundOff: 0,
+                total: 56,
+            },
+        });
 
-        expect(response.status).toBe(400);
-        expect(response.body.error.type).toBe('InsufficientStockError');
+        expect(createRes.status).toBe(201);
+        expect(createRes.body.data.invoiceNumber).toBe('INV-202604-0001');
+        expect(saleService.createQuickSale).toHaveBeenCalledWith(
+            expect.objectContaining({
+                storeId: STORE_ID,
+                soldBy: 'user-pharm-1',
+                total: 56,
+            }),
+            'user-pharm-1'
+        );
+
+        const fetchRes = await apiFetch('/api/v1/sales/sale-1', {
+            token: 'valid-pharmacist-token',
+        });
+        expect(fetchRes.status).toBe(200);
+        expect(fetchRes.body.data.id).toBe('sale-1');
     });
 
-    test('should reject expired batch transactions', async () => {
-        // Test selling from expired batch
-        const response = await request(app)
-            .post('/api/v1/inventory/batches/expired-batch-id/deduct')
-            .send({ quantity: 10, reason: 'Sale' })
-            .set('Authorization', `Bearer token`);
+    test('rejects invalid sale payment mismatch at Zod validator before reaching service', async () => {
+        const res = await apiFetch('/api/v1/sales', {
+            method: 'POST',
+            token: 'valid-pharmacist-token',
+            body: {
+                items: [{
+                    drugId: 'drug-para-1',
+                    batchId: 'batch-1',
+                    quantity: 2,
+                    mrp: 50,
+                    discount: 0,
+                    gstRate: 12,
+                    lineTotal: 100,
+                }],
+                paymentSplits: [{ paymentMethod: 'CASH', amount: 20 }],
+                subtotal: 89.29,
+                taxAmount: 10.71,
+                total: 100,
+            },
+        });
 
-        expect(response.status).toBe(400);
-        expect(response.body.error.type).toBe('ExpiredBatchError');
+        expect(res.status).toBe(422);
+        expect(res.body.error.message).toMatch(/Payment total must match sale total/);
+        expect(saleService.createQuickSale).not.toHaveBeenCalled();
+    });
+});
+
+describe('E2E: Prescription & GRN HTTP Workflows', () => {
+    test('verifies a prescription via POST /api/v1/prescriptions/:id/verify', async () => {
+        prescriptionService.verifyPrescription.mockResolvedValue({
+            id: 'rx-1',
+            status: 'VERIFIED',
+            verifiedBy: 'user-pharm-1',
+        });
+
+        const res = await apiFetch('/api/v1/prescriptions/rx-1/verify', {
+            method: 'POST',
+            token: 'valid-pharmacist-token',
+            body: { reason: 'Dosage checked' },
+        });
+
+        expect(res.status).toBe(200);
+        expect(res.body.data.status).toBe('VERIFIED');
+        expect(prescriptionService.verifyPrescription).toHaveBeenCalledWith(
+            'rx-1',
+            'user-pharm-1',
+            'Dosage checked'
+        );
     });
 
-    test('should reject invalid state transitions', async () => {
-        // Try to activate prescription without verification
-        const response = await request(app)
-            .post('/api/v1/prescriptions/draft-rx-id/activate')
-            .set('Authorization', `Bearer token`);
+    test('creates and completes a GRN while validating Joi payloads', async () => {
+        grnService.initializeGRN.mockResolvedValue({
+            id: 'grn-1',
+            grnNumber: 'GRN-202604-0001',
+            status: 'IN_PROGRESS',
+        });
+        grnService.completeGRN.mockResolvedValue({
+            id: 'grn-1',
+            grnNumber: 'GRN-202604-0001',
+            status: 'COMPLETED',
+        });
 
-        expect(response.status).toBe(400);
-        expect(response.body.error).toContain('Invalid state transition');
+        const badRes = await apiFetch('/api/v1/grn', {
+            method: 'POST',
+            token: 'valid-admin-token',
+            body: {},
+        });
+        expect(badRes.status).toBe(422);
+
+        const initRes = await apiFetch('/api/v1/grn', {
+            method: 'POST',
+            token: 'valid-admin-token',
+            body: { poId: 'po-1' },
+        });
+        expect(initRes.status).toBe(201);
+        expect(initRes.body.data.grnNumber).toBe('GRN-202604-0001');
+
+        const completeRes = await apiFetch('/api/v1/grn/grn-1/complete', {
+            method: 'POST',
+            token: 'valid-admin-token',
+            body: { supplierInvoiceNo: 'INV-99', targetStatus: 'COMPLETED' },
+        });
+        expect(completeRes.status).toBe(200);
+        expect(completeRes.body.data.status).toBe('COMPLETED');
+    });
+
+    test('propagates service ApiError codes cleanly through errorHandler', async () => {
+        saleService.createQuickSale.mockRejectedValue(
+            ApiError.badRequest('Insufficient stock for Paracetamol. Available: 2, Required: 100')
+        );
+
+        const res = await apiFetch('/api/v1/sales', {
+            method: 'POST',
+            token: 'valid-pharmacist-token',
+            body: {
+                items: [{
+                    drugId: 'drug-para-1',
+                    batchId: 'batch-1',
+                    quantity: 100,
+                    mrp: 10,
+                    discount: 0,
+                    gstRate: 12,
+                    lineTotal: 1000,
+                }],
+                paymentSplits: [{ paymentMethod: 'CASH', amount: 1000 }],
+                subtotal: 892.86,
+                taxAmount: 107.14,
+                total: 1000,
+            },
+        });
+
+        expect(res.status).toBe(400);
+        expect(res.body.error.message).toMatch(/Insufficient stock/);
     });
 });

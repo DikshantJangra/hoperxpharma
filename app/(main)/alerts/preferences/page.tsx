@@ -4,8 +4,6 @@ import React, { useState, useEffect } from 'react';
 import { FiSave, FiBell } from 'react-icons/fi';
 import { alertsApi } from '@/lib/api/alerts';
 
-interface AlertPreferencesPageProps { }
-
 const categories = [
     { id: 'INVENTORY', name: 'Inventory', description: 'Expiry, low stock, and batch alerts' },
     { id: 'SECURITY', name: 'Security', description: 'Login attempts and access alerts' },

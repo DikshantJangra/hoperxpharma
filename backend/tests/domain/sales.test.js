@@ -168,14 +168,21 @@ describe('SaleItem Entity', () => {
     });
 
     test('should validate item data', () => {
-        const invalidItem = new SaleItem({
+        expect(() => new SaleItem({
             drugId: 'drug1',
             drugName: 'Test',
-            quantity: -5, // Invalid
+            quantity: -5,
+            price: 10
+        })).toThrow('Quantity cannot be negative');
+
+        const zeroQtyItem = new SaleItem({
+            drugId: 'drug1',
+            drugName: 'Test',
+            quantity: 0,
             price: 10
         });
 
-        expect(() => invalidItem.validate()).toThrow('quantity must be positive');
+        expect(() => zeroQtyItem.validate()).toThrow('quantity must be positive');
     });
 });
 

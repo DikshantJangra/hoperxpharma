@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { FiCheckCircle, FiCircle, FiPackage, FiPrinter } from 'react-icons/fi';
 import { toast } from "sonner";
-// @ts-ignore
+// @ts-expect-error react-barcode-reader has no bundled TypeScript declarations
 import BarcodeReader from 'react-barcode-reader';
 
 interface FillStepProps {

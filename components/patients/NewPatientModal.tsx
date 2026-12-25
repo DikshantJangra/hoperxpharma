@@ -1,33 +1,73 @@
 import React from "react";
-import { FiX } from "react-icons/fi";
+import { FiX, FiAlertCircle } from "react-icons/fi";
 import { useKeyboardNavigation } from "@/hooks/useKeyboardNavigation";
+import { patientsApi } from "@/lib/api/patients";
+import { useAuthStore } from "@/lib/store/auth-store";
+import { toast } from "sonner";
 
 interface NewPatientModalProps {
   onClose: () => void;
   onCreated: () => void;
 }
 
+const SEX_TO_GENDER: Record<string, string> = {
+  M: "MALE",
+  F: "FEMALE",
+  O: "OTHER",
+};
+
 export default function NewPatientModal({ onClose, onCreated }: NewPatientModalProps) {
+  const { primaryStore } = useAuthStore();
   const [name, setName] = React.useState("");
   const [phone, setPhone] = React.useState("");
   const [dob, setDob] = React.useState("");
   const [sex, setSex] = React.useState("");
   const [creating, setCreating] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   // Enable enhanced keyboard navigation
   const { handleKeyDown } = useKeyboardNavigation();
 
   const handleSubmit = async () => {
-    if (!name) return;
+    const trimmedName = name.trim();
+    const digitsPhone = phone.replace(/\D/g, "").slice(-10);
+
+    if (!trimmedName) {
+      setError("Full name is required");
+      return;
+    }
+
+    if (!/^[6-9]\d{9}$/.test(digitsPhone)) {
+      setError("Valid 10-digit Indian phone number is required");
+      return;
+    }
+
+    const nameParts = trimmedName.split(/\s+/);
+    const firstName = nameParts[0];
+    const lastName = nameParts.slice(1).join(" ");
 
     setCreating(true);
-    // Simulate API call
-    setTimeout(() => {
-      setCreating(false);
+    setError(null);
+    try {
+      await patientsApi.createPatient({
+        ...(primaryStore?.id ? { storeId: primaryStore.id } : {}),
+        firstName,
+        lastName,
+        phoneNumber: digitsPhone,
+        ...(dob ? { dateOfBirth: dob } : {}),
+        gender: SEX_TO_GENDER[sex] || "OTHER",
+      });
+
+      toast.success(`Patient ${trimmedName} created`);
       onCreated();
       onClose();
-      // Toast: Patient created • MRN MRN-1234
-    }, 1000);
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || "Failed to create patient";
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -46,6 +86,13 @@ export default function NewPatientModal({ onClose, onCreated }: NewPatientModalP
 
         {/* Body */}
         <div className="p-6 space-y-4">
+          {error && (
+            <div className="bg-red-50 text-red-700 p-3 rounded-lg text-sm flex items-start gap-2">
+              <FiAlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
           {/* Name */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -64,13 +111,13 @@ export default function NewPatientModal({ onClose, onCreated }: NewPatientModalP
           {/* Phone */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
-              Phone Number
+              Phone Number <span className="text-red-500">*</span>
             </label>
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Enter phone number"
+              placeholder="10-digit mobile number"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-teal-500"
             />
           </div>
@@ -117,7 +164,7 @@ export default function NewPatientModal({ onClose, onCreated }: NewPatientModalP
           </button>
           <button
             onClick={handleSubmit}
-            disabled={!name || creating}
+            disabled={!name.trim() || !phone.trim() || creating}
             className="px-5 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
             {creating ? (

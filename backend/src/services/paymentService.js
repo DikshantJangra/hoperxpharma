@@ -16,7 +16,7 @@ const {
     rupeesToPaise
 } = require('../constants/payment.constants');
 const ApiError = require('../utils/ApiError');
-const httpStatus = require('http-status');
+const { status: httpStatus } = require('http-status');
 
 // Lazy initialization - only create instance when needed
 let razorpayInstance = null;
@@ -123,8 +123,9 @@ const createPaymentOrder = async (userId, storeId, planId, billingCycleOverride,
         if (!storeUser) {
             throw new ApiError(
                 httpStatus.FORBIDDEN,
-                PAYMENT_ERROR_CODE.UNAUTHORIZED_STORE,
-                'You do not have access to this store'
+                'You do not have access to this store',
+                true,
+                PAYMENT_ERROR_CODE.UNAUTHORIZED_STORE
             );
         }
     }
@@ -143,8 +144,9 @@ const createPaymentOrder = async (userId, storeId, planId, billingCycleOverride,
     if (!plan) {
         throw new ApiError(
             httpStatus.NOT_FOUND,
-            PAYMENT_ERROR_CODE.PLAN_NOT_FOUND,
-            'Subscription plan not found'
+            'Subscription plan not found',
+            true,
+            PAYMENT_ERROR_CODE.PLAN_NOT_FOUND
         );
     }
 
@@ -181,8 +183,9 @@ const createPaymentOrder = async (userId, storeId, planId, billingCycleOverride,
     } catch (error) {
         throw new ApiError(
             httpStatus.INTERNAL_SERVER_ERROR,
-            PAYMENT_ERROR_CODE.RAZORPAY_API_ERROR,
-            'Failed to create Razorpay order: ' + error.message
+            'Failed to create Razorpay order: ' + error.message,
+            true,
+            PAYMENT_ERROR_CODE.RAZORPAY_API_ERROR
         );
     }
 
@@ -281,8 +284,9 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
     if (!payment) {
         throw new ApiError(
             httpStatus.NOT_FOUND,
-            PAYMENT_ERROR_CODE.ORDER_NOT_FOUND,
-            'Payment order not found'
+            'Payment order not found',
+            true,
+            PAYMENT_ERROR_CODE.ORDER_NOT_FOUND
         );
     }
 
@@ -290,8 +294,9 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
     if (payment.userId !== userId) {
         throw new ApiError(
             httpStatus.FORBIDDEN,
-            PAYMENT_ERROR_CODE.UNAUTHORIZED_STORE,
-            'You do not have access to this payment'
+            'You do not have access to this payment',
+            true,
+            PAYMENT_ERROR_CODE.UNAUTHORIZED_STORE
         );
     }
 
@@ -306,7 +311,12 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
     }
 
     if (payment.status === PAYMENT_STATUS.FAILED) {
-        throw new ApiError(httpStatus.BAD_REQUEST, PAYMENT_ERROR_CODE.INVALID_STATE_TRANSITION, 'Payment has already failed');
+        throw new ApiError(
+            httpStatus.BAD_REQUEST,
+            'Payment has already failed',
+            true,
+            PAYMENT_ERROR_CODE.INVALID_STATE_TRANSITION
+        );
     }
 
     // 4. Verify signature using HMAC-SHA256 (TIMING-SAFE)
@@ -318,11 +328,11 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
         .update(text)
         .digest('hex');
 
-    // Use timing-safe comparison
-    const isValid = crypto.timingSafeEqual(
-        Buffer.from(expectedSignature),
-        Buffer.from(razorpaySignature)
-    );
+    // Use timing-safe comparison with explicit length check to avoid RangeError
+    const expectedBuffer = Buffer.from(expectedSignature);
+    const receivedBuffer = Buffer.from(String(razorpaySignature || ''));
+    const isValid = expectedBuffer.length === receivedBuffer.length &&
+        crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
 
     if (!isValid) {
         // Log failed verification attempt (security event)
@@ -342,8 +352,9 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
 
         throw new ApiError(
             httpStatus.BAD_REQUEST,
-            PAYMENT_ERROR_CODE.INVALID_SIGNATURE,
-            'Invalid payment signature'
+            'Invalid payment signature',
+            true,
+            PAYMENT_ERROR_CODE.INVALID_SIGNATURE
         );
     }
 
@@ -369,8 +380,9 @@ const verifyPaymentSignature = async (userId, razorpayOrderId, razorpayPaymentId
 
         throw new ApiError(
             httpStatus.BAD_REQUEST,
-            PAYMENT_ERROR_CODE.AMOUNT_MISMATCH,
-            'Payment amount mismatch - possible tampering detected'
+            'Payment amount mismatch - possible tampering detected',
+            true,
+            PAYMENT_ERROR_CODE.AMOUNT_MISMATCH
         );
     }
 
@@ -430,8 +442,9 @@ const transitionPaymentState = async (params, externalTx) => {
         if (!isValidTransition(payment.status, newStatus)) {
             throw new ApiError(
                 httpStatus.BAD_REQUEST,
-                PAYMENT_ERROR_CODE.INVALID_STATE_TRANSITION,
-                `Invalid state transition: ${payment.status} → ${newStatus}`
+                `Invalid state transition: ${payment.status} → ${newStatus}`,
+                true,
+                PAYMENT_ERROR_CODE.INVALID_STATE_TRANSITION
             );
         }
 

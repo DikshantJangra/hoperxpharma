@@ -46,7 +46,7 @@ export default function EnterprisePageContent() {
         const getDates = (preset: DatePreset, start: string, end: string) => {
           const today = new Date();
           let fromDate = new Date();
-          let toDate = new Date();
+          const toDate = new Date();
 
           if (preset === 'custom') {
             return { from: start, to: end };

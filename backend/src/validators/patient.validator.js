@@ -1,96 +1,103 @@
 const { z } = require('zod');
 
+const emptyToUndefined = (val) => {
+    if (typeof val === 'string') {
+        const trimmed = val.trim();
+        return trimmed === '' ? undefined : trimmed;
+    }
+    return val === null ? undefined : val;
+};
+
+const normalizePhone = (val) => {
+    const cleaned = emptyToUndefined(val);
+    if (typeof cleaned !== 'string') return cleaned;
+    const digits = cleaned.replace(/\D/g, '');
+    if (digits.length === 12 && digits.startsWith('91')) {
+        return digits.slice(2);
+    }
+    if (digits.length === 11 && digits.startsWith('0')) {
+        return digits.slice(1);
+    }
+    return digits;
+};
+
+const optionalNormalizedString = () => z.preprocess(emptyToUndefined, z.string().optional());
+
+const optionalDateTransform = z.preprocess(emptyToUndefined, z.string().optional()).transform((val) => {
+    if (!val) return undefined;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        return new Date(val + 'T00:00:00.000Z').toISOString();
+    }
+    return val;
+});
+
+const optionalGenderTransform = z.preprocess(emptyToUndefined, z.string().optional())
+    .transform((val) => {
+        if (!val) return undefined;
+        const normalized = val.toLowerCase();
+        if (normalized === 'male') return 'MALE';
+        if (normalized === 'female') return 'FEMALE';
+        if (normalized === 'other') return 'OTHER';
+        return val;
+    })
+    .pipe(z.enum(['MALE', 'FEMALE', 'OTHER']).optional());
+
 /**
  * Patient creation schema
  */
 const patientCreateSchema = z.object({
     storeId: z.string().cuid().optional(), // Optional - added by controller from req.storeId
-    firstName: z.string().min(1, 'First name is required'),
-    middleName: z.string().optional(),
-    lastName: z.string().optional(), // Made optional for quick add
-    dateOfBirth: z.string()
-        .optional()
-        .transform((val) => {
-            if (!val) return undefined;
-            // If it's just a date (YYYY-MM-DD), convert to ISO datetime
-            if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                return new Date(val + 'T00:00:00.000Z').toISOString();
-            }
-            return val;
-        }),
-    gender: z.string()
-        .optional()
-        .transform((val) => {
-            if (!val) return undefined;
-            // Normalize to proper case
-            const normalized = val.toLowerCase();
-            if (normalized === 'male') return 'MALE';
-            if (normalized === 'female') return 'FEMALE';
-            if (normalized === 'other') return 'OTHER';
-            return val; // Return original if doesn't match
-        })
-        .pipe(z.enum(['MALE', 'FEMALE', 'OTHER']).optional()),
-    phoneNumber: z.string().regex(/^[6-9]\d{9}$/, 'Invalid Indian phone number'),
-    email: z.string().email().optional(),
-    addressLine1: z.string().optional(),
-    addressLine2: z.string().optional(),
-    city: z.string().optional(),
-    state: z.string().optional(),
-    pinCode: z.string().regex(/^\d{6}$/, 'Invalid PIN code').optional(),
-    bloodGroup: z.string().optional(),
+    firstName: z.string().trim().min(1, 'First name is required'),
+    middleName: optionalNormalizedString(),
+    lastName: z.preprocess((val) => {
+        if (typeof val === 'string') return val.trim();
+        return val === null || val === undefined ? '' : val;
+    }, z.string().default('')), // Optional for quick add, required non-null by Prisma
+    dateOfBirth: optionalDateTransform,
+    gender: optionalGenderTransform,
+    phoneNumber: z.preprocess(normalizePhone, z.string().regex(/^[6-9]\d{9}$/, 'Invalid Indian phone number')),
+    email: z.preprocess(emptyToUndefined, z.string().email().optional()),
+    addressLine1: optionalNormalizedString(),
+    addressLine2: optionalNormalizedString(),
+    city: optionalNormalizedString(),
+    state: optionalNormalizedString(),
+    pinCode: z.preprocess(emptyToUndefined, z.string().regex(/^\d{6}$/, 'Invalid PIN code').optional()),
+    bloodGroup: optionalNormalizedString(),
     allergies: z.array(z.string()).optional(),
     chronicConditions: z.array(z.string()).optional(),
-    emergencyContactName: z.string().optional(),
-    emergencyContactPhone: z.string().optional(),
-    lifecycleStage: z.enum(['IDENTIFIED', 'ESTABLISHED', 'TRUSTED', 'CREDIT_ELIGIBLE']).optional(),
-    manualTrustLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
+    emergencyContactName: optionalNormalizedString(),
+    emergencyContactPhone: z.preprocess(normalizePhone, z.string().regex(/^[6-9]\d{9}$/, 'Invalid emergency contact phone').optional()),
+    lifecycleStage: z.preprocess(emptyToUndefined, z.enum(['IDENTIFIED', 'ESTABLISHED', 'TRUSTED', 'CREDIT_ELIGIBLE']).optional()),
+    manualTrustLevel: z.preprocess(emptyToUndefined, z.enum(['LOW', 'MEDIUM', 'HIGH']).optional()),
     creditEnabled: z.boolean().optional(),
+    creditLimit: z.coerce.number().min(0).optional(),
 });
 
 /**
  * Patient update schema
  */
 const patientUpdateSchema = z.object({
-    firstName: z.string().min(1).optional(),
-    middleName: z.string().optional(),
-    lastName: z.string().optional(),
-    dateOfBirth: z.string()
-        .optional()
-        .transform((val) => {
-            if (!val) return undefined;
-            // If it's just a date (YYYY-MM-DD), convert to ISO datetime
-            if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                return new Date(val + 'T00:00:00.000Z').toISOString();
-            }
-            return val;
-        }),
-    gender: z.string()
-        .optional()
-        .transform((val) => {
-            if (!val) return undefined;
-            // Normalize to proper case
-            const normalized = val.toLowerCase();
-            if (normalized === 'male') return 'MALE';
-            if (normalized === 'female') return 'FEMALE';
-            if (normalized === 'other') return 'OTHER';
-            return val;
-        })
-        .pipe(z.enum(['MALE', 'FEMALE', 'OTHER']).optional()),
-    phoneNumber: z.string().regex(/^[6-9]\d{9}$/).optional(),
-    email: z.string().email().optional(),
-    addressLine1: z.string().optional(),
-    addressLine2: z.string().optional(),
-    city: z.string().optional(),
-    state: z.string().optional(),
-    pinCode: z.string().regex(/^\d{6}$/).optional(),
-    bloodGroup: z.string().optional(),
+    firstName: z.string().trim().min(1).optional(),
+    middleName: optionalNormalizedString(),
+    lastName: z.preprocess(emptyToUndefined, z.string().optional()),
+    dateOfBirth: optionalDateTransform,
+    gender: optionalGenderTransform,
+    phoneNumber: z.preprocess(normalizePhone, z.string().regex(/^[6-9]\d{9}$/).optional()),
+    email: z.preprocess(emptyToUndefined, z.string().email().optional()),
+    addressLine1: optionalNormalizedString(),
+    addressLine2: optionalNormalizedString(),
+    city: optionalNormalizedString(),
+    state: optionalNormalizedString(),
+    pinCode: z.preprocess(emptyToUndefined, z.string().regex(/^\d{6}$/).optional()),
+    bloodGroup: optionalNormalizedString(),
     allergies: z.array(z.string()).optional(),
     chronicConditions: z.array(z.string()).optional(),
-    emergencyContactName: z.string().optional(),
-    emergencyContactPhone: z.string().optional(),
-    lifecycleStage: z.enum(['IDENTIFIED', 'ESTABLISHED', 'TRUSTED', 'CREDIT_ELIGIBLE']).optional(),
-    manualTrustLevel: z.enum(['LOW', 'MEDIUM', 'HIGH']).optional(),
+    emergencyContactName: optionalNormalizedString(),
+    emergencyContactPhone: z.preprocess(normalizePhone, z.string().regex(/^[6-9]\d{9}$/).optional()),
+    lifecycleStage: z.preprocess(emptyToUndefined, z.enum(['IDENTIFIED', 'ESTABLISHED', 'TRUSTED', 'CREDIT_ELIGIBLE']).optional()),
+    manualTrustLevel: z.preprocess(emptyToUndefined, z.enum(['LOW', 'MEDIUM', 'HIGH']).optional()),
     creditEnabled: z.boolean().optional(),
+    creditLimit: z.coerce.number().min(0).optional(),
 });
 
 /**
@@ -108,12 +115,17 @@ const consentCreateSchema = z.object({
  * Insurance creation schema
  */
 const insuranceCreateSchema = z.object({
-    patientId: z.string().cuid(),
-    provider: z.string().min(1, 'Provider is required'),
-    policyNumber: z.string().min(1, 'Policy number is required'),
-    groupNumber: z.string().optional(),
-    validUntil: z.string().datetime(),
+    patientId: z.string().cuid().optional(),
+    provider: z.string().trim().min(1, 'Provider is required'),
+    policyNumber: z.string().trim().min(1, 'Policy number is required'),
+    groupNumber: optionalNormalizedString(),
+    validFrom: z.preprocess(emptyToUndefined, z.string().optional()),
+    validUntil: z.preprocess(emptyToUndefined, z.string().optional()),
+    validTo: z.preprocess(emptyToUndefined, z.string().optional()),
     status: z.enum(['active', 'inactive']).default('active'),
+}).refine((data) => Boolean(data.validUntil || data.validTo), {
+    message: 'Valid until date is required',
+    path: ['validUntil'],
 });
 
 /**

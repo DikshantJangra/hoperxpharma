@@ -12,6 +12,7 @@ const prisma = require('../../db/prisma');
 const loyaltyService = require('../loyaltyService');
 const configService = require('../configService');
 const gstCalculator = require('../../utils/gstCalculator'); // CRITICAL FIX: Add missing import
+const { getGstRateForDrug } = require('../../utils/gst-utils');
 const gstRepository = require('../../repositories/gstRepository'); // CRITICAL FIX: For HSN code lookups
 const gstEventBus = require('../../lib/gst/GSTEventBus'); // GST Event Pipeline integration
 
@@ -73,8 +74,9 @@ class SaleService {
             });
 
             // Get defaults from config
-            const defaultGSTRate = await configService.getDefaultGSTRate(saleData.storeId || prescription.storeId);
-            const enableGSTBilling = await configService.getEnableGSTBilling(saleData.storeId || prescription.storeId);
+            const effectiveStoreId = saleData.storeId || prescription.storeId;
+            const enableGSTBilling = await configService.getEnableGSTBilling(effectiveStoreId);
+            const autoRounding = await configService.getAutoRounding(effectiveStoreId);
 
             // 2. Build sale items from prescription version (clinical snapshot)
             const items = prescriptionVersion.items.map(item => {
@@ -656,11 +658,12 @@ class SaleService {
         const enableGSTBilling = storeId ? await configService.getEnableGSTBilling(storeId) : true;
 
         // Determine place of supply and whether to apply IGST
+        const normalizedStoreState = storeState ? gstCalculator.getStateCode(storeState) : storeState;
         const placeOfSupply = gstCalculator.determinePlaceOfSupply(
             { gstin: customerGstin, state: customerState },
-            storeState
+            normalizedStoreState
         );
-        const isIgst = placeOfSupply !== storeState;
+        const isIgst = placeOfSupply !== normalizedStoreState;
 
         // Compute GST for each item
         const itemsWithGST = [];

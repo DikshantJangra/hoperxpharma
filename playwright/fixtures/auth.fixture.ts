@@ -48,7 +48,7 @@ export interface CustomFixtures {
  */
 export const test = base.extend<CustomFixtures>({
     // Provide database client
-    db: async ({ }, use) => {
+    db: async ({ }, use: (client: PrismaClient) => Promise<void>) => {
         const db = getDatabase();
         await use(db);
         // Don't close here - let cleanup handle it

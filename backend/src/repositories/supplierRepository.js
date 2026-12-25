@@ -177,7 +177,7 @@ class SupplierRepository {
 
         // Get outstanding amount from pending POs for this store
         const outstandingResult = await prisma.$queryRaw`
-            SELECT COALESCE(SUM(total), 0) as "outstanding"
+            SELECT COALESCE(SUM(total), 0)::float as "outstanding"
             FROM "PurchaseOrder"
             WHERE "storeId" = ${storeId}
             AND "deletedAt" IS NULL

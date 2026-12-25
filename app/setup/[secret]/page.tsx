@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, use, Suspense } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { HiOutlineMail, HiOutlineKey, HiCheck, HiX, HiExternalLink, HiLockClosed } from "react-icons/hi";
@@ -219,9 +220,9 @@ function SetupPageContent({ params }: PageProps) {
                 <div className="text-center">
                     <h1 className="text-6xl font-bold text-gray-300 mb-4">404</h1>
                     <p className="text-gray-600 mb-6">Page not found</p>
-                    <a href="/" className="text-emerald-600 hover:text-emerald-700 font-medium">
+                    <Link href="/" className="text-emerald-600 hover:text-emerald-700 font-medium">
                         Go to Homepage
-                    </a>
+                    </Link>
                 </div>
             </div>
         );

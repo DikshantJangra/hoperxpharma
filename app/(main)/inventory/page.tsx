@@ -14,22 +14,14 @@ function InventoryPageContent() {
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
 
+    const [showAddModal, setShowAddModal] = useState(false);
+
     // Redirect base /inventory to /inventory/stock (preserve filtered views for dashboard alerts)
     useEffect(() => {
         if (!filter) {
             router.replace('/inventory/stock');
         }
     }, [filter, router]);
-
-    // If no filter and redirecting, show loading state
-    if (!filter) {
-        return (
-            <div className="p-6 flex items-center justify-center h-64">
-                <div className="text-gray-500">Redirecting...</div>
-            </div>
-        );
-    }
-    const [showAddModal, setShowAddModal] = useState(false);
 
     const getTitle = () => {
         switch (filter) {
@@ -48,6 +40,7 @@ function InventoryPageContent() {
     };
 
     const fetchData = async () => {
+        if (!filter) return;
         setIsLoading(true);
         try {
             const { inventoryApi } = await import('@/lib/api/inventory');
@@ -81,14 +74,25 @@ function InventoryPageContent() {
     };
 
     useEffect(() => {
+        if (!filter) return;
         fetchData();
     }, [filter, searchQuery]); // Re-fetch when filter changes
 
     // Auto-refresh every 30 seconds
     useEffect(() => {
+        if (!filter) return;
         const interval = setInterval(fetchData, 30000);
         return () => clearInterval(interval);
     }, [filter, searchQuery]);
+
+    // If no filter and redirecting, show loading state
+    if (!filter) {
+        return (
+            <div className="p-6 flex items-center justify-center h-64">
+                <div className="text-gray-500">Redirecting...</div>
+            </div>
+        );
+    }
 
     const renderTableHeaders = () => {
         if (filter === 'low_stock') {

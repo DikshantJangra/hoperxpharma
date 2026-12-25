@@ -36,14 +36,17 @@ const getSupplierById = asyncHandler(async (req, res) => {
 });
 
 const createSupplier = asyncHandler(async (req, res) => {
-    const supplier = await purchaseOrderService.createSupplier(req.body);
+    const supplier = await purchaseOrderService.createSupplier({
+        ...req.body,
+        storeId: req.storeId,
+    });
 
     const response = ApiResponse.created(supplier, 'Supplier created successfully');
     res.status(response.statusCode).json(response);
 });
 
 const updateSupplier = asyncHandler(async (req, res) => {
-    const supplier = await purchaseOrderService.updateSupplier(req.params.id, req.body);
+    const supplier = await purchaseOrderService.updateSupplier(req.params.id, req.body, req.storeId);
 
     const response = ApiResponse.success(supplier, 'Supplier updated successfully');
     res.status(response.statusCode).json(response);
@@ -86,24 +89,21 @@ const createPO = asyncHandler(async (req, res) => {
 });
 
 const updatePO = asyncHandler(async (req, res) => {
-    const po = await purchaseOrderService.updatePO(req.params.id, {
-        ...req.body,
-        storeId: req.storeId,
-    });
+    const po = await purchaseOrderService.updatePO(req.params.id, req.body, req.storeId);
 
     const response = ApiResponse.success(po, 'Purchase order updated successfully');
     res.status(response.statusCode).json(response);
 });
 
 const approvePO = asyncHandler(async (req, res) => {
-    const po = await purchaseOrderService.approvePO(req.params.id, req.user.id);
+    const po = await purchaseOrderService.approvePO(req.params.id, req.user.id, req.storeId);
 
     const response = ApiResponse.success(po, 'Purchase order approved successfully');
     res.status(response.statusCode).json(response);
 });
 
 const sendPO = asyncHandler(async (req, res) => {
-    const po = await purchaseOrderService.sendPO(req.params.id);
+    const po = await purchaseOrderService.sendPO(req.params.id, req.storeId);
 
     const response = ApiResponse.success(po, 'Purchase order sent successfully');
     res.status(response.statusCode).json(response);
@@ -113,7 +113,7 @@ const createReceipt = asyncHandler(async (req, res) => {
     const receipt = await purchaseOrderService.createReceipt({
         ...req.body,
         receivedBy: req.user.id,
-    });
+    }, req.storeId);
 
     const response = ApiResponse.created(receipt, 'Receipt created and inventory updated successfully');
     res.status(response.statusCode).json(response);
@@ -127,21 +127,22 @@ const getPOStats = asyncHandler(async (req, res) => {
 });
 
 const validatePO = asyncHandler(async (req, res) => {
-    const validation = await purchaseOrderService.validatePO(req.body);
+    const validation = await purchaseOrderService.validatePO(req.body, req.storeId);
 
     const response = ApiResponse.success(validation);
     res.status(response.statusCode).json(response);
 });
 
 const requestApproval = asyncHandler(async (req, res) => {
-    const { approvers, note } = req.body;
+    const { approvers = [], note } = req.body;
     const poId = req.params.id;
 
     const result = await purchaseOrderService.requestApproval({
         poId,
         requestedBy: req.user.id,
         approvers,
-        note
+        note,
+        storeId: req.storeId,
     });
 
     const response = ApiResponse.success(result, 'Approval request sent successfully');
@@ -204,14 +205,14 @@ const bulkAddItems = asyncHandler(async (req, res) => {
         throw new ApiError(400, 'Items array is required');
     }
 
-    const enrichedLines = await purchaseOrderService.bulkEnrichItems(items, supplierId);
+    const enrichedLines = await purchaseOrderService.bulkEnrichItems(items, supplierId, req.storeId);
 
     const response = ApiResponse.success({ lines: enrichedLines });
     res.status(response.statusCode).json(response);
 });
 
 const autosavePO = asyncHandler(async (req, res) => {
-    const result = await purchaseOrderService.autosavePO(req.params.id, req.body);
+    const result = await purchaseOrderService.autosavePO(req.params.id, req.body, req.storeId);
 
     const response = ApiResponse.success(result, 'Draft autosaved');
     res.status(response.statusCode).json(response);
@@ -221,6 +222,13 @@ const deletePO = asyncHandler(async (req, res) => {
     await purchaseOrderService.deletePO(req.params.id, req.storeId);
 
     const response = ApiResponse.success(null, 'Purchase order deleted successfully');
+    res.status(response.statusCode).json(response);
+});
+
+const cancelPO = asyncHandler(async (req, res) => {
+    const po = await purchaseOrderService.cancelPO(req.params.id, req.storeId, req.body?.reason);
+
+    const response = ApiResponse.success(po, 'Purchase order cancelled successfully');
     res.status(response.statusCode).json(response);
 });
 
@@ -275,5 +283,6 @@ module.exports = {
     bulkAddItems,
     autosavePO,
     deletePO,
+    cancelPO,
     sendPOEmail,
 };

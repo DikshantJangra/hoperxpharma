@@ -330,7 +330,7 @@ export default function CompositionEditModal({
           <AdvancedCamera onClose={() => setShowCamera(false)} onCapture={(u) => { setShowCamera(false); setRawImage(u); setShowCropper(true); }} />
         )}
         {showCropper && rawImage && (
-          <ImageCropper imageSrc={rawImage} onCancel={() => setShowCropper(false)} onCropComplete={handleCroppedImage} autoProcess={true} />
+          <ImageCropper imageSrc={rawImage} onCancel={() => setShowCropper(false)} onCropComplete={handleCroppedImage} />
         )}
       </div>
     </AnimatePresence>

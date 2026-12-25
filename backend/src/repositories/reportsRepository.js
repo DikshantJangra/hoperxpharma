@@ -52,9 +52,9 @@ class ReportsRepository {
         const timeSeries = await prisma.$queryRaw`
             SELECT 
                 DATE("createdAt") as date,
-                SUM(total) as revenue,
-                COUNT(*) as orders,
-                AVG(total) as aov
+                COALESCE(SUM(total), 0)::float as revenue,
+                COUNT(*)::int as orders,
+                COALESCE(AVG(total), 0)::float as aov
             FROM "Sale"
             WHERE "storeId" = ${storeId}
                 AND status IN ('COMPLETED', 'PARTIALLY_REFUNDED')
@@ -348,8 +348,8 @@ class ReportsRepository {
         const categoryData = await prisma.$queryRaw`
             SELECT 
                 d.form as category,
-                COUNT(DISTINCT d.id) as items,
-                SUM(ib."baseUnitQuantity" * ib."purchasePrice") as value
+                COUNT(DISTINCT d.id)::int as items,
+                COALESCE(SUM(ib."baseUnitQuantity" * ib."purchasePrice"), 0)::float as value
             FROM "InventoryBatch" ib
             JOIN "Drug" d ON ib."drugId" = d.id
             WHERE ib."storeId" = ${storeId}
@@ -385,7 +385,8 @@ class ReportsRepository {
         const enrichedCategoryData = await Promise.all(
             categoryData.map(async (cat) => {
                 const catSalesLast30Days = await prisma.$queryRaw`
-                    SELECT \n                        SUM(si."lineTotal") as sales
+                    SELECT 
+                        COALESCE(SUM(si."lineTotal"), 0)::float as sales
                     FROM "SaleItem" si
                     JOIN "Sale" s ON si."saleId" = s.id
                     JOIN "Drug" d ON si."drugId" = d.id
@@ -396,15 +397,16 @@ class ReportsRepository {
                         AND d.form = ${cat.category}
                 `;
 
-                const catSales = catSalesLast30Days[0]?.sales || 0;
-                const catTurnover = cat.value > 0
-                    ? ((Number(catSales) / cat.value) * 12).toFixed(1)
+                const catValue = Number(cat.value || 0);
+                const catSales = Number(catSalesLast30Days[0]?.sales || 0);
+                const catTurnover = catValue > 0
+                    ? ((catSales / catValue) * 12).toFixed(1)
                     : 0;
 
                 return {
                     category: cat.category || 'Uncategorized',
-                    items: Number(cat.items),
-                    value: Number(cat.value || 0),
+                    items: Number(cat.items || 0),
+                    value: catValue,
                     turnover: Number(catTurnover),
                 };
             })
@@ -520,8 +522,8 @@ class ReportsRepository {
         const categoryBreakdown = await prisma.$queryRaw`
             SELECT 
                 d.form as category,
-                SUM(si."lineTotal") as revenue,
-                SUM(si.quantity * ib."purchasePrice") as cost
+                COALESCE(SUM(si."lineTotal"), 0)::float as revenue,
+                COALESCE(SUM(si.quantity * ib."purchasePrice"), 0)::float as cost
             FROM "SaleItem" si
             JOIN "Sale" s ON si."saleId" = s.id
             JOIN "Drug" d ON si."drugId" = d.id
@@ -619,8 +621,8 @@ class ReportsRepository {
         const monthlyTrend = await prisma.$queryRaw`
             SELECT 
                 DATE_TRUNC('month', "createdAt") as month,
-                SUM(total) as revenue,
-                COUNT(*) as orders
+                COALESCE(SUM(total), 0)::float as revenue,
+                COUNT(*)::int as orders
             FROM "Sale"
             WHERE "storeId" = ${storeId}
                 AND status IN ('COMPLETED', 'PARTIALLY_REFUNDED')
@@ -636,7 +638,7 @@ class ReportsRepository {
             WITH current_period AS (
                 SELECT 
                     "drugId",
-                    SUM(quantity) as current_qty
+                    COALESCE(SUM(quantity), 0)::int as current_qty
                 FROM "SaleItem" si
                 JOIN "Sale" s ON si."saleId" = s.id
                 WHERE s."storeId" = ${storeId}
@@ -649,7 +651,7 @@ class ReportsRepository {
             previous_period AS (
                 SELECT 
                     "drugId",
-                    SUM(quantity) as prev_qty
+                    COALESCE(SUM(quantity), 0)::int as prev_qty
                 FROM "SaleItem" si
                 JOIN "Sale" s ON si."saleId" = s.id
                 WHERE s."storeId" = ${storeId}
@@ -661,13 +663,13 @@ class ReportsRepository {
             )
             SELECT 
                 cp."drugId",
-                cp.current_qty,
-                COALESCE(pp.prev_qty, 0) as prev_qty,
+                cp.current_qty::int,
+                COALESCE(pp.prev_qty, 0)::int as prev_qty,
                 CASE 
                     WHEN COALESCE(pp.prev_qty, 0) > 0 
-                    THEN ((cp.current_qty - COALESCE(pp.prev_qty, 0)) / COALESCE(pp.prev_qty, 0) * 100)
+                    THEN ((cp.current_qty - COALESCE(pp.prev_qty, 0))::float / COALESCE(pp.prev_qty, 0)::float * 100)
                     ELSE 100
-                END as growth_rate
+                END::float as growth_rate
             FROM current_period cp
             LEFT JOIN previous_period pp ON cp."drugId" = pp."drugId"
             WHERE cp.current_qty > 0
@@ -681,7 +683,12 @@ class ReportsRepository {
                 revenue: Number(m.revenue || 0),
                 orders: Number(m.orders || 0),
             })),
-            topGrowingProducts,
+            topGrowingProducts: topGrowingProducts.map(p => ({
+                drugId: p.drugId,
+                current_qty: Number(p.current_qty || 0),
+                prev_qty: Number(p.prev_qty || 0),
+                growth_rate: Number(p.growth_rate || 0),
+            })),
         };
     }
 }

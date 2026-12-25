@@ -2,7 +2,7 @@
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { Lock, Package } from 'react-icons/fi';
+import { FiLock, FiPackage } from 'react-icons/fi';
 
 interface DispenseBannerProps {
     dispenseInfo?: {
@@ -21,7 +21,7 @@ export default function DispenseBanner({ dispenseInfo }: DispenseBannerProps) {
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <div className="bg-blue-100 p-2 rounded-lg">
-                            <Package className="h-5 w-5 text-blue-600" />
+                            <FiPackage className="h-5 w-5 text-blue-600" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2 mb-1">
@@ -38,7 +38,7 @@ export default function DispenseBanner({ dispenseInfo }: DispenseBannerProps) {
                         </div>
                     </div>
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Lock className="h-3 w-3" />
+                        <FiLock className="h-3 w-3" />
                         <span>Clinical data locked</span>
                     </div>
                 </div>

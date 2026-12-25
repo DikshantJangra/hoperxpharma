@@ -15,7 +15,22 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
     const isLogin = mode === 'login';
     const router = useRouter();
     const [isCheckingServer, setIsCheckingServer] = useState(false);
+    const [isLaunchingDemo, setIsLaunchingDemo] = useState(false);
     const [showRetry, setShowRetry] = useState(false);
+
+    const handleDemoTry = async () => {
+        if (isLaunchingDemo) return;
+        setIsLaunchingDemo(true);
+        try {
+            const { useAuthStore } = await import('@/lib/store/auth-store');
+            await useAuthStore.getState().demoLogin();
+            toast.success('Demo pharmacy sandbox ready!');
+            router.push('/dashboard/overview');
+        } catch (error: any) {
+            toast.error(error?.message || 'Unable to start instant demo right now.');
+            setIsLaunchingDemo(false);
+        }
+    };
 
     // Check if backend is ready by polling health endpoint
     const waitForBackend = async (): Promise<boolean> => {
@@ -116,7 +131,7 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
                 {/* Google - First */}
                 <button
                     onClick={handleGoogleAuth}
-                    disabled={isCheckingServer}
+                    disabled={isCheckingServer || isLaunchingDemo}
                     className={`w-full h-12 bg-white border-2 border-gray-200 rounded-xl transition-all duration-200 flex items-center gap-3 px-4 group ${isCheckingServer
                         ? 'opacity-80 cursor-wait'
                         : 'hover:bg-gray-50 hover:border-gray-300'
@@ -164,6 +179,7 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
                 {/* Password - Visible for both, but different text */}
                 <button
                     onClick={() => onSelectMethod('password')}
+                    disabled={isLaunchingDemo}
                     className="w-full h-12 bg-white hover:bg-gray-50 border-2 border-gray-200 hover:border-gray-300 rounded-xl transition-all duration-200 flex items-center gap-3 px-4 group"
                 >
                     <svg className="w-5 h-5 text-gray-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -197,6 +213,7 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
                 {/* Email Link - PRIMARY at Bottom */}
                 <button
                     onClick={() => onSelectMethod('magic')}
+                    disabled={isLaunchingDemo}
                     className="w-full h-14 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl transition-all duration-200 flex items-center gap-3 px-5 group shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/40 hover:-translate-y-0.5"
                 >
                     <div className="w-6 h-6 flex items-center justify-center flex-shrink-0">
@@ -223,6 +240,47 @@ export function AuthChoiceScreen({ mode, onSelectMethod }: AuthChoiceScreenProps
                 <p className="text-xs text-center text-gray-500 -mt-1">
                     Links expire in 15 minutes. We'll never share your email.
                 </p>
+
+                {/* Instant Demo Try - STRICTLY ONLY ON SIGNUP */}
+                {!isLogin && (
+                    <div className="pt-2">
+                        <button
+                            type="button"
+                            onClick={handleDemoTry}
+                            disabled={isLaunchingDemo || isCheckingServer}
+                            data-testid="try-instant-demo-btn"
+                            className="w-full py-3 px-4 rounded-xl bg-amber-50 hover:bg-amber-100/90 border-2 border-amber-200 hover:border-amber-300 text-amber-900 transition-all duration-200 flex items-center justify-between gap-3 group disabled:opacity-70 disabled:cursor-wait"
+                        >
+                            <div className="flex items-center gap-3 text-left">
+                                <span className="w-8 h-8 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold text-xs flex-shrink-0">
+                                    {isLaunchingDemo ? (
+                                        <AiOutlineLoading3Quarters className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                        '⚡'
+                                    )}
+                                </span>
+                                <div>
+                                    <p className="font-semibold text-sm text-amber-950">
+                                        {isLaunchingDemo ? 'Preparing Live Sandbox...' : 'Try Instant Demo'}
+                                    </p>
+                                    <p className="text-xs text-amber-800/80">
+                                        Explore sample store immediately — no signup or onboarding needed
+                                    </p>
+                                </div>
+                            </div>
+                            {!isLaunchingDemo && (
+                                <svg
+                                    className="w-4 h-4 text-amber-700 group-hover:translate-x-0.5 transition-transform flex-shrink-0"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                >
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                                </svg>
+                            )}
+                        </button>
+                    </div>
+                )}
             </div>
 
             {/* Footer Link - Subtle */}

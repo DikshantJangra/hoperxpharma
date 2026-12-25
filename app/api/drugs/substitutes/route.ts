@@ -8,7 +8,7 @@ export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const drugId = searchParams.get('drugId');
-    let storeId = searchParams.get('storeId');
+    const storeId = searchParams.get('storeId');
 
     if (!drugId) {
       return NextResponse.json({ error: 'drugId is required' }, { status: 400 });

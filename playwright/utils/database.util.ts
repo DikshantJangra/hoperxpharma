@@ -153,6 +153,10 @@ export class DatabaseAssertions {
     }
 }
 
+export function createDatabaseAssertions(client?: PrismaClient): DatabaseAssertions {
+    return new DatabaseAssertions(client ?? getDatabase());
+}
+
 /**
  * Clean up test data
  * Deletes the test user and cascades (assuming foreign keys are set to cascade or we handle manually)

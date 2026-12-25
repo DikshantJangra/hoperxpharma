@@ -49,14 +49,14 @@ class PurchaseOrderService {
     /**
      * Update supplier
      */
-    async updateSupplier(id, supplierData) {
-        const existingSupplier = await purchaseOrderRepository.findSupplierById(id);
+    async updateSupplier(id, supplierData, storeId) {
+        const existingSupplier = await purchaseOrderRepository.findSupplierById(id, storeId);
 
         if (!existingSupplier) {
             throw ApiError.notFound('Supplier not found');
         }
 
-        const supplier = await purchaseOrderRepository.updateSupplier(id, supplierData);
+        const supplier = await purchaseOrderRepository.updateSupplier(id, supplierData, storeId);
         logger.info(`Supplier updated: ${supplier.name} (ID: ${supplier.id})`);
 
         return supplier;
@@ -99,15 +99,32 @@ class PurchaseOrderService {
      * Calculate PO totals from items (authoritative server-side calculation)
      */
     _calculatePOTotals(items) {
+        if (!Array.isArray(items) || items.length === 0) {
+            throw ApiError.badRequest('At least one purchase order item is required');
+        }
+
         let subtotal = 0;
         let taxAmount = 0;
 
         for (const item of items) {
-            const qty = Number(item.quantity || item.qty || 0);
-            const unitPrice = Number(item.unitPrice || item.pricePerUnit || 0);
-            const discountPercent = Number(item.discountPercent || item.discount || 0);
-            const gstPercent = Number(item.gstRate || item.gstPercent || 0);
+            const qty = Number(item.quantity ?? item.qty ?? 0);
+            const unitPrice = Number(item.unitPrice ?? item.pricePerUnit ?? 0);
+            const discountPercent = Number(item.discountPercent ?? item.discount ?? 0);
+            const gstPercent = Number(item.gstPercent ?? item.gstRate ?? 0);
             const isGstInclusive = item.isGstInclusive || false;
+
+            if (!Number.isFinite(qty) || qty <= 0) {
+                throw ApiError.badRequest('Item quantity must be greater than 0');
+            }
+            if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+                throw ApiError.badRequest('Item price must be a valid non-negative number');
+            }
+            if (!Number.isFinite(discountPercent) || discountPercent < 0 || discountPercent > 100) {
+                throw ApiError.badRequest('Item discount must be between 0 and 100');
+            }
+            if (![0, 5, 12, 18, 28].includes(gstPercent)) {
+                throw ApiError.badRequest('Item GST rate must be 0, 5, 12, 18, or 28');
+            }
 
             const gross = qty * unitPrice * (1 - discountPercent / 100);
             const lineNet = isGstInclusive && gstPercent > 0
@@ -132,15 +149,27 @@ class PurchaseOrderService {
     async createPO(poData) {
         const { items, ...poInfo } = poData;
 
+        const supplier = await purchaseOrderRepository.findSupplierById(poInfo.supplierId, poInfo.storeId);
+        if (!supplier) {
+            throw ApiError.notFound('Supplier not found for this store');
+        }
+
         // Recalculate totals server-side (authoritative)
         const totals = this._calculatePOTotals(items);
 
         // Generate PO number
         const poNumber = await purchaseOrderRepository.generatePONumber(poInfo.storeId);
 
+        const sanitizedInfo = {
+            ...poInfo,
+            expectedDeliveryDate: poInfo.expectedDeliveryDate ? new Date(poInfo.expectedDeliveryDate) : null,
+            notes: poInfo.notes || null,
+            paymentTerms: poInfo.paymentTerms || null,
+        };
+
         // Create PO
         const result = await purchaseOrderRepository.createPO(
-            { ...poInfo, ...totals, poNumber, status: 'DRAFT' },
+            { ...sanitizedInfo, ...totals, poNumber, status: 'DRAFT' },
             items
         );
 
@@ -153,7 +182,7 @@ class PurchaseOrderService {
     /**
      * Update purchase order
      */
-    async updatePO(id, poData) {
+    async updatePO(id, poData, storeId) {
         const { items, ...poInfo } = poData;
 
         // Check if PO exists
@@ -162,18 +191,32 @@ class PurchaseOrderService {
             throw ApiError.notFound('Purchase order not found');
         }
 
+        if (storeId && existingPO.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
+        }
+
         // Check status
         if (existingPO.status !== 'DRAFT') {
             throw ApiError.badRequest('Only draft purchase orders can be updated');
         }
 
         // Recalculate totals server-side if items are being updated
-        const totals = items ? this._calculatePOTotals(items) : {};
+        const totals = items !== undefined ? this._calculatePOTotals(items) : {};
+
+        const sanitizedInfo = { ...poInfo };
+        if ('expectedDeliveryDate' in sanitizedInfo) {
+            sanitizedInfo.expectedDeliveryDate = sanitizedInfo.expectedDeliveryDate
+                ? new Date(sanitizedInfo.expectedDeliveryDate)
+                : null;
+        }
+        if ('notes' in sanitizedInfo && sanitizedInfo.notes === '') {
+            sanitizedInfo.notes = null;
+        }
 
         // Update PO
         const result = await purchaseOrderRepository.updatePO(
             id,
-            { ...poInfo, ...totals },
+            { ...sanitizedInfo, ...totals },
             items
         );
 
@@ -181,7 +224,7 @@ class PurchaseOrderService {
 
         return {
             ...result.po,
-            items: result.items,
+            items: result.items ?? existingPO.items ?? [],
         };
     }
 
@@ -189,11 +232,15 @@ class PurchaseOrderService {
     /**
      * Approve purchase order
      */
-    async approvePO(id, approvedBy) {
+    async approvePO(id, approvedBy, storeId) {
         const po = await purchaseOrderRepository.findPOById(id);
 
         if (!po) {
             throw ApiError.notFound('Purchase order not found');
+        }
+
+        if (storeId && po.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
         }
 
         if (po.status !== 'PENDING_APPROVAL' && po.status !== 'DRAFT') {
@@ -209,11 +256,15 @@ class PurchaseOrderService {
     /**
      * Send purchase order to supplier
      */
-    async sendPO(id) {
+    async sendPO(id, storeId) {
         const po = await purchaseOrderRepository.findPOById(id);
 
         if (!po) {
             throw ApiError.notFound('Purchase order not found');
+        }
+
+        if (storeId && po.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
         }
 
         if (po.status !== 'APPROVED' && po.status !== 'DRAFT') {
@@ -229,11 +280,15 @@ class PurchaseOrderService {
     /**
      * Create PO receipt
      */
-    async createReceipt(receiptData) {
+    async createReceipt(receiptData, storeId) {
         const po = await purchaseOrderRepository.findPOById(receiptData.poId);
 
         if (!po) {
             throw ApiError.notFound('Purchase order not found');
+        }
+
+        if (storeId && po.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
         }
 
         if (po.status !== 'SENT' && po.status !== 'PARTIALLY_RECEIVED') {
@@ -241,10 +296,36 @@ class PurchaseOrderService {
         }
 
         // Add store and supplier info to receipt data
+        const receivedQuantities = new Map();
+        const itemsReceived = receiptData.itemsReceived.map((item) => {
+            const candidates = po.items.filter((poItem) =>
+                poItem.drugId === item.drugId &&
+                (!item.purchaseOrderItemId || poItem.id === item.purchaseOrderItemId)
+            );
+            const poItem = candidates.find((candidate) => {
+                const alreadyReceived = receivedQuantities.get(candidate.id) || 0;
+                return candidate.quantity - (candidate.receivedQty || 0) - alreadyReceived > 0;
+            });
+
+            if (!poItem) {
+                throw ApiError.badRequest(`Received item ${item.drugId} is not on this purchase order or is already fully received`);
+            }
+
+            const alreadyReceived = receivedQuantities.get(poItem.id) || 0;
+            const remaining = poItem.quantity - (poItem.receivedQty || 0) - alreadyReceived;
+            if (item.quantityReceived > remaining) {
+                throw ApiError.badRequest(`Received quantity for ${item.drugId} exceeds the remaining ordered quantity (${remaining})`);
+            }
+
+            receivedQuantities.set(poItem.id, alreadyReceived + item.quantityReceived);
+            return { ...item, purchaseOrderItemId: poItem.id };
+        });
+
         const enrichedReceiptData = {
             ...receiptData,
             storeId: po.storeId,
             supplierId: po.supplierId,
+            itemsReceived,
         };
 
         const receipt = await purchaseOrderRepository.createReceipt(enrichedReceiptData);
@@ -291,7 +372,7 @@ class PurchaseOrderService {
     /**
      * Validate PO before approval/sending
      */
-    async validatePO(poData) {
+    async validatePO(poData, storeId = null) {
         const errors = [];
         const warnings = [];
 
@@ -300,18 +381,29 @@ class PurchaseOrderService {
             errors.push('Supplier is required');
         }
 
+        const normalizedLines = Array.isArray(poData.lines)
+            ? poData.lines.map((line) => ({
+                ...line,
+                qty: Number(line.qty ?? line.quantity ?? 0),
+                pricePerUnit: Number(line.pricePerUnit ?? line.unitPrice ?? 0),
+                discountPercent: Number(line.discountPercent ?? line.discount ?? 0),
+                gstPercent: Number(line.gstPercent ?? line.gstRate ?? 0),
+                isGstInclusive: Boolean(line.isGstInclusive),
+            }))
+            : [];
+
         // Check line items
-        if (!poData.lines || poData.lines.length === 0) {
+        if (normalizedLines.length === 0) {
             errors.push('At least one line item is required');
         } else {
-            poData.lines.forEach((line, index) => {
+            normalizedLines.forEach((line, index) => {
                 if (!line.drugId) {
                     errors.push(`Line ${index + 1}: Drug is required`);
                 }
-                if (!line.qty || line.qty <= 0) {
+                if (!Number.isFinite(line.qty) || line.qty <= 0) {
                     errors.push(`Line ${index + 1}: Quantity must be greater than 0`);
                 }
-                if (line.pricePerUnit === undefined || line.pricePerUnit < 0) {
+                if (!Number.isFinite(line.pricePerUnit) || line.pricePerUnit < 0) {
                     errors.push(`Line ${index + 1}: Valid price is required`);
                 }
                 if (![0, 5, 12, 18, 28].includes(line.gstPercent)) {
@@ -321,31 +413,22 @@ class PurchaseOrderService {
         }
 
         // Check totals
-        if (poData.total === undefined || poData.total < 0) {
+        const total = Number(poData.total ?? 0);
+        const subtotal = Number(poData.subtotal ?? 0);
+        if (!Number.isFinite(total) || total < 0) {
             errors.push('Valid total amount is required');
         }
 
         // Validate calculations
-        if (poData.lines && poData.lines.length > 0) {
-            const calculatedSubtotal = poData.lines.reduce((sum, line) => {
-                const lineTotal = line.qty * line.pricePerUnit * (1 - (line.discountPercent || 0) / 100);
-                return sum + lineTotal;
-            }, 0);
+        if (normalizedLines.length > 0 && poData.total !== undefined) {
+            const calculated = this.calculateTotals(normalizedLines);
 
-            const calculatedTax = poData.lines.reduce((sum, line) => {
-                const lineNet = line.qty * line.pricePerUnit * (1 - (line.discountPercent || 0) / 100);
-                const tax = lineNet * (line.gstPercent / 100);
-                return sum + tax;
-            }, 0);
-
-            const calculatedTotal = calculatedSubtotal + calculatedTax;
-
-            // Allow small rounding differences (0.01)
-            if (Math.abs(calculatedSubtotal - poData.subtotal) > 0.01) {
+            // Allow small rounding differences (0.05)
+            if (poData.subtotal !== undefined && Math.abs(calculated.subtotal - subtotal) > 0.05) {
                 warnings.push('Subtotal calculation mismatch - please verify');
             }
 
-            if (Math.abs(calculatedTotal - poData.total) > 0.01) {
+            if (Math.abs(calculated.total - total) > 0.05) {
                 warnings.push('Total calculation mismatch - please verify');
             }
         }
@@ -353,9 +436,9 @@ class PurchaseOrderService {
         // Check supplier credit limit if available
         if (poData.supplierId) {
             try {
-                const supplier = await purchaseOrderRepository.findSupplierById(poData.supplierId);
-                if (supplier && supplier.creditLimit && poData.total > supplier.creditLimit) {
-                    warnings.push(`PO total (₹${poData.total}) exceeds supplier credit limit (₹${supplier.creditLimit})`);
+                const supplier = await purchaseOrderRepository.findSupplierById(poData.supplierId, storeId);
+                if (supplier && supplier.creditLimit && total > Number(supplier.creditLimit)) {
+                    warnings.push(`PO total (₹${total}) exceeds supplier credit limit (₹${Number(supplier.creditLimit)})`);
                 }
             } catch (error) {
                 logger.warn('Could not check supplier credit limit', error);
@@ -372,11 +455,15 @@ class PurchaseOrderService {
     /**
      * Request approval for PO
      */
-    async requestApproval({ poId, requestedBy, approvers, note }) {
+    async requestApproval({ poId, requestedBy, approvers = [], note, storeId }) {
         const po = await purchaseOrderRepository.findPOById(poId);
 
         if (!po) {
             throw ApiError.notFound('Purchase order not found');
+        }
+
+        if (storeId && po.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
         }
 
         if (po.status !== 'DRAFT') {
@@ -422,26 +509,32 @@ class PurchaseOrderService {
             };
         }
 
-        // Calculate subtotal
-        const subtotal = lines.reduce((sum, line) => {
-            const lineNet = line.qty * line.pricePerUnit * (1 - (line.discountPercent || 0) / 100);
-            return sum + lineNet;
-        }, 0);
-
-        // Calculate tax breakdown by GST rate
+        let subtotal = 0;
         const taxMap = new Map();
-        lines.forEach(line => {
-            const lineNet = line.qty * line.pricePerUnit * (1 - (line.discountPercent || 0) / 100);
-            const tax = lineNet * (line.gstPercent / 100);
 
-            if (taxMap.has(line.gstPercent)) {
-                const existing = taxMap.get(line.gstPercent);
-                taxMap.set(line.gstPercent, {
+        lines.forEach(line => {
+            const qty = Number(line.qty ?? line.quantity ?? 0);
+            const pricePerUnit = Number(line.pricePerUnit ?? line.unitPrice ?? 0);
+            const discountPercent = Number(line.discountPercent ?? line.discount ?? 0);
+            const gstPercent = Number(line.gstPercent ?? line.gstRate ?? 0);
+            const isGstInclusive = Boolean(line.isGstInclusive);
+
+            const gross = qty * pricePerUnit * (1 - discountPercent / 100);
+            const lineNet = isGstInclusive && gstPercent > 0
+                ? gross / (1 + gstPercent / 100)
+                : gross;
+            const tax = lineNet * (gstPercent / 100);
+
+            subtotal += lineNet;
+
+            if (taxMap.has(gstPercent)) {
+                const existing = taxMap.get(gstPercent);
+                taxMap.set(gstPercent, {
                     taxable: existing.taxable + lineNet,
                     tax: existing.tax + tax
                 });
             } else {
-                taxMap.set(line.gstPercent, {
+                taxMap.set(gstPercent, {
                     taxable: lineNet,
                     tax: tax
                 });
@@ -471,7 +564,7 @@ class PurchaseOrderService {
      * Bulk enrich items with drug data, last prices, stock levels
      * For bulk-add functionality
      */
-    async bulkEnrichItems(items, supplierId) {
+    async bulkEnrichItems(items, supplierId, storeId = null) {
         const drugRepository = require('../../repositories/drugRepository');
         const enrichedLines = [];
 
@@ -489,7 +582,7 @@ class PurchaseOrderService {
                 const lastPO = await purchaseOrderRepository.getLastPurchasePrice(item.drugId, supplierId);
 
                 // Get current stock
-                const stock = await drugRepository.getCurrentStock(item.drugId);
+                const stock = await drugRepository.getCurrentStock(item.drugId, storeId || drug.storeId);
 
                 enrichedLines.push({
                     drugId: item.drugId,
@@ -515,11 +608,15 @@ class PurchaseOrderService {
      * Autosave PO (idempotent, optimistic)
      * Returns immediately, queues DB write
      */
-    async autosavePO(id, poData) {
+    async autosavePO(id, poData, storeId = null) {
         const existingPO = await purchaseOrderRepository.findPOById(id);
 
         if (!existingPO) {
             throw ApiError.notFound('Purchase order not found');
+        }
+
+        if (storeId && existingPO.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
         }
 
         // Only allow autosave for DRAFT status
@@ -528,11 +625,20 @@ class PurchaseOrderService {
         }
 
         const { items, ...poInfo } = poData;
+        const sanitizedInfo = { ...poInfo };
+        if ('expectedDeliveryDate' in sanitizedInfo) {
+            sanitizedInfo.expectedDeliveryDate = sanitizedInfo.expectedDeliveryDate
+                ? new Date(sanitizedInfo.expectedDeliveryDate)
+                : null;
+        }
+        if ('notes' in sanitizedInfo && sanitizedInfo.notes === '') {
+            sanitizedInfo.notes = null;
+        }
 
         // Update PO asynchronously (fire and forget for speed)
         setImmediate(async () => {
             try {
-                await purchaseOrderRepository.updatePO(id, poInfo, items);
+                await purchaseOrderRepository.updatePO(id, sanitizedInfo, items);
                 logger.info(`PO ${id} autosaved`);
             } catch (error) {
                 logger.error(`Autosave failed for PO ${id}:`, error);
@@ -553,6 +659,25 @@ class PurchaseOrderService {
      * Delete purchase order
      * Only allows deletion of DRAFT or SENT orders
      */
+    async cancelPO(id, storeId, reason) {
+        const po = await purchaseOrderRepository.findPOById(id);
+        if (!po) {
+            throw ApiError.notFound('Purchase order not found');
+        }
+        if (po.storeId !== storeId) {
+            throw ApiError.forbidden('Access to this purchase order is denied');
+        }
+        if (!['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT'].includes(po.status)) {
+            throw ApiError.badRequest(`Cannot cancel purchase order with status: ${po.status}`);
+        }
+
+        const cleanReason = typeof reason === 'string' ? reason.trim() : '';
+        const notes = cleanReason
+            ? [po.notes, `Cancellation reason: ${cleanReason}`].filter(Boolean).join('\n')
+            : po.notes;
+        return await purchaseOrderRepository.updatePOStatus(id, 'CANCELLED', null, { notes });
+    }
+
     async deletePO(id, storeId) {
         const po = await purchaseOrderRepository.findPOById(id);
 

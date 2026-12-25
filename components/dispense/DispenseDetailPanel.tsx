@@ -149,7 +149,7 @@ export default function DispenseDetailPanel({ step, prescription, onAction, isLo
                 </div>
 
                 {/* Step-Specific Content */}
-                {renderStepContent(step, prescription, onAction)}
+                <StepContent step={step} prescription={prescription} onAction={onAction} />
             </div>
 
             {/* Action Bar */}
@@ -160,7 +160,15 @@ export default function DispenseDetailPanel({ step, prescription, onAction, isLo
     );
 }
 
-function renderStepContent(step: DispenseStep, prescription: Prescription, onAction: (action: string, data?: any) => void) {
+function StepContent({
+    step,
+    prescription,
+    onAction,
+}: {
+    step: DispenseStep;
+    prescription: Prescription;
+    onAction: (action: string, data?: any) => void;
+}) {
     const [safetyAlerts, setSafetyAlerts] = useState<SafetyAlert[]>([]);
     const [isAlertsLoading, setIsAlertsLoading] = useState(false);
 

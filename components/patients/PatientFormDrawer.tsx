@@ -13,10 +13,10 @@ import { toast } from "sonner";
 // --- Zod Schema for Validation ---
 const patientSchema = z.object({
     firstName: z.string().min(1, "First name is required"),
-    lastName: z.string().min(1, "Last name is required"),
+    lastName: z.string().optional(),
     phone: z.string().regex(/^\d{10}$/, "Phone must be 10 digits"),
-    gender: z.enum(['MALE', 'FEMALE', 'OTHER'], { 
-        errorMap: () => ({ message: "Please select a gender" })
+    gender: z.enum(['MALE', 'FEMALE', 'OTHER'], {
+        message: "Please select a gender"
     }),
     dateOfBirth: z.string().optional(),
     email: z.string().email("Invalid email").optional().or(z.literal('')),
@@ -67,6 +67,7 @@ export default function PatientFormDrawer({
     } = useForm<PatientFormValues>({
         resolver: zodResolver(patientSchema),
         defaultValues: {
+            lastName: '',
             consentSms: true,
             consentData: false,
             creditEnabled: false,
@@ -92,7 +93,7 @@ export default function PatientFormDrawer({
                 lastName: initialData.lastName || '',
                 phone: initialData.phoneNumber || '',
                 dateOfBirth: initialData.dateOfBirth ? initialData.dateOfBirth.split('T')[0] : '',
-                gender: (initialData.gender as string)?.toUpperCase() as any,
+                gender: ((initialData.gender as string)?.toUpperCase() || 'OTHER') as any,
                 email: initialData.email || '',
                 address: initialData.addressLine1 || '',
                 city: initialData.city || '',
@@ -142,8 +143,8 @@ export default function PatientFormDrawer({
         return {
             storeId: primaryStore?.id,
             firstName: data.firstName.trim(),
-            lastName: data.lastName.trim(),
-            dateOfBirth: data.dateOfBirth,
+            lastName: (data.lastName || '').trim(),
+            dateOfBirth: data.dateOfBirth || undefined,
             gender: data.gender,
             phoneNumber: data.phone,
             email: data.email || undefined,
@@ -158,14 +159,11 @@ export default function PatientFormDrawer({
             emergencyContactPhone: data.emergencyContactPhone || undefined,
             creditEnabled: data.creditEnabled ?? false,
             creditLimit: data.creditLimit ? Number(data.creditLimit) : undefined,
-            manualTrustLevel: data.manualTrustLevel && data.manualTrustLevel !== '' ? data.manualTrustLevel : undefined,
+            manualTrustLevel: data.manualTrustLevel || undefined,
         };
     };
 
     const onSubmit = async (data: PatientFormValues) => {
-        console.log('Form submitted with data:', data);
-        console.log('Form errors:', errors);
-        
         if (!primaryStore?.id) {
             toast.error('Store not found. Please log in again.');
             return;
@@ -173,18 +171,19 @@ export default function PatientFormDrawer({
 
         try {
             const apiData = transformToApiFormat(data);
-            console.log('Transformed API data:', apiData);
 
-            let patientResponse;
+            let savedPatient: any;
             if (isEditMode) {
-                patientResponse = await patientsApi.updatePatient(initialData.id, apiData);
+                savedPatient = await patientsApi.updatePatient(initialData.id, apiData);
                 toast.success('Patient updated successfully');
             } else {
-                patientResponse = await patientsApi.createPatient(apiData);
-                toast.success(`Patient created • ${patientResponse.data?.firstName} ${patientResponse.data?.lastName}`);
+                const createResponse: any = await patientsApi.createPatient(apiData);
+                savedPatient = createResponse?.data || createResponse;
+                const fullName = [savedPatient?.firstName, savedPatient?.lastName].filter(Boolean).join(' ');
+                toast.success(`Patient created${fullName ? ` • ${fullName}` : ''}`);
             }
 
-            const patientId = isEditMode ? initialData.id : patientResponse.data?.id;
+            const patientId = isEditMode ? initialData.id : savedPatient?.id;
 
             // Handle consents for new patients
             if (!isEditMode && patientId) {
@@ -205,26 +204,30 @@ export default function PatientFormDrawer({
                 }
             }
 
-            // Handle insurance if provided
-            if (data.insuranceProvider && data.insuranceNumber && patientId) {
+            // Handle insurance if newly provided or changed
+            const existingInsurance = initialData?.insurance?.[0];
+            const providerChanged =
+                data.insuranceProvider?.trim() !== (existingInsurance?.provider || '') ||
+                data.insuranceNumber?.trim() !== (existingInsurance?.policyNumber || '');
+
+            if (data.insuranceProvider?.trim() && data.insuranceNumber?.trim() && patientId && (!isEditMode || providerChanged)) {
                 await patientsApi.addInsurance(patientId, {
-                    provider: data.insuranceProvider,
-                    policyNumber: data.insuranceNumber,
+                    provider: data.insuranceProvider.trim(),
+                    policyNumber: data.insuranceNumber.trim(),
                     validFrom: new Date().toISOString(),
                     validTo: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
                     status: 'active',
                 });
             }
 
-            // Callback with updated patient data
             if (onSaved) {
-                onSaved(isEditMode ? { ...initialData, ...apiData } : patientResponse.data);
+                onSaved(isEditMode ? (savedPatient?.id ? savedPatient : { ...initialData, ...apiData }) : savedPatient);
             }
 
             onClose();
         } catch (err: any) {
             console.error('Error saving patient:', err);
-            const errorMessage = err.message || err.data?.message || 'Failed to save patient';
+            const errorMessage = err?.response?.data?.message || err?.message || err?.data?.message || 'Failed to save patient';
             toast.error(errorMessage);
         }
     };

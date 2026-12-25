@@ -7,10 +7,16 @@
 export interface POLine {
     lineId: string;
     drugId: string;
+    description?: string;
+    packUnit?: string;
+    packSize?: number;
+    unit?: string;
     qty: number;
     pricePerUnit: number;
     discountPercent: number;
     gstPercent: number;
+    isGstInclusive?: boolean;
+    lineNet?: number;
 }
 
 export interface TaxBreakdown {

@@ -86,10 +86,18 @@ function ResetPasswordForm() {
             if (res.ok && data.success) {
                 toast.success('Login successful!');
                 
-                // Store user data
-                const { useAuthStore } = await import('@/lib/store/auth-store');
-                useAuthStore.getState().setUser(data.user);
-                useAuthStore.getState().setTokens(data.accessToken, data.refreshToken);
+                // Store user data & access token
+                const [{ useAuthStore }, { tokenManager }, { authApi }] = await Promise.all([
+                    import('@/lib/store/auth-store'),
+                    import('@/lib/api/client'),
+                    import('@/lib/api/auth'),
+                ]);
+                if (data.accessToken) {
+                    tokenManager.saveTokens(data.accessToken, data.refreshToken);
+                }
+                authApi.setLoggedInCookie();
+                useAuthStore.setState({ user: data.user, isAuthenticated: true, isLoading: false });
+                useAuthStore.getState().refreshUserData().catch(() => {});
 
                 setTimeout(() => {
                     router.push('/dashboard/overview');

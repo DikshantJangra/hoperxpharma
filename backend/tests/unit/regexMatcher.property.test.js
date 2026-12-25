@@ -3,9 +3,9 @@ const fc = require('fast-check');
 // Mock the TypeScript regex matcher for testing
 const RegexMatcher = {
   parseComposition: (composition) => {
-    if (!composition) return [];
+    if (!composition || typeof composition !== 'string' || !composition.trim()) return [];
     
-    const parts = composition.split(/\s*[+\/&,]\s*/);
+    const parts = composition.trim().split(/\s*[+\/&,]\s*/);
     return parts.map((part, index) => {
       const match = part.match(/^(.+?)\s+([\d\.]+)\s*([a-zA-Z\/%]+)$/);
       if (match) {
@@ -55,7 +55,7 @@ describe('Regex Matcher Property Tests', () => {
       fc.property(
         fc.array(
           fc.record({
-            name: fc.stringOf(fc.char().filter(c => /[a-zA-Z]/.test(c)), { minLength: 3, maxLength: 15 }),
+            name: fc.stringMatching(/^[a-zA-Z]{3,15}$/),
             strength: fc.integer({ min: 1, max: 1000 }),
             unit: fc.constantFrom('mg', 'g', 'ml', 'mcg')
           }),
@@ -96,7 +96,7 @@ describe('Regex Matcher Property Tests', () => {
       fc.property(
         fc.array(
           fc.record({
-            name: fc.stringOf(fc.char().filter(c => /[a-zA-Z]/.test(c)), { minLength: 3, maxLength: 15 }),
+            name: fc.stringMatching(/^[a-zA-Z]{3,15}$/),
             strength: fc.integer({ min: 1, max: 1000 }),
             unit: fc.constantFrom('mg', 'g', 'ml', 'mcg')
           }),
@@ -133,7 +133,7 @@ describe('Regex Matcher Property Tests', () => {
       fc.property(
         fc.array(
           fc.record({
-            name: fc.stringOf(fc.char().filter(c => /[a-zA-Z]/.test(c)), { minLength: 3, maxLength: 10 }),
+            name: fc.stringMatching(/^[a-zA-Z]{3,10}$/),
             strength: fc.integer({ min: 1, max: 500 }),
             unit: fc.constantFrom('mg', 'g')
           }),
@@ -179,8 +179,8 @@ describe('Regex Matcher Property Tests', () => {
   test('Property: parsing extracts numeric strength values correctly', () => {
     fc.assert(
       fc.property(
-        fc.stringOf(fc.char().filter(c => /[a-zA-Z]/.test(c)), { minLength: 3, maxLength: 10 }),
-        fc.float({ min: 0.1, max: 1000, noNaN: true }),
+        fc.stringMatching(/^[a-zA-Z]{3,10}$/),
+        fc.integer({ min: 1, max: 10000 }).map(n => Number((n / 10).toFixed(1))),
         fc.constantFrom('mg', 'g', 'ml'),
         (name, strength, unit) => {
           // Arrange

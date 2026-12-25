@@ -32,6 +32,10 @@ export default function SubscriptionExpiryModal() {
     }, [pathname]);
 
     useEffect(() => {
+        if (primaryStore?.isDemo) {
+            setIsOpen(false);
+            return;
+        }
         if (isLoading || hasShownOnThisReload || isPaid) return;
         const isExpired = daysRemaining <= 0;
         const isNotOnBillingPage = pathname ? !pathname.includes('/store/billing') : true;
@@ -40,9 +44,9 @@ export default function SubscriptionExpiryModal() {
             setIsOpen(true);
             hasShownOnThisReload = true;
         }
-    }, [daysRemaining, isPaid, pathname, isLoading]);
+    }, [daysRemaining, isPaid, pathname, isLoading, primaryStore?.isDemo]);
 
-    if (!isOpen) return null;
+    if (!isOpen || primaryStore?.isDemo) return null;
 
     return (
         <AnimatePresence>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HiX, HiCheckCircle, HiExclamationCircle, HiExclamationTriangle, HiCreditCard, HiCash, HiChartBar, HiCheck } from 'react-icons/hi';
+import { HiX, HiCheckCircle, HiExclamationCircle, HiCreditCard, HiCash, HiChartBar, HiCheck } from 'react-icons/hi';
 
 interface StatusOption {
     value: 'COMPLETED' | 'PARTIALLY_RECEIVED';
@@ -104,7 +104,7 @@ export default function StatusConfirmationModal({
                         {hasShortages && (
                             <div className="mt-3 pt-3 border-t border-gray-200">
                                 <div className="flex items-center gap-2">
-                                    <HiExclamationTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0" />
+                                    <HiExclamationCircle className="h-5 w-5 text-yellow-600 flex-shrink-0" />
                                     <p className="text-sm text-yellow-700 font-medium">
                                         {totalReceived > totalOrdered
                                             ? `Overage: ${totalReceived - totalOrdered} extra units received`
@@ -157,7 +157,7 @@ export default function StatusConfirmationModal({
                             {selectedStatus === 'COMPLETED' && (
                                 <div className="mt-3 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
                                     <div className="flex items-start gap-2">
-                                        <HiExclamationTriangle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
+                                        <HiExclamationCircle className="h-5 w-5 text-yellow-600 flex-shrink-0 mt-0.5" />
                                         <p className="text-sm text-yellow-800">
                                             <span className="font-medium">Override:</span> You are marking this as completed despite shortages.
                                             Only do this if discrepancies have been resolved with the supplier.

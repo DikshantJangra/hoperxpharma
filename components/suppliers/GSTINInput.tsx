@@ -6,7 +6,7 @@ const CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 function checksum(g: string) {
     let f = 2, s = 0;
     for (let i = 13; i >= 0; i--) {
-        let a = f * CHARS.indexOf(g[i]);
+        const a = f * CHARS.indexOf(g[i]);
         f = f === 2 ? 1 : 2;
         s += Math.floor(a / 36) + (a % 36);
     }

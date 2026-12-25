@@ -3,13 +3,16 @@
 import { useState, useEffect } from 'react';
 import { FiPlus, FiSearch, FiDownload, FiFilter, FiMail } from 'react-icons/fi';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import SendEmailModal from '@/components/messages/email/SendEmailModal';
 
 const StatusBadge = ({ status }: { status: string }) => {
     const colors: any = {
         DRAFT: 'bg-gray-100 text-gray-700',
         PENDING: 'bg-yellow-100 text-yellow-700',
+        PENDING_APPROVAL: 'bg-yellow-100 text-yellow-700',
         APPROVED: 'bg-blue-100 text-blue-700',
+        SENT: 'bg-indigo-100 text-indigo-700',
         PARTIALLY_RECEIVED: 'bg-purple-100 text-purple-700',
         RECEIVED: 'bg-green-100 text-green-700',
         CANCELLED: 'bg-red-100 text-red-700',
@@ -17,7 +20,7 @@ const StatusBadge = ({ status }: { status: string }) => {
 
     return (
         <span className={`px-2 py-1 rounded-full text-xs font-medium ${colors[status] || 'bg-gray-100 text-gray-700'}`}>
-            {status.replace('_', ' ')}
+            {(status || 'DRAFT').replace(/_/g, ' ')}
         </span>
     );
 };
@@ -36,6 +39,7 @@ const PORowSkeleton = () => (
 );
 
 export default function PurchaseOrdersPage() {
+    const router = useRouter();
     const [orders, setOrders] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -60,11 +64,14 @@ export default function PurchaseOrdersPage() {
                     purchaseOrderApi.getStats(),
                 ]);
 
-                if (ordersResponse.success) {
-                    setOrders(ordersResponse.data || []);
-                }
-                if (statsResponse.success) {
-                    setStats(statsResponse.data);
+                const ordersList = Array.isArray(ordersResponse)
+                    ? ordersResponse
+                    : (ordersResponse?.data || []);
+                setOrders(ordersList);
+
+                const statsData = statsResponse?.data || statsResponse;
+                if (statsData && typeof statsData === 'object') {
+                    setStats(statsData);
                 }
             } catch (error) {
                 console.error('Failed to fetch purchase orders:', error);
@@ -132,8 +139,9 @@ export default function PurchaseOrdersPage() {
                         >
                             <option value="ALL">All Status</option>
                             <option value="DRAFT">Draft</option>
-                            <option value="PENDING">Pending</option>
+                            <option value="PENDING_APPROVAL">Pending Approval</option>
                             <option value="APPROVED">Approved</option>
+                            <option value="SENT">Sent</option>
                             <option value="PARTIALLY_RECEIVED">Partially Received</option>
                             <option value="RECEIVED">Received</option>
                             <option value="CANCELLED">Cancelled</option>
@@ -192,7 +200,7 @@ export default function PurchaseOrdersPage() {
                                     <tr
                                         key={order.id}
                                         className="border-b border-gray-100 hover:bg-[#f8fafc] cursor-pointer"
-                                        onClick={() => window.location.href = `/procurement/purchase-orders/${order.id}`}
+                                        onClick={() => router.push(`/orders/${order.id}`)}
                                     >
                                         <td className="px-4 py-3 font-semibold text-[#0f172a]">{order.poNumber}</td>
                                         <td className="px-4 py-3 text-[#64748b]">{order.supplier?.name || 'N/A'}</td>

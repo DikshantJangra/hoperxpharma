@@ -38,6 +38,12 @@ router.post(
 );
 
 router.post(
+    '/demo-login',
+    authLimiter,
+    authController.demoLogin
+);
+
+router.post(
     '/refresh',
     refreshLimiter,
     authController.refresh

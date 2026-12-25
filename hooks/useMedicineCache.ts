@@ -64,7 +64,7 @@ export function useMedicineCache() {
     const checkForUpdates = useCallback(async () => {
         try {
             const updateCheck = await medicineCacheService.checkForUpdates();
-            setUpdateAvailable(updateCheck.needsUpdate);
+            setUpdateAvailable(updateCheck.hasUpdates);
             return updateCheck;
         } catch (error) {
             console.error('Failed to check for updates:', error);
@@ -84,7 +84,7 @@ export function useMedicineCache() {
 
         try {
             const result = await medicineCacheService.loadAllMedicines(
-                (loaded, total) => {
+                (loaded: number, total: number) => {
                     setSyncStatus(prev => ({
                         ...prev,
                         progress: Math.round((loaded / total) * 100),

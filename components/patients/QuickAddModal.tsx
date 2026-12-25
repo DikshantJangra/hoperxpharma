@@ -49,8 +49,17 @@ export default function QuickAddModal({ isOpen, onClose, onSuccess }: QuickAddMo
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!formData.firstName || !formData.phoneNumber) {
-            setError("Name and Phone Number are required");
+        const trimmedFirstName = formData.firstName.trim();
+        const trimmedLastName = formData.lastName.trim();
+        const normalizedPhone = formData.phoneNumber.replace(/\D/g, '').slice(-10);
+
+        if (!trimmedFirstName || !normalizedPhone) {
+            setError("First Name and Phone Number are required");
+            return;
+        }
+
+        if (!/^[6-9]\d{9}$/.test(normalizedPhone)) {
+            setError("Please enter a valid 10-digit Indian mobile number");
             return;
         }
 
@@ -63,29 +72,35 @@ export default function QuickAddModal({ isOpen, onClose, onSuccess }: QuickAddMo
             setLoading(true);
             setError(null);
 
-            const newPatient = await patientsApi.createPatient({
-                ...formData,
+            const response: any = await patientsApi.createPatient({
+                firstName: trimmedFirstName,
+                lastName: trimmedLastName || "",
+                phoneNumber: normalizedPhone,
                 storeId: primaryStore.id,
-                // Default values for required fields
-                gender: "Other",
-                dateOfBirth: new Date().toISOString(), // Placeholder, can be updated later
+                gender: "OTHER",
             });
 
+            const createdPatient = response?.data || response;
+            const patientId = createdPatient?.id;
+
+            if (!patientId) {
+                throw new Error("Patient created, but no patient ID was returned");
+            }
+
             if (onSuccess) {
-                onSuccess(newPatient.id);
+                onSuccess(patientId);
             } else {
-                // Default behavior: go to profile
-                router.push(`/patients/${newPatient.id}`);
+                router.push(`/patients/${patientId}`);
             }
 
             onClose();
         } catch (err: any) {
             console.error("Failed to create patient:", err);
-            // Handle duplicate phone error specifically if API returns 409
-            if (err.message?.includes("duplicate") || err.status === 409) {
+            const apiMessage = err?.response?.data?.message || err?.message || "";
+            if (apiMessage.toLowerCase().includes("duplicate") || apiMessage.toLowerCase().includes("already exists") || err?.status === 409) {
                 setError("A patient with this phone number already exists.");
             } else {
-                setError(err.message || "Failed to create patient. Please try again.");
+                setError(apiMessage || "Failed to create patient. Please try again.");
             }
         } finally {
             setLoading(false);

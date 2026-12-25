@@ -3,6 +3,8 @@ const router = express.Router();
 const { prisma } = require('../config/database');
 const cacheService = require('../services/cacheService');
 const queueService = require('../services/queueService');
+const { authenticate } = require('../middlewares/auth');
+const { requireAdmin } = require('../middlewares/rbac');
 
 /**
  * Health Check Endpoint
@@ -65,7 +67,7 @@ router.get('/health', async (req, res) => {
 /**
  * Detailed health check (admin only)
  */
-router.get('/health/detailed', async (req, res) => {
+router.get('/health/detailed', authenticate, requireAdmin, async (req, res) => {
     try {
         const [dbHealth, cacheStats, queueStats] = await Promise.all([
             getDetailedDatabaseHealth(),

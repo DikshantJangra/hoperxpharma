@@ -5,7 +5,7 @@
 
 const { body, validationResult } = require('express-validator');
 const ApiError = require('../utils/ApiError');
-const httpStatus = require('http-status');
+const { status: httpStatus } = require('http-status');
 
 /**
  * Validation middleware wrapper

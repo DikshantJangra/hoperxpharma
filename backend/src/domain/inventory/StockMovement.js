@@ -70,10 +70,13 @@ class StockMovement {
      * Create stock movement for GRN receipt
      */
     static createForGRN(batchId, baseUnitQuantity, grnNumber, userId) {
+        const amount = baseUnitQuantity instanceof Quantity
+            ? baseUnitQuantity.getValue()
+            : Number(baseUnitQuantity);
         return new StockMovement({
             batchId,
             movementType: MovementType.IN,
-            baseUnitQuantity,
+            baseUnitQuantity: amount,
             referenceType: ReferenceType.GRN,
             referenceId: grnNumber,
             reason: `Stock received via GRN ${grnNumber}`,
@@ -85,10 +88,13 @@ class StockMovement {
      * Create stock movement for sale
      */
     static createForSale(batchId, baseUnitQuantity, invoiceNumber, userId) {
+        const amount = baseUnitQuantity instanceof Quantity
+            ? baseUnitQuantity.getValue()
+            : Number(baseUnitQuantity);
         return new StockMovement({
             batchId,
             movementType: MovementType.OUT,
-            baseUnitQuantity,
+            baseUnitQuantity: amount,
             referenceType: ReferenceType.SALE,
             referenceId: invoiceNumber,
             reason: `Sold via invoice ${invoiceNumber}`,
@@ -100,12 +106,15 @@ class StockMovement {
      * Create stock movement for manual adjustment
      */
     static createAdjustment(batchId, baseUnitQuantity, reason, userId, notes = null) {
-        const type = baseUnitQuantity > 0 ? MovementType.IN : MovementType.OUT;
+        const amount = baseUnitQuantity instanceof Quantity
+            ? baseUnitQuantity.getValue()
+            : Number(baseUnitQuantity);
+        const type = amount > 0 ? MovementType.IN : MovementType.OUT;
 
         return new StockMovement({
             batchId,
             movementType: type,
-            baseUnitQuantity: Math.abs(baseUnitQuantity),
+            baseUnitQuantity: Math.abs(amount),
             referenceType: ReferenceType.ADJUSTMENT,
             referenceId: null,
             reason,

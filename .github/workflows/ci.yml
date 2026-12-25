@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    name: Typecheck, Lint & Unit/Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix backend ci
+
+      - name: Generate Prisma client for root
+        run: npm run generate:client
+
+      - name: Frontend TypeScript check
+        run: npm run typecheck
+
+      - name: Frontend ESLint
+        run: npm run lint
+
+      - name: Frontend unit tests
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+        run: npm test
+
+      - name: Backend TypeScript check
+        run: npm run typecheck:backend
+
+      - name: Backend Jest test suite
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-test-jwt-secret-key-minimum-32-chars
+          JWT_REFRESH_SECRET: ci-test-jwt-refresh-secret-minimum-32-chars
+        run: npm run test:backend

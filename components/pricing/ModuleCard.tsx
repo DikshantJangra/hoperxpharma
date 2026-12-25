@@ -1,7 +1,7 @@
 'use client';
 
 import { FiPackage, FiShoppingBag, FiActivity, FiGrid, FiLock, FiCheck } from 'react-icons/fi';
-import { BusinessModule, getModulePrice, formatPrice } from '@/lib/constants/pricing-constants';
+import { BusinessVertical, getVerticalPrice, formatPrice } from '@/lib/constants/pricing-constants';
 
 // Icon mapping
 const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -12,7 +12,7 @@ const iconMap: Record<string, React.ComponentType<{ className?: string }>> = {
 };
 
 interface ModuleCardProps {
-    module: BusinessModule;
+    module: BusinessVertical;
     isActive?: boolean;
     isAddon?: boolean;
     showFeatures?: boolean;
@@ -30,7 +30,7 @@ export function ModuleCard({
 }: ModuleCardProps) {
     const Icon = iconMap[module.icon] || FiPackage;
     const isComingSoon = module.status === 'coming_soon';
-    const price = getModulePrice(module, isAddon);
+    const price = getVerticalPrice(module, isAddon);
 
     const colorClasses: Record<string, { bg: string; text: string; border: string; badge: string }> = {
         emerald: {
@@ -88,7 +88,7 @@ export function ModuleCard({
                                 </span>
                             )}
                         </div>
-                        <p className="text-xs text-gray-500 truncate">{module.shortDescription}</p>
+                        <p className="text-xs text-gray-500 truncate">{module.tagline}</p>
                     </div>
                     {!isComingSoon && (
                         <div className="text-right">
@@ -145,7 +145,7 @@ export function ModuleCard({
                         <span className="text-2xl font-bold text-gray-900">{formatPrice(price)}</span>
                         <span className="text-gray-500 text-sm">/month</span>
                     </div>
-                    {isAddon && 'addon' in module.price && (
+                    {isAddon && (
                         <p className="text-xs text-gray-400 mt-1">
                             As add-on to Retail
                         </p>
@@ -157,8 +157,8 @@ export function ModuleCard({
             {isComingSoon && (
                 <div className="mb-4">
                     <div className="flex items-baseline gap-1">
-                        <span className="text-lg font-semibold text-gray-400">From {formatPrice(price)}</span>
-                        <span className="text-gray-400 text-sm">/mo</span>
+                        <span className="text-lg font-semibold text-gray-400">{module.pricing.display}</span>
+                        {module.pricing.unit && <span className="text-gray-400 text-sm">{module.pricing.unit}</span>}
                     </div>
                 </div>
             )}
@@ -166,7 +166,7 @@ export function ModuleCard({
             {/* Features */}
             {showFeatures && module.features.length > 0 && (
                 <ul className="space-y-2">
-                    {module.features.slice(0, 4).map((feature, idx) => (
+                    {module.features.slice(0, 4).map((feature: string, idx: number) => (
                         <li key={idx} className="flex items-center gap-2 text-sm text-gray-600">
                             <FiCheck className={`w-4 h-4 ${colors.text} flex-shrink-0`} />
                             <span>{feature}</span>

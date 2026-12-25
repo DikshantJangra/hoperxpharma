@@ -12,6 +12,7 @@ import { TrialBadge } from "./TrialBadge"
 import { useFeatureAccess } from "@/lib/hooks/useFeatureAccess"
 import { usePremiumTheme } from "@/lib/hooks/usePremiumTheme"
 import { useBillingState } from "@/lib/hooks/useBillingState"
+import { isDemoAllowedPath } from "@/lib/constants/demo-mode"
 
 interface SidebarProps {
     isOpen: boolean
@@ -24,6 +25,8 @@ interface SidebarProps {
 
 export default function Sidebar({ isOpen, isMobile, expandedItems, onToggleItem, onClose, onExpand }: SidebarProps) {
     const { isPremium, tokens } = usePremiumTheme();
+    const { primaryStore } = useAuthStore();
+    const isDemo = !!primaryStore?.isDemo;
 
     if (!Array.isArray(sidebarConfig)) return null;
 
@@ -54,8 +57,8 @@ export default function Sidebar({ isOpen, isMobile, expandedItems, onToggleItem,
                     />
                 ))}
             </nav>
-            {/* Trial Badge at bottom - hide for premium */}
-            {!isPremium && <TrialBadge isOpen={isOpen || !!isMobile} />}
+            {/* Trial Badge at bottom - hide for premium or demo mode */}
+            {!isPremium && !isDemo && <TrialBadge isOpen={isOpen || !!isMobile} />}
         </aside>
     )
 }
@@ -73,17 +76,28 @@ function SidebarHeader({ isOpen, isPremium }: { isOpen: boolean; isPremium?: boo
 
 function SidebarSection({ section, isOpen, expandedItems, onToggleItem, isPremium, onClose, onExpand }: any) {
     const { permissions } = usePermissions();
-    const { user } = useAuthStore();
+    const { user, primaryStore } = useAuthStore();
     const { businessType } = useBusinessType();
     const { activeModules } = useBillingState();
+    const isDemo = !!primaryStore?.isDemo;
 
     if (!section || !Array.isArray(section.items)) return null;
 
     // ADMIN users see everything - bypass permission checks
     const isAdmin = user?.role?.toUpperCase() === 'ADMIN';
 
-    // Filter items based on permissions AND business type
+    // Filter items based on permissions, business type, and demo sandbox limits
     const visibleItems = section.items.filter((item: any) => {
+        if (isDemo) {
+            if (item.subItems && Array.isArray(item.subItems) && item.subItems.length > 0) {
+                if (!item.subItems.some((sub: any) => isDemoAllowedPath(sub.path))) {
+                    return false;
+                }
+            } else if (!item.path || !isDemoAllowedPath(item.path)) {
+                return false;
+            }
+        }
+
         // Business type filtering (if businessTypes array is defined)
         if (item.businessTypes && Array.isArray(item.businessTypes) && (businessType || activeModules.length > 0)) {
             // Support comma-separated business types (split and trim)
@@ -150,7 +164,8 @@ function NavItem({ item, isOpen, expanded, onToggle, onClose, onExpand }: any) {
     const pathname = usePathname()
     const router = useRouter()
     const { permissions } = usePermissions()
-    const { user } = useAuthStore()
+    const { user, primaryStore } = useAuthStore()
+    const isDemo = !!primaryStore?.isDemo
 
     // Check if feature is gated
     // We must call the hook unconditionally to follow Rules of Hooks
@@ -169,9 +184,10 @@ function NavItem({ item, isOpen, expanded, onToggle, onClose, onExpand }: any) {
     // ADMIN users see everything - bypass permission checks
     const isAdmin = user?.role?.toUpperCase() === 'ADMIN'
 
-    // Filter sub-items based on permissions
+    // Filter sub-items based on demo limits and permissions
     const visibleSubItems = hasSubItems
         ? item.subItems.filter((subItem: any) => {
+            if (isDemo && !isDemoAllowedPath(subItem.path)) return false
             // If user is ADMIN, show all sub-items
             if (isAdmin) return true
             // If no permission required, show the sub-item

@@ -17,7 +17,7 @@ export interface SeriesDataPoint {
   revenue: number;
   orders: number;
   aov: number;
-  refunds: number;
+  refunds?: number;
 }
 
 export interface BreakdownItem {

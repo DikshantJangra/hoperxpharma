@@ -9,6 +9,7 @@ import Logo from "@/components/ui/Logo"
 import { usePermissions } from "@/contexts/PermissionContext"
 import { useAuthStore } from "@/lib/store/auth-store"
 import { useBusinessType } from "@/contexts/BusinessTypeContext"
+import { filterMenuItemsForDemo, isDemoAllowedPath } from "@/lib/constants/demo-mode"
 
 interface MobileNavProps {
     isOpen: boolean
@@ -18,9 +19,10 @@ interface MobileNavProps {
 export default function MobileNav({ isOpen, onClose }: MobileNavProps) {
     const pathname = usePathname()
     const { permissions } = usePermissions()
-    const { user } = useAuthStore()
+    const { user, primaryStore } = useAuthStore()
     const { businessType } = useBusinessType()
     const [expandedItem, setExpandedItem] = useState<string | null>(null)
+    const isDemo = !!primaryStore?.isDemo
 
     // Close menu on route change
     useEffect(() => {
@@ -44,9 +46,9 @@ export default function MobileNav({ isOpen, onClose }: MobileNavProps) {
 
     const isAdmin = user?.role?.toUpperCase() === 'ADMIN'
 
-    // Filter items based on permissions and business type
+    // Filter items based on demo limits, permissions, and business type
     const filterItems = (items: MenuItem[]) => {
-        return items.filter((item) => {
+        const permFiltered = items.filter((item) => {
             if (item.businessTypes && Array.isArray(item.businessTypes) && businessType) {
                 if (!item.businessTypes.includes(businessType)) return false
             }
@@ -54,6 +56,7 @@ export default function MobileNav({ isOpen, onClose }: MobileNavProps) {
             if (!item.requiredPermission) return true
             return permissions.includes(item.requiredPermission)
         })
+        return filterMenuItemsForDemo(permFiltered, isDemo)
     }
 
     // Get main quick access items (most used)
@@ -62,7 +65,7 @@ export default function MobileNav({ isOpen, onClose }: MobileNavProps) {
         { icon: sidebarConfig[0]?.items[1]?.icon, label: "Prescriptions", path: "/prescriptions/all-prescriptions" },
         { icon: sidebarConfig[2]?.items[0]?.icon, label: "POS", path: "/pos/new-sale" },
         { icon: sidebarConfig[1]?.items[0]?.icon, label: "Inventory", path: "/inventory/stock" },
-    ]
+    ].filter((item) => !isDemo || isDemoAllowedPath(item.path))
 
     const handleItemClick = (item: MenuItem, itemKey: string) => {
         if (item.subItems && item.subItems.length > 0) {

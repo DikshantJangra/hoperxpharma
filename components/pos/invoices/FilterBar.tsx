@@ -9,7 +9,7 @@ export default function FilterBar({ filters, onFilterChange }: any) {
 
   const setDateRange = (range: 'today' | 'week' | 'month') => {
     const now = new Date();
-    let startDate = new Date();
+    const startDate = new Date();
 
     if (range === 'today') {
       startDate.setHours(0, 0, 0, 0);

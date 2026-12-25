@@ -147,7 +147,15 @@ const getPatientConsents = asyncHandler(async (req, res) => {
  * Create patient insurance
  */
 const createInsurance = asyncHandler(async (req, res) => {
-    const insurance = await patientService.createInsurance(req.body);
+    const validUntilRaw = req.body.validUntil || req.body.validTo;
+    const insurance = await patientService.createInsurance({
+        patientId: req.params.id || req.body.patientId,
+        provider: req.body.provider,
+        policyNumber: req.body.policyNumber,
+        groupNumber: req.body.groupNumber || undefined,
+        validUntil: validUntilRaw ? new Date(validUntilRaw) : undefined,
+        status: req.body.status || 'active',
+    }, req.storeId);
 
     const response = ApiResponse.created(insurance, 'Insurance created successfully');
     res.status(response.statusCode).json(response);

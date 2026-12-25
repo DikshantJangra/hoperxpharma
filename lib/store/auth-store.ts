@@ -16,6 +16,7 @@ interface AuthState {
     isOnboardingComplete: boolean;
     permissions: string[];
     login: (data: any) => Promise<void>;
+    demoLogin: () => Promise<void>;
     logout: () => Promise<void>;
     checkAuth: () => Promise<void>;
     updateUser: (user: UserProfile) => void;
@@ -81,6 +82,55 @@ export const useAuthStore = create<AuthState>()(
                     } else {
                         set({ isLoading: false });
                         throw new Error(response.message || 'Login failed');
+                    }
+                } catch (error) {
+                    set({ isLoading: false });
+                    throw error;
+                }
+            },
+
+            demoLogin: async () => {
+                set({ isLoading: true });
+                try {
+                    const response = await authApi.demoLogin();
+                    if (response.success && response.data) {
+                        try {
+                            const userProfile = await userApi.getUserProfile();
+                            const primaryStore = getPrimaryStore(userProfile);
+
+                            authApi.setLoggedInCookie();
+
+                            let permissions: string[] = response.data.permissions || [];
+                            if (permissions.length === 0) {
+                                try {
+                                    const permResponse = await rbacApi.getMyPermissions(primaryStore?.id);
+                                    if (permResponse.success) {
+                                        permissions = permResponse.data;
+                                    }
+                                } catch (e) {
+                                    console.error('Failed to fetch demo permissions', e);
+                                }
+                            }
+
+                            set({
+                                user: userProfile,
+                                primaryStore,
+                                isAuthenticated: true,
+                                hasStore: true,
+                                isOnboardingComplete: true,
+                                permissions,
+                                isLoading: false
+                            });
+                        } catch (profileError) {
+                            console.error('Failed to load demo user profile:', profileError);
+                            tokenManager.clearTokens();
+                            authApi.clearLoggedInCookie();
+                            set({ isLoading: false });
+                            throw new Error('Failed to load demo workspace. Please try again.');
+                        }
+                    } else {
+                        set({ isLoading: false });
+                        throw new Error(response.message || 'Demo launch failed');
                     }
                 } catch (error) {
                     set({ isLoading: false });

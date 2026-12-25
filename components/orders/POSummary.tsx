@@ -45,7 +45,7 @@ export default function POSummary({ po }: POSummaryProps) {
       }
 
       // Download directly as blob
-      const blob = await apiClient.get(`/purchase-orders/${poId}/preview.pdf`, {
+      const blob = await apiClient.get(`/purchase-orders/${poId}/pdf`, {
         responseType: 'blob'
       });
 

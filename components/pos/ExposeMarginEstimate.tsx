@@ -126,10 +126,13 @@ export default function ExposeMarginEstimate({ items, additionalDiscount = 0 }: 
 
             if (stats && additionalDiscount > 0) {
                 console.log('⚠️ [MARGIN] Adjusting for additional discount:', additionalDiscount);
-                const adjustedStats = {
+                const adjustedTotalMargin = (stats.totalMargin || 0) - additionalDiscount;
+                const adjustedStats: MarginStats = {
                     ...stats,
-                    totalMargin: (stats.totalMargin || 0) - additionalDiscount,
-                    netMargin: (stats.netMargin || 0) - additionalDiscount,
+                    totalMargin: adjustedTotalMargin,
+                    netMarginPercent: stats.totalRevenue > 0
+                        ? Number(((adjustedTotalMargin / stats.totalRevenue) * 100).toFixed(2))
+                        : stats.netMarginPercent,
                 };
                 console.log('📊 [MARGIN] Adjusted stats:', adjustedStats);
                 setMarginStats(adjustedStats);

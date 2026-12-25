@@ -17,7 +17,7 @@ export function isNetworkError(error: any): boolean {
         ) || (
             error?.message === 'Network connection failed'
         ) || (
-            typeof navigator !== 'undefined' && !navigator.onLine
+            typeof navigator !== 'undefined' && navigator.onLine === false
         );
 }
 
@@ -36,7 +36,7 @@ export function isAuthError(error: any): boolean {
 export async function checkNetworkConnectivity(): Promise<boolean> {
     if (typeof navigator === 'undefined') return true;
 
-    if (!navigator.onLine) return false;
+    if (navigator.onLine === false) return false;
 
     try {
         // Try to fetch a small resource to verify actual connectivity

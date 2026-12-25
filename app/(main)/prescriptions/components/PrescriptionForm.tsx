@@ -60,6 +60,7 @@ interface PrescriptionFormProps {
     onSubmit: (data: any) => Promise<void>;
     onCancel: () => void;
     prescription?: any | null; // For editing existing prescriptions
+    scannedData?: any;
 }
 
 interface MedicationRowProps {

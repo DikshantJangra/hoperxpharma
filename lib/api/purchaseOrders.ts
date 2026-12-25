@@ -4,9 +4,9 @@ export interface PurchaseOrderItem {
     drugId: string;
     quantity: number;
     unitPrice: number;
-    discount?: number;
-    gstRate: number;
-    totalAmount: number;
+    discountPercent?: number;
+    gstPercent: number;
+    totalAmount?: number;
     packUnit?: string;
     packSize?: number;
     description?: string; // For custom items
@@ -19,7 +19,7 @@ export interface PurchaseOrder {
     supplier?: any;
     orderDate: string;
     expectedDeliveryDate?: string;
-    status: 'DRAFT' | 'PENDING' | 'APPROVED' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CANCELLED';
+    status: 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'SENT' | 'PARTIALLY_RECEIVED' | 'RECEIVED' | 'CLOSED' | 'CANCELLED';
     subtotal: number;
     taxAmount: number;
     discountAmount: number;
@@ -60,6 +60,9 @@ export const purchaseOrderApi = {
         supplierId: string;
         expectedDeliveryDate?: string;
         items: PurchaseOrderItem[];
+        subtotal: number;
+        taxAmount: number;
+        total: number;
         notes?: string;
     }) {
         const response = await apiClient.post('/purchase-orders', data);
@@ -78,7 +81,7 @@ export const purchaseOrderApi = {
      * Approve purchase order
      */
     async approvePO(id: string) {
-        const response = await apiClient.post(`/purchase-orders/${id}/approve`);
+        const response = await apiClient.put(`/purchase-orders/${id}/approve`);
         return response.data;
     },
 
@@ -86,7 +89,13 @@ export const purchaseOrderApi = {
      * Receive goods for purchase order
      */
     async receiveGoods(id: string, items: { drugId: string; batchNumber: string; quantity: number; expiryDate: string; mrp: number; purchasePrice: number }[]) {
-        const response = await apiClient.post(`/purchase-orders/${id}/receive`, { items });
+        const response = await apiClient.post(`/purchase-orders/${id}/receipts`, {
+            poId: id,
+            itemsReceived: items.map(({ quantity, ...item }) => ({
+                ...item,
+                quantityReceived: quantity,
+            })),
+        });
         return response.data;
     },
 

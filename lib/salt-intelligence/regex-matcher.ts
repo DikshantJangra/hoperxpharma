@@ -77,7 +77,7 @@ export class RegexMatcher {
     }
 
     // Clean up the text
-    let cleanText = text.trim();
+    const cleanText = text.trim();
     
     // Skip if it's just numbers or units
     if (/^[\d\s,\.]+$/.test(cleanText) || /^(mg|mcg|g|ml|iu|%|w\/w|w\/v)$/i.test(cleanText)) {

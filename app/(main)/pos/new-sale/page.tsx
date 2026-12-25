@@ -960,7 +960,7 @@ function NewSalePageContent() {
                     // If no batch specified or prescribed batch not added, use FEFO
                     if (!prescribedBatchId || !newItems.find(ni => ni.drugId === item.drug.id && ni.batchId === prescribedBatchId)) {
                         console.log(`[Import] FEFO fallback for: ${item.drug.name}`);
-                        let batchResponse = await inventoryApi.getBatches({ drugId: drugId, limit: 50 });
+                        const batchResponse = await inventoryApi.getBatches({ drugId: drugId, limit: 50 });
                         let batches = Array.isArray(batchResponse) ? batchResponse : ((batchResponse as any).data || (batchResponse as any).batches || []);
                         console.log(`[Import] Batches:`, batches.length);
 
@@ -1100,7 +1100,7 @@ function NewSalePageContent() {
                     if (substitutions.length > 0) {
                         messages.push(`⚠️ Batch Substitutions (${substitutions.length}):`);
                         substitutions.forEach(sub => {
-                            let msg = `• ${sub.drug}: ${sub.reason}`;
+                            const msg = `• ${sub.drug}: ${sub.reason}`;
                             // Removed ID display as requested by user
                             messages.push(msg);
                         });

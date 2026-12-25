@@ -1,5 +1,5 @@
 const { PrismaClient } = require('@prisma/client');
-const { deriveEffectiveRole } = require('./src/utils/rbac-utils');
+const { deriveEffectiveRole } = require('../src/utils/rbac-utils');
 const prisma = new PrismaClient();
 
 async function main() {

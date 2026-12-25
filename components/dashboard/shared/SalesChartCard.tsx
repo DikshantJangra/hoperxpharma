@@ -1,8 +1,4 @@
-interface SalesChartCardProps {
-    // No specific props for now, as it's a placeholder
-}
-
-export default function SalesChartCard({}: SalesChartCardProps) {
+export default function SalesChartCard() {
     return (
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 h-full flex flex-col">
             <div className="flex items-center justify-between mb-5">

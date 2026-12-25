@@ -567,7 +567,7 @@ export default function ReceivingTable({ items, poItems, discrepancies = [], onI
                                                     e.currentTarget.value = value;
                                                 }}
                                                 onBlur={(e) => {
-                                                    let value = e.currentTarget.value.trim();
+                                                    const value = e.currentTarget.value.trim();
 
                                                     // Only save if we have a complete MM/YYYY format with 4-digit year
                                                     if (value && value.match(/^(0?[1-9]|1[0-2])\/(\d{4})$/)) {
@@ -860,7 +860,7 @@ export default function ReceivingTable({ items, poItems, discrepancies = [], onI
                                                             e.currentTarget.value = value;
                                                         }}
                                                         onBlur={(e) => {
-                                                            let value = e.currentTarget.value.trim();
+                                                            const value = e.currentTarget.value.trim();
 
                                                             // Only save if we have a complete MM/YYYY format with 4-digit year
                                                             if (value && value.match(/^(0?[1-9]|1[0-2])\/(\d{4})$/)) {

@@ -454,7 +454,7 @@ class InventoryService {
         logger.info(`Batch created: ${batch.batchNumber.toString()} by user ${userId}`);
 
         // Create stock movement for audit trail
-        const movement = StockMovement.createForGRN(created.id, baseUnitQuantity, userId, 'Initial Stock', null);
+        const movement = StockMovement.createForGRN(created.id, baseUnitQuantity, 'INITIAL_STOCK', userId);
         await inventoryRepository.createStockMovement(movement.toPrisma());
         logger.info(`✅ Stock movement created for batch ${created.id} with ${baseUnitQuantity} base units`);
 
@@ -571,6 +571,7 @@ class InventoryService {
      */
     async adjustStock(adjustmentData, userId) {
         const { batchId, quantityAdjusted, reason, notes } = adjustmentData;
+        const effectiveUserId = userId || adjustmentData.userId;
 
         // Validate quantity is a number
         const numQuantity = Number(quantityAdjusted);
@@ -592,9 +593,9 @@ class InventoryService {
 
         // Add or deduct based on sign
         if (adjustmentInBaseUnits > 0) {
-            batch.add(adjustmentInBaseUnits, reason, userId);
+            batch.add(adjustmentInBaseUnits, reason, effectiveUserId);
         } else {
-            batch.deduct(Math.abs(adjustmentInBaseUnits), reason, userId);
+            batch.deduct(Math.abs(adjustmentInBaseUnits), reason, effectiveUserId);
         }
 
         // Update ONLY baseUnitQuantity
@@ -607,7 +608,7 @@ class InventoryService {
             batchId,
             adjustmentInBaseUnits,
             reason,
-            userId,
+            effectiveUserId,
             notes
         );
 
@@ -681,12 +682,16 @@ class InventoryService {
      * Allocate stock using domain service (FEFO by default)
      */
     async allocateStock(storeId, drugId, quantity, strategy = AllocationStrategy.FEFO) {
-        const qty = new Quantity(quantity, Unit.UNIT);
-        const allocations = await this.inventoryDomain.allocateStock(storeId, drugId, qty, strategy);
+        const requestedQty = quantity instanceof Quantity ? quantity.getValue() : Number(quantity);
+        if (!Number.isFinite(requestedQty) || requestedQty <= 0) {
+            throw ApiError.badRequest(`Invalid allocation quantity: ${quantity}`);
+        }
+        const allocations = await this.inventoryDomain.allocateStock(storeId, drugId, requestedQty, strategy);
 
         return allocations.map(alloc => ({
             batch: alloc.batch.toDTO(),
-            allocatedQty: alloc.allocatedQty.toJSON()
+            allocatedQty: new Quantity(alloc.allocatedQtyInBaseUnits, Unit.UNIT).toJSON(),
+            allocatedQtyInBaseUnits: alloc.allocatedQtyInBaseUnits,
         }));
     }
 

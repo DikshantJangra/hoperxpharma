@@ -4,17 +4,31 @@
  */
 
 const inventoryService = require('../../src/services/inventory/inventoryService');
-const Drug = require('../../src/domain/inventory/Drug');
-const Batch = require('../../src/domain/inventory/Batch');
-const { Quantity, Unit } = require('../../src/domain/shared/valueObjects/Quantity');
+const { Unit } = require('../../src/domain/shared/valueObjects/Quantity');
+const eventBus = require('../../src/events/eventBus');
+const { INVENTORY_EVENTS } = require('../../src/events/eventTypes');
 
-// Mock repository
+// Mock repositories and eventBus so integration test stays isolated from Postgres
 jest.mock('../../src/repositories/inventoryRepository');
+jest.mock('../../src/repositories/storeSettingsRepository', () => ({
+    findByStoreId: jest.fn().mockResolvedValue({ allowNegativeStock: false }),
+}));
 const inventoryRepository = require('../../src/repositories/inventoryRepository');
+
+const futureDate = (daysAhead) => {
+    const date = new Date();
+    date.setDate(date.getDate() + daysAhead);
+    return date;
+};
 
 describe('Inventory Service Integration', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.spyOn(eventBus, 'emitEvent').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
     });
 
     describe('Drug Management', () => {
@@ -54,8 +68,7 @@ describe('Inventory Service Integration', () => {
 
     describe('Batch Management', () => {
         test('should create batch and emit events if expiring soon', async () => {
-            const expiringDate = new Date();
-            expiringDate.setDate(expiringDate.getDate() + 20); // 20 days
+            const expiringDate = futureDate(20); // 20 days ahead
 
             const batchData = {
                 storeId: 'store1',
@@ -68,13 +81,24 @@ describe('Inventory Service Integration', () => {
                 purchasePrice: 5
             };
 
-            const mockCreated = { ...batchData, id: 'batch-123' };
+            const mockCreated = { ...batchData, id: 'batch-123', baseUnitQuantity: 100 };
             inventoryRepository.createBatch.mockResolvedValue(mockCreated);
+            inventoryRepository.createStockMovement.mockResolvedValue({ id: 'mov-1' });
 
             const result = await inventoryService.createBatch(batchData, 'user1');
 
-            expect(result).toHaveProperty('id');
-            expect(result.isExpiringSoon).toBe(true);
+            expect(result).toHaveProperty('id', 'batch-123');
+            expect(eventBus.emitEvent).toHaveBeenCalledWith(
+                INVENTORY_EVENTS.BATCH_EXPIRING_SOON,
+                expect.objectContaining({ batchNumber: 'B001' })
+            );
+            expect(inventoryRepository.createStockMovement).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    batchId: 'batch-123',
+                    referenceId: 'INITIAL_STOCK',
+                    userId: 'user1',
+                })
+            );
         });
 
         test('should allocate stock using domain service', async () => {
@@ -84,7 +108,7 @@ describe('Inventory Service Integration', () => {
                     batchNumber: 'B001',
                     drugId: 'drug1',
                     baseUnitQuantity: 100,
-                    expiryDate: new Date('2025-12-31'),
+                    expiryDate: futureDate(365),
                     mrp: 10,
                     purchasePrice: 5,
                     storeId: 'store1'
@@ -94,20 +118,23 @@ describe('Inventory Service Integration', () => {
                     batchNumber: 'B002',
                     drugId: 'drug1',
                     baseUnitQuantity: 50,
-                    expiryDate: new Date('2025-06-30'), // Expires sooner
+                    expiryDate: futureDate(90), // Expires sooner
                     mrp: 10,
                     purchasePrice: 5,
                     storeId: 'store1'
                 }
             ];
 
-            inventoryRepository.findAvailableBatches = jest.fn().mockResolvedValue(mockBatches);
+            inventoryRepository.findBatches = jest.fn().mockResolvedValue({ batches: mockBatches });
 
             const allocations = await inventoryService.allocateStock('store1', 'drug1', 120, 'FEFO');
 
             // FEFO should allocate from batch2 first (expires sooner)
-            expect(allocations.length).toBeGreaterThan(0);
-            expect(allocations[0].batch.batchNumber.getValue()).toBe('B002');
+            expect(allocations).toHaveLength(2);
+            expect(allocations[0].batch.batchNumber).toBe('B002');
+            expect(allocations[0].allocatedQtyInBaseUnits).toBe(50);
+            expect(allocations[1].batch.batchNumber).toBe('B001');
+            expect(allocations[1].allocatedQtyInBaseUnits).toBe(70);
         });
     });
 
@@ -118,25 +145,32 @@ describe('Inventory Service Integration', () => {
                 batchNumber: 'B001',
                 drugId: 'drug1',
                 baseUnitQuantity: 100,
-                expiryDate: new Date('2025-12-31'),
+                expiryDate: futureDate(365),
                 mrp: 10,
                 purchasePrice: 5,
                 storeId: 'store1'
             };
 
             inventoryRepository.findBatchById.mockResolvedValue(batchData);
-            inventoryRepository.updateBatchQuantity.mockResolvedValue({});
+            inventoryRepository.updateBatch.mockResolvedValue({ ...batchData, baseUnitQuantity: 110 });
             inventoryRepository.createStockMovement.mockResolvedValue({});
 
             const result = await inventoryService.adjustStock({
                 batchId: 'batch1',
-                quantity: 10,
+                quantityAdjusted: 10,
                 reason: 'Found extra stock',
                 userId: 'user1'
-            }, 'user1');
+            });
 
-            expect(result.quantity.getValue()).toBe(110);
-            expect(inventoryRepository.createStockMovement).toHaveBeenCalled();
+            expect(result.baseUnitQuantity).toBe(110);
+            expect(inventoryRepository.updateBatch).toHaveBeenCalledWith('batch1', { baseUnitQuantity: 110 });
+            expect(inventoryRepository.createStockMovement).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    batchId: 'batch1',
+                    userId: 'user1',
+                    baseUnitQuantity: 10,
+                })
+            );
         });
     });
 });

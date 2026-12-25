@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useOnboarding } from "@/contexts/OnboardingContext";
 import { useRouter } from "next/navigation";
 import { FiArrowRight, FiArrowLeft, FiUpload, FiDatabase, FiFileText, FiCheckCircle, FiAlertTriangle, FiX, FiLoader, FiMaximize2 } from "react-icons/fi";
@@ -550,7 +551,7 @@ export default function Step9Page() {
             {/* Existing Preview Modal */}
             {previewModal.isOpen && (typeof document !== 'undefined') &&
                 // Use Portal to escape any stacking contexts in the parent layout
-                (require('react-dom').createPortal(
+                (createPortal(
                     <div className="fixed inset-x-0 bottom-0 top-16 z-[9999] bg-white flex flex-col animate-in fade-in slide-in-from-bottom-4 duration-300 shadow-2xl">
                         <div className="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 shadow-sm z-10 shrink-0">
                             <div>

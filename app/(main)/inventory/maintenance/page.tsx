@@ -101,7 +101,7 @@ export default function SaltMaintenancePage() {
         saltLinks: drug.saltLinks || [],
         ingestionStatus: drug.ingestionStatus,
         createdAt: new Date(drug.createdAt),
-        salesVolume: index % 5 === 0 ? 'HIGH' : 'LOW'
+        salesVolume: (index % 5 === 0 ? 'HIGH' : 'LOW') as 'HIGH' | 'LOW'
       }));
 
       setDrugs(processed);

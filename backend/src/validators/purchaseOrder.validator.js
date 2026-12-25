@@ -6,17 +6,18 @@ const Joi = require('joi');
 
 const poLineItemSchema = Joi.object({
     lineId: Joi.string().optional(),
-    drugId: Joi.string().required(),
-    description: Joi.string().required(),
+    drugId: Joi.string().allow('', null).optional(),
+    description: Joi.string().allow('', null).optional(),
     packUnit: Joi.string().optional(),
     packSize: Joi.number().optional(),
-    qty: Joi.number().min(0).optional(),
-    quantity: Joi.number().min(0).optional(),
+    qty: Joi.number().min(1).optional(),
+    quantity: Joi.number().min(1).optional(),
     unit: Joi.string().optional(),
     pricePerUnit: Joi.number().min(0).optional(),
     unitPrice: Joi.number().min(0).optional(),
-    discountPercent: Joi.number().min(0).max(100).default(0),
-    gstPercent: Joi.number().valid(0, 5, 12, 18, 28).required(),
+    discountPercent: Joi.number().min(0).max(100).optional(),
+    discount: Joi.number().min(0).max(100).optional(),
+    gstPercent: Joi.number().valid(0, 5, 12, 18, 28).optional(),
     gstRate: Joi.number().valid(0, 5, 12, 18, 28).optional(),
     lineNet: Joi.number().min(0).optional(),
     totalAmount: Joi.number().min(0).optional(),
@@ -25,15 +26,26 @@ const poLineItemSchema = Joi.object({
     suggestedQty: Joi.number().optional(),
     reorderReason: Joi.string().optional(),
     preferredBatch: Joi.string().optional(),
-    notes: Joi.string().optional(),
+    notes: Joi.string().allow('', null).optional(),
     moq: Joi.number().optional()
-}).or('qty', 'quantity').or('pricePerUnit', 'unitPrice');
+}).unknown(true)
+    .or('qty', 'quantity')
+    .or('pricePerUnit', 'unitPrice')
+    .or('gstPercent', 'gstRate')
+    .custom((value, helpers) => {
+        const hasDrugId = typeof value.drugId === 'string' && value.drugId.trim().length > 0;
+        const hasDescription = typeof value.description === 'string' && value.description.trim().length > 0;
+        if (!hasDrugId && !hasDescription) {
+            return helpers.message('Either drugId or description is required for a PO line item');
+        }
+        return value;
+    });
 
 const poCreateSchema = Joi.object({
     supplierId: Joi.string().required(),
     items: Joi.array().items(poLineItemSchema).min(1).required(),
-    expectedDeliveryDate: Joi.date().optional(),
-    paymentTerms: Joi.string().optional(),
+    expectedDeliveryDate: Joi.date().allow('', null).optional(),
+    paymentTerms: Joi.string().allow('', null).optional(),
     subtotal: Joi.number().min(0).required(),
     taxAmount: Joi.number().min(0).required(),
     total: Joi.number().min(0).required(),
@@ -44,22 +56,31 @@ const poCreateSchema = Joi.object({
 const poUpdateSchema = Joi.object({
     supplierId: Joi.string().optional(),
     items: Joi.array().items(poLineItemSchema).optional(),
-    expectedDeliveryDate: Joi.date().optional(),
-    paymentTerms: Joi.string().optional(),
+    expectedDeliveryDate: Joi.date().allow('', null).optional(),
+    paymentTerms: Joi.string().allow('', null).optional(),
     subtotal: Joi.number().min(0).optional(),
     taxAmount: Joi.number().min(0).optional(),
     total: Joi.number().min(0).optional(),
-    status: Joi.string().valid('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED').optional(),
     notes: Joi.string().allow('', null).optional()
 });
 
 const poValidateSchema = Joi.object({
-    supplier: Joi.object().optional(),
-    supplierId: Joi.string().optional(),
+    poId: Joi.string().allow('', null).optional(),
+    status: Joi.string().optional(),
+    supplier: Joi.object().allow(null).optional(),
+    supplierId: Joi.string().allow('', null).optional(),
     lines: Joi.array().items(poLineItemSchema).min(1).required(),
-    subtotal: Joi.number().min(0).required(),
-    total: Joi.number().min(0).required()
-}).or('supplier', 'supplierId'); // At least one must be present
+    subtotal: Joi.number().min(0).default(0).optional(),
+    taxAmount: Joi.number().min(0).optional(),
+    discountAmount: Joi.number().min(0).optional(),
+    taxBreakdown: Joi.array().optional(),
+    deliveryAddress: Joi.any().optional(),
+    currency: Joi.string().optional(),
+    paymentTerms: Joi.string().allow('', null).optional(),
+    expectedDeliveryDate: Joi.date().allow('', null).optional(),
+    notes: Joi.string().allow('', null).optional(),
+    total: Joi.number().min(0).default(0).optional()
+}).unknown(true).or('supplier', 'supplierId'); // At least one must be present
 
 const supplierCreateSchema = Joi.object({
     name: Joi.string().required(),
@@ -106,6 +127,7 @@ const receiptCreateSchema = Joi.object({
     notes: Joi.string().optional(),
     itemsReceived: Joi.array().items(
         Joi.object({
+            purchaseOrderItemId: Joi.string().optional(),
             drugId: Joi.string().required(),
             quantityReceived: Joi.number().min(1).required(),
             batchNumber: Joi.string().required(),

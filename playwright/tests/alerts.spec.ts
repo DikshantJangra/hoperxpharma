@@ -341,6 +341,6 @@ test.describe('Alerts - Preferences', () => {
             where: { storeId },
         });
 
-        console.log('✅ Alert categories in database:', categories.map(c => c.category));
+        console.log('✅ Alert categories in database:', categories.map((c: { category: string }) => c.category));
     });
 });

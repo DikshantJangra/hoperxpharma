@@ -288,6 +288,31 @@ class MedicineCacheService {
     }
 
     /**
+     * Download/refresh full medicine catalog into IndexedDB
+     */
+    async loadAllMedicines(onProgress?: (loaded: number, total: number) => void): Promise<{ added: number; updated: number; deleted: number }> {
+        this.isLoading = true;
+        this.onProgressCallback = onProgress;
+        try {
+            onProgress?.(0, 1);
+            const result = await this.syncUpdates();
+            this.loadProgress = 100;
+            onProgress?.(1, 1);
+            return result;
+        } finally {
+            this.isLoading = false;
+            this.onProgressCallback = undefined;
+        }
+    }
+
+    /**
+     * Incremental sync with server
+     */
+    async syncWithServer(): Promise<{ added: number; updated: number; deleted: number }> {
+        return this.syncUpdates();
+    }
+
+    /**
      * Check if updates are available
      */
     async checkForUpdates(): Promise<{ hasUpdates: boolean; count: number }> {

@@ -123,7 +123,7 @@ function determinePlaceOfSupply(customer, storeState) {
     }
 
     // Priority 3: Default to store's state (local sale)
-    return storeState;
+    return storeState ? getStateCode(storeState) : storeState;
 }
 
 /**
@@ -153,10 +153,16 @@ function classifyGSTRCategory(sale) {
 
 /**
  * Map state name to state code
- * @param {string} stateName - Full state name
+ * @param {string} stateName - Full state name or 2-digit state code
  * @returns {string} 2-digit state code
  */
 function getStateCode(stateName) {
+    if (!stateName) return '00';
+    const trimmed = String(stateName).trim();
+    if (/^\d{2}$/.test(trimmed)) {
+        return trimmed;
+    }
+
     const stateCodeMap = {
         'Andaman and Nicobar Islands': '35',
         'Andhra Pradesh': '37',
@@ -196,7 +202,13 @@ function getStateCode(stateName) {
         'West Bengal': '19'
     };
 
-    return stateCodeMap[stateName] || '00';
+    if (stateCodeMap[trimmed]) {
+        return stateCodeMap[trimmed];
+    }
+
+    const lower = trimmed.toLowerCase();
+    const matched = Object.entries(stateCodeMap).find(([name]) => name.toLowerCase() === lower);
+    return matched ? matched[1] : '00';
 }
 
 /**

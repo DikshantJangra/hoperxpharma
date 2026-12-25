@@ -10,14 +10,13 @@ function NewPurchaseOrderPageContent() {
   const { user, primaryStore, isAuthenticated } = useAuthStore();
   const searchParams = useSearchParams();
   const poId = searchParams?.get('id');
+  const { handleKeyDown } = useKeyboardNavigation();
 
   if (!isAuthenticated || !user) {
     redirect('/login');
   }
 
   if (!primaryStore) {
-    const { handleKeyDown } = useKeyboardNavigation();
-
     return (
       <div onKeyDown={handleKeyDown} className="flex items-center justify-center min-h-screen bg-gray-50">
         <div className="text-center p-8 bg-white rounded-xl shadow-sm border border-gray-200">
@@ -30,8 +29,6 @@ function NewPurchaseOrderPageContent() {
       </div>
     );
   }
-
-  const { handleKeyDown } = useKeyboardNavigation();
 
   return (
     <div onKeyDown={handleKeyDown}>

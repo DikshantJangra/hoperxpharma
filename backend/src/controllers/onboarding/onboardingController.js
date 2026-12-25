@@ -276,7 +276,7 @@ const resetMode = asyncHandler(async (req, res) => {
             });
             const patientIds = patients.map(p => p.id);
 
-            // Delete PatientRelations (not auto-cascaded in relationMode = prisma)
+            // Delete PatientRelations, PatientConsent, and PatientInsurance (relationMode = prisma)
             if (patientIds.length > 0) {
                 await tx.patientRelation.deleteMany({
                     where: {
@@ -286,10 +286,51 @@ const resetMode = asyncHandler(async (req, res) => {
                         ]
                     }
                 });
+                await tx.patientConsent.deleteMany({
+                    where: { patientId: { in: patientIds } }
+                });
+                await tx.patientInsurance.deleteMany({
+                    where: { patientId: { in: patientIds } }
+                });
             }
 
             // Delete Prescriptions (and related items will cascade)
             await tx.prescription.deleteMany({ where: { storeId } });
+
+            // Delete GRNs and GRNItems
+            const grns = await tx.goodsReceivedNote.findMany({
+                where: { storeId },
+                select: { id: true }
+            });
+            const grnIds = grns.map(g => g.id);
+            if (grnIds.length > 0) {
+                await tx.gRNItem.deleteMany({ where: { grnId: { in: grnIds } } });
+                await tx.goodsReceivedNote.deleteMany({ where: { id: { in: grnIds } } });
+            }
+
+            // Delete PurchaseOrders and PurchaseOrderItems
+            const purchaseOrders = await tx.purchaseOrder.findMany({
+                where: { storeId },
+                select: { id: true }
+            });
+            const poIds = purchaseOrders.map(p => p.id);
+            if (poIds.length > 0) {
+                await tx.purchaseOrderItem.deleteMany({ where: { poId: { in: poIds } } });
+                await tx.pOReceipt.deleteMany({ where: { poId: { in: poIds } } });
+                await tx.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
+            }
+
+            // Delete PO Templates and Suppliers
+            const templates = await tx.pOTemplate.findMany({
+                where: { storeId },
+                select: { id: true }
+            });
+            const templateIds = templates.map(t => t.id);
+            if (templateIds.length > 0) {
+                await tx.pOTemplateItem.deleteMany({ where: { templateId: { in: templateIds } } });
+                await tx.pOTemplate.deleteMany({ where: { id: { in: templateIds } } });
+            }
+            await tx.supplier.deleteMany({ where: { storeId } });
 
             // Delete Sales and SaleItems (SaleItems should cascade, but be explicit)
             const sales = await tx.sale.findMany({

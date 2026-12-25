@@ -35,11 +35,12 @@ export default function BulkAddModal({ isOpen, onClose, onAdd, supplier }: BulkA
                 supplierId: supplier?.id
             });
 
-            onAdd(response.data.lines || response.lines || []);
+            onAdd(response?.data?.lines || response?.lines || []);
             handleClose();
         } catch (error: any) {
             console.error('Bulk add failed:', error);
-            setErrors([...errors, error.message || 'Failed to add items. Please try again.']);
+            const message = error?.response?.data?.message || error?.message || 'Failed to add items. Please try again.';
+            setErrors([...errors, message]);
         } finally {
             setLoading(false);
         }

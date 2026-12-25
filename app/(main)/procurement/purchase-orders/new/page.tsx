@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { FiPlus, FiTrash2, FiSave, FiX, FiCheck } from 'react-icons/fi';
 import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { useAuthStore } from '@/lib/store/auth-store';
 import MedicineSearchInput from '@/components/ui/MedicineSearchInput';
 
@@ -65,12 +66,15 @@ export default function NewPurchaseOrderPage() {
                     inventoryApi.getDrugs({ limit: 500 }),
                 ]);
 
-                if (suppliersResponse.success) {
-                    setSuppliers(suppliersResponse.data || []);
-                }
-                if (drugsResponse.success) {
-                    setDrugs(drugsResponse.data || []);
-                }
+                const supplierList = Array.isArray(suppliersResponse)
+                    ? suppliersResponse
+                    : (suppliersResponse?.data || []);
+                setSuppliers(supplierList);
+
+                const drugList = Array.isArray(drugsResponse)
+                    ? drugsResponse
+                    : (drugsResponse?.data || []);
+                setDrugs(drugList);
             } catch (error) {
                 console.error('Failed to fetch data:', error);
             } finally {
@@ -169,18 +173,18 @@ export default function NewPurchaseOrderPage() {
         e.preventDefault();
 
         if (!formData.supplierId) {
-            alert('Please select a supplier');
+            toast.error('Please select a supplier');
             return;
         }
 
         if (items.length === 0 || items.some(item => !item.drugId || item.quantity <= 0)) {
-            alert('Please add at least one valid item');
+            toast.error('Please add at least one valid item');
             return;
         }
 
         // Validate custom items have names
         if (items.some(item => item.isCustom && !item.customName.trim())) {
-            alert('Please enter a name for all custom items');
+            toast.error('Please enter a name for all custom items');
             return;
         }
 
@@ -199,27 +203,28 @@ export default function NewPurchaseOrderPage() {
                     drugId: item.drugId,
                     quantity: Number(item.quantity),
                     unitPrice: Number(item.unitPrice),
-                    discount: Number(item.discount || 0),
-                    gstRate: Number(item.gstRate),
+                    discountPercent: Number(item.discount || 0),
+                    gstPercent: Number(item.gstRate),
                     packUnit: item.packUnit || 'strip',
                     packSize: Number(item.packSize || 1),
-                    description: item.isCustom ? item.customName : undefined,
+                    description: item.customName || undefined,
                     totalAmount: calculateItemTotal(item),
                 })),
             };
 
-
             const response = await purchaseOrderApi.createPO(poData);
+            const createdPO = response?.data || response;
 
-            if (response.success) {
-                alert('Purchase order created successfully!');
+            if (createdPO?.id || response?.success) {
+                toast.success('Purchase order created successfully!');
                 router.push('/procurement/purchase-orders');
             } else {
-                alert('Failed to create purchase order: ' + (response.message || 'Unknown error'));
+                toast.error('Failed to create purchase order: ' + (response?.message || 'Unknown error'));
             }
         } catch (error: any) {
             console.error('Failed to create PO:', error);
-            alert('Failed to create purchase order: ' + (error.message || 'Please try again'));
+            const errorMessage = error?.response?.data?.message || error?.message || 'Please try again';
+            toast.error(`Failed to create purchase order: ${errorMessage}`);
         } finally {
             setIsSubmitting(false);
         }

@@ -56,6 +56,8 @@ export interface InventoryData {
     autoGenerateCodes: boolean;
     allowNegativeStock: boolean;
     defaultGSTSlab: string;
+    enableLowStockAlerts?: boolean;
+    showGenericSubstitutes?: boolean;
 }
 
 export interface SupplierData {

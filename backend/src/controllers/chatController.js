@@ -1,4 +1,4 @@
-const httpStatus = require('http-status');
+const { status: httpStatus } = require('http-status');
 const asyncHandler = require('../middlewares/asyncHandler');
 const chatService = require('../services/chatService');
 

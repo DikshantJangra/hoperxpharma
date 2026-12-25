@@ -74,6 +74,12 @@ describe('Quantity Value Object', () => {
     });
 });
 
+const futureExpiry = (daysAhead = 365) => {
+    const date = new Date();
+    date.setDate(date.getDate() + daysAhead);
+    return date;
+};
+
 describe('BatchNumber Value Object', () => {
     test('should normalize batch number to uppercase', () => {
         const batch = new BatchNumber('b001');
@@ -81,7 +87,8 @@ describe('BatchNumber Value Object', () => {
     });
 
     test('should throw for empty batch number', () => {
-        expect(() => new BatchNumber('')).toThrow('Batch number cannot be empty');
+        expect(() => new BatchNumber('')).toThrow('Batch number must be a non-empty string');
+        expect(() => new BatchNumber('   ')).toThrow('Batch number cannot be empty');
     });
 });
 
@@ -94,14 +101,14 @@ describe('Batch Aggregate', () => {
             drugName: 'Paracetamol',
             quantity: 100,
             unit: Unit.TABLET,
-            expiryDate: new Date('2025-12-31'),
+            expiryDate: futureExpiry(),
             costPrice: 5,
             sellingPrice: 10,
             storeId: 'store1'
         });
 
         expect(batch.batchNumber.getValue()).toBe('B001');
-        expect(batch.quantity.getValue()).toBe(100);
+        expect(batch.baseUnitQuantity).toBe(100);
     });
 
     test('should deduct stock successfully', () => {
@@ -110,14 +117,14 @@ describe('Batch Aggregate', () => {
             batchNumber: 'B001',
             drugName: 'Paracetamol',
             quantity: 100,
-            expiryDate: new Date('2025-12-31'),
+            expiryDate: futureExpiry(),
             costPrice: 5,
             sellingPrice: 10
         });
 
         const qtyToDeduct = new Quantity(10, Unit.TABLET);
         batch.deduct(qtyToDeduct, 'Sale', 'user1');
-        expect(batch.quantity.getValue()).toBe(90);
+        expect(batch.baseUnitQuantity).toBe(90);
     });
 
     test('should throw InsufficientStockError when stock is low', () => {
@@ -126,7 +133,7 @@ describe('Batch Aggregate', () => {
             batchNumber: 'B001',
             drugName: 'Paracetamol',
             quantity: 5,
-            expiryDate: new Date('2025-12-31'),
+            expiryDate: futureExpiry(),
             costPrice: 5,
             sellingPrice: 10
         });
@@ -155,14 +162,11 @@ describe('Batch Aggregate', () => {
     });
 
     test('should detect expiring soon batches', () => {
-        const futureDate = new Date();
-        futureDate.setDate(futureDate.getDate() + 60); // 60 days ahead
-
         const batch = new Batch({
             id: '1',
             batchNumber: 'B001',
             quantity: 100,
-            expiryDate: futureDate,
+            expiryDate: futureExpiry(60), // 60 days ahead
             costPrice: 5,
             sellingPrice: 10
         });
@@ -176,7 +180,7 @@ describe('Batch Aggregate', () => {
             id: '1',
             batchNumber: 'B001',
             quantity: 100,
-            expiryDate: new Date('2025-12-31'),
+            expiryDate: futureExpiry(),
             costPrice: 50,
             sellingPrice: 100
         });
@@ -192,7 +196,7 @@ describe('Batch Aggregate', () => {
             batchNumber: 'B001',
             drugName: 'Paracetamol',
             quantity: 100,
-            expiryDate: new Date('2025-12-31'),
+            expiryDate: futureExpiry(),
             costPrice: 5,
             sellingPrice: 10
         });
@@ -203,6 +207,6 @@ describe('Batch Aggregate', () => {
         const events = batch.getDomainEvents();
         expect(events).toHaveLength(1);
         expect(events[0].type).toBe('STOCK_DEDUCTED');
-        expect(events[0].quantity.getValue()).toBe(10);
+        expect(events[0].baseUnitQuantity).toBe(10);
     });
 });

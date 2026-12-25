@@ -8,7 +8,8 @@ import { FiRefreshCw } from 'react-icons/fi';
 import { toast } from "sonner";
 
 export default function DispensePage() {
-    const { id } = useParams();
+    const params = useParams<{ id: string }>();
+    const id = params?.id;
     const router = useRouter();
     const [prescription, setPrescription] = useState<any>(null);
     const [loading, setLoading] = useState(true);

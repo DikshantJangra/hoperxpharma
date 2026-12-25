@@ -235,8 +235,8 @@ function FillPageContent() {
                                         value={scanInput}
                                         onChange={(e) => setScanInput(e.target.value)}
                                         onKeyPress={(e) => {
-                                            if (e.key === 'Enter') {
-                                                batchInput && quantityInput && handleScan();
+                                            if (e.key === 'Enter' && batchInput && quantityInput) {
+                                                handleScan();
                                             }
                                         }}
                                         placeholder="Scan or enter barcode..."

@@ -53,6 +53,7 @@ class Batch {
         }
 
         this.location = data.location || null;
+        this.createdAt = data.createdAt ? new Date(data.createdAt) : new Date(0);
 
         // Domain events
         this.domainEvents = [];
@@ -86,7 +87,8 @@ class Batch {
             storeId: prismaData.storeId,
             supplierId: prismaData.supplierId,
             supplier: prismaData.supplier,
-            location: prismaData.location
+            location: prismaData.location,
+            createdAt: prismaData.createdAt,
         });
     }
 
@@ -113,16 +115,20 @@ class Batch {
      * @param {boolean} force - If true, skip fulfillment check (allows negative stock)
      */
     deduct(qtyInBaseUnits, reason, userId, force = false) {
-        if (!force && !this.canFulfill(qtyInBaseUnits)) {
+        const amount = qtyInBaseUnits instanceof Quantity
+            ? qtyInBaseUnits.getValue()
+            : Number(qtyInBaseUnits);
+
+        if (!force && !this.canFulfill(amount)) {
             throw new InsufficientStockError(
                 this.drugName,
                 `${this.baseUnitQuantity} base units`,
-                `${qtyInBaseUnits} base units`
+                `${amount} base units`
             );
         }
 
         const oldBaseQty = this.baseUnitQuantity;
-        this.baseUnitQuantity -= qtyInBaseUnits;
+        this.baseUnitQuantity -= amount;
 
         // Emit domain event
         this.raiseEvent({
@@ -130,7 +136,7 @@ class Batch {
             batchId: this.id,
             batchNumber: this.batchNumber.toString(),
             drugName: this.drugName,
-            baseUnitQuantity: qtyInBaseUnits,
+            baseUnitQuantity: amount,
             oldBaseUnitQuantity: oldBaseQty,
             newBaseUnitQuantity: this.baseUnitQuantity,
             reason,
@@ -138,20 +144,23 @@ class Batch {
             timestamp: new Date()
         });
 
-        return qtyInBaseUnits;
+        return amount;
     }
 
     /**
      * Add stock to this batch (always in base units)
      */
     add(qtyInBaseUnits, reason, userId) {
+        const amount = qtyInBaseUnits instanceof Quantity
+            ? qtyInBaseUnits.getValue()
+            : Number(qtyInBaseUnits);
         const oldBaseQty = this.baseUnitQuantity;
-        this.baseUnitQuantity += qtyInBaseUnits;
+        this.baseUnitQuantity += amount;
 
         this.raiseEvent({
             type: 'STOCK_ADDED',
             batchId: this.id,
-            baseUnitQuantity: qtyInBaseUnits,
+            baseUnitQuantity: amount,
             oldBaseUnitQuantity: oldBaseQty,
             newBaseUnitQuantity: this.baseUnitQuantity,
             reason,
@@ -159,7 +168,7 @@ class Batch {
             timestamp: new Date()
         });
 
-        return qtyInBaseUnits;
+        return amount;
     }
 
     /**

@@ -62,6 +62,7 @@ router.put('/:id', requirePharmacist, validate(patientUpdateSchema), auditLogger
 router.delete('/:id', requirePharmacist, auditLogger.logActivity('PATIENT_DELETED', 'patient'), patientController.deletePatient);
 router.get('/:id/history', patientController.getPatientHistory);
 router.get('/:id/consents', patientController.getPatientConsents);
+router.post('/:id/insurance', validate(insuranceCreateSchema), patientController.createInsurance);
 router.post('/:id/refills', requirePharmacist, patientController.processRefill);
 router.get('/:id/adherence', patientController.getAdherence);
 router.post('/:id/adherence', patientController.recordAdherence);

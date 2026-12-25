@@ -67,7 +67,7 @@ export const behavioralApi = {
             '/behavioral/calculate-score',
             { employeeId, date }
         );
-        return response.data.data;
+        return response.data;
     },
 
     /**
@@ -78,7 +78,7 @@ export const behavioralApi = {
             '/behavioral/employee-summary',
             { params: { employeeId, days } }
         );
-        return response.data.data;
+        return response.data;
     },
 
     /**
@@ -89,16 +89,16 @@ export const behavioralApi = {
             '/behavioral/store-insights',
             { params: { days } }
         );
-        return response.data.data;
+        return response.data;
     },
 
     /**
      * Get high-risk employees
      */
     getHighRiskEmployees: async (threshold: number = 70, limit: number = 10) => {
-        const response = await apiClient.get('/behavioral/high-risk', {
+        const response = await apiClient.get<{ success: boolean; data: any }>('/behavioral/high-risk', {
             params: { threshold, limit }
         });
-        return response.data.data;
+        return response.data;
     }
 };

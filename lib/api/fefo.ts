@@ -65,14 +65,14 @@ export const fefoApi = {
             '/fefo/recommend',
             { drugId, quantity }
         );
-        return response.data.data;
+        return response.data;
     },
 
     /**
      * Log FEFO deviation
      */
     logDeviation: async (data: FEFODeviationRequest) => {
-        const response = await apiClient.post('/fefo/deviation', data);
+        const response = await apiClient.post<{ success: boolean; data: any }>('/fefo/deviation', data);
         return response.data;
     },
 
@@ -85,26 +85,26 @@ export const fefoApi = {
         employeeId?: string;
     }): Promise<AdherenceStats> => {
         const response = await apiClient.get<{ success: boolean; data: AdherenceStats }>('/fefo/adherence', { params });
-        return response.data.data;
+        return response.data;
     },
 
     /**
      * Get top FEFO violators
      */
     getTopViolators: async (days: number = 30, limit: number = 10) => {
-        const response = await apiClient.get('/fefo/violators', {
+        const response = await apiClient.get<{ success: boolean; data: any }>('/fefo/violators', {
             params: { days, limit }
         });
-        return response.data.data;
+        return response.data;
     },
 
     /**
      * Get FEFO violation trends
      */
     getViolationTrends: async (days: number = 30) => {
-        const response = await apiClient.get('/fefo/trends', {
+        const response = await apiClient.get<{ success: boolean; data: any }>('/fefo/trends', {
             params: { days }
         });
-        return response.data.data;
+        return response.data;
     }
 };

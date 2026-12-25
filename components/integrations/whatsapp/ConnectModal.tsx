@@ -58,12 +58,12 @@ export default function ConnectModal({ storeId, onClose, onSuccess, onSwitchToMa
 
         // Standard Meta Async Loader
         (function (d, s, id) {
-            var js: any, fjs: any = d.getElementsByTagName(s)[0];
+            const fjs = d.getElementsByTagName(s)[0];
             if (d.getElementById(id)) {
                 if (window.FB) setSdkLoaded(true);
                 return;
             }
-            js = d.createElement(s);
+            const js = d.createElement(s) as HTMLScriptElement;
             js.id = id;
             // Modern URL template including appId and version helps with dependency resolution
             js.src = `https://connect.facebook.net/en_US/sdk.js#xfbml=0&version=v21.0&appId=${FACEBOOK_APP_ID}`;

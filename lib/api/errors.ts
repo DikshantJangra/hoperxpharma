@@ -2,6 +2,8 @@
  * API Error class
  */
 export class ApiRequestError extends Error {
+    public response: { status: number; data: any };
+
     constructor(
         public statusCode: number,
         message: string,
@@ -9,6 +11,7 @@ export class ApiRequestError extends Error {
     ) {
         super(message);
         this.name = 'ApiRequestError';
+        this.response = { status: statusCode, data };
     }
 }
 

@@ -50,7 +50,7 @@ class PurchaseOrderRepository {
             ...(storeId && { storeId })
         };
 
-        return await prisma.supplier.findUnique({
+        return await prisma.supplier.findFirst({
             where,
             include: {
                 licenses: true,
@@ -79,9 +79,9 @@ class PurchaseOrderRepository {
     /**
      * Update supplier
      */
-    async updateSupplier(id, supplierData) {
+    async updateSupplier(id, supplierData, storeId) {
         return await prisma.supplier.update({
-            where: { id },
+            where: { id, ...(storeId && { storeId }) },
             data: supplierData,
         });
     }
@@ -133,7 +133,7 @@ class PurchaseOrderRepository {
      * Find PO by ID
      */
     async findPOById(id) {
-        return await prisma.purchaseOrder.findUnique({
+        return await prisma.purchaseOrder.findFirst({
             where: { id, deletedAt: null },
             include: {
                 supplier: true,
@@ -199,6 +199,58 @@ class PurchaseOrderRepository {
         return `${prefix}${timestamp}`;
     }
 
+    async _resolveOrCreateDrug(tx, storeId, item) {
+        const targetDrugId = item.drugId;
+
+        let drug = targetDrugId
+            ? await tx.drug.findFirst({
+                where: {
+                    OR: [
+                        { id: targetDrugId, storeId },
+                        { storeId, canonicalId: targetDrugId }
+                    ]
+                }
+            })
+            : null;
+
+        if (!drug && item.description) {
+            const name = item.description.split(' - ')[0].trim();
+            if (name) {
+                drug = await tx.drug.findFirst({
+                    where: {
+                        storeId,
+                        name: { equals: name, mode: 'insensitive' }
+                    }
+                });
+            }
+        }
+
+        if (!drug) {
+            const description = item.description || 'Unknown Medicine';
+            const parts = description.split(' - ');
+            const name = (parts[0] || 'Unknown Medicine').trim();
+            const composition = (parts[1] || '').trim();
+            const medicineMaster = targetDrugId
+                ? await tx.medicineMaster.findUnique({ where: { id: targetDrugId } })
+                : null;
+
+            drug = await tx.drug.create({
+                data: {
+                    name: medicineMaster?.name || name,
+                    genericName: medicineMaster?.genericName || composition || name,
+                    manufacturer: medicineMaster?.manufacturerName || '',
+                    form: medicineMaster?.form || 'Unknown',
+                    strength: medicineMaster?.strength || '',
+                    gstRate: Number(item.gstRate ?? item.gstPercent ?? medicineMaster?.defaultGstRate ?? 12),
+                    storeId,
+                    canonicalId: medicineMaster ? medicineMaster.id : null,
+                }
+            });
+        }
+
+        return drug;
+    }
+
     /**
      * Create purchase order with items
      */
@@ -211,50 +263,7 @@ class PurchaseOrderRepository {
             // For each item, ensure the drug exists in the Drug table
             const itemsWithValidDrugs = await Promise.all(
                 items.map(async (item) => {
-                    let targetDrugId = item.drugId;
-
-                    // 1. Check if drugId exists as store drug or by canonicalId
-                    let drug = await tx.drug.findFirst({
-                        where: {
-                            OR: [
-                                { id: targetDrugId },
-                                { storeId: poData.storeId, canonicalId: targetDrugId }
-                            ]
-                        }
-                    });
-
-                    // 2. If not found, search by name
-                    if (!drug && item.description) {
-                        const name = item.description.split(' - ')[0];
-                        drug = await tx.drug.findFirst({
-                            where: {
-                                storeId: poData.storeId,
-                                name: { equals: name, mode: 'insensitive' }
-                            }
-                        });
-                    }
-
-                    // 3. If drug doesn't exist, create it
-                    if (!drug) {
-                        const name = (item.description || 'Unknown Medicine').split(' - ')[0];
-                        const medicineMaster = await tx.medicineMaster.findUnique({
-                            where: { id: item.drugId }
-                        });
-
-                        drug = await tx.drug.create({
-                            data: {
-                                name: medicineMaster?.name || name,
-                                genericName: medicineMaster?.genericName || name,
-                                manufacturer: medicineMaster?.manufacturerName || '',
-                                form: medicineMaster?.form || 'Unknown',
-                                strength: medicineMaster?.strength || '',
-                                gstRate: item.gstRate || item.gstPercent || medicineMaster?.defaultGstRate || 12,
-                                storeId: poData.storeId,
-                                canonicalId: medicineMaster ? medicineMaster.id : null,
-                            }
-                        });
-                    }
-
+                    const drug = await this._resolveOrCreateDrug(tx, poData.storeId, item);
                     return {
                         ...item,
                         drugId: drug.id,
@@ -267,8 +276,8 @@ class PurchaseOrderRepository {
                 itemsWithValidDrugs.map((item) => {
                     const qty = item.quantity || item.qty || 0;
                     const unitPrice = Number(item.unitPrice || item.pricePerUnit || 0);
-                    const discountPercent = Number(item.discountPercent || item.discount || 0);
-                    const gstPercent = Number(item.gstRate || item.gstPercent || 0);
+                    const discountPercent = Number(item.discountPercent ?? item.discount ?? 0);
+                    const gstPercent = Number(item.gstPercent ?? item.gstRate ?? 0);
                     const isGstInclusive = item.isGstInclusive || false;
 
                     const gross = qty * unitPrice * (1 - discountPercent / 100);
@@ -313,48 +322,18 @@ class PurchaseOrderRepository {
                 data: poData,
             });
 
-            // Delete existing items
-            await tx.purchaseOrderItem.deleteMany({
-                where: { poId: id },
-            });
+            if (items === undefined) {
+                return { po, items: undefined };
+            }
 
-            // For each item, ensure the drug exists in the Drug table
-            // If drugId doesn't exist, create it from the item description
+            // Replace line items only when the request explicitly includes them.
+            await tx.purchaseOrderItem.deleteMany({ where: { poId: id } });
+
+            const targetStoreId = poData.storeId || po.storeId;
             const itemsWithValidDrugs = await Promise.all(
                 items.map(async (item) => {
-                    let drugId = item.drugId;
-
-                    // Check if drug exists
-                    const drugExists = await tx.drug.findUnique({
-                        where: { id: drugId }
-                    });
-
-                    // If drug doesn't exist, create it
-                    if (!drugExists) {
-                        // Extract drug info from description
-                        const description = item.description || '';
-                        const parts = description.split(' - ');
-                        const name = parts[0] || 'Unknown Medicine';
-                        const composition = parts[1] || '';
-
-                        const newDrug = await tx.drug.create({
-                            data: {
-                                id: drugId, // Use the catalog medicine ID
-                                name: name,
-                                genericName: composition || name,
-                                strength: '', // Will be updated later
-                                form: 'Unknown', // Will be updated on GRN
-                                manufacturer: '', // Will be updated later
-                                schedule: 'OTC', // Default
-                                gstRate: item.gstPercent || 5,
-                                storeId: poData.storeId || po.storeId,
-                            }
-                        });
-
-                        drugId = newDrug.id;
-                    }
-
-                    return { ...item, drugId };
+                    const drug = await this._resolveOrCreateDrug(tx, targetStoreId, item);
+                    return { ...item, drugId: drug.id };
                 })
             );
 
@@ -363,8 +342,8 @@ class PurchaseOrderRepository {
                 itemsWithValidDrugs.map((item) => {
                     const qty = item.quantity || item.qty || 0;
                     const unitPrice = Number(item.unitPrice || item.pricePerUnit || 0);
-                    const discountPercent = Number(item.discountPercent || item.discount || 0);
-                    const gstPercent = Number(item.gstRate || item.gstPercent || 0);
+                    const discountPercent = Number(item.discountPercent ?? item.discount ?? 0);
+                    const gstPercent = Number(item.gstPercent ?? item.gstRate ?? 0);
                     const isGstInclusive = item.isGstInclusive || false;
 
                     const gross = qty * unitPrice * (1 - discountPercent / 100);
@@ -398,11 +377,12 @@ class PurchaseOrderRepository {
     /**
      * Update PO status
      */
-    async updatePOStatus(id, status, approvedBy = null) {
+    async updatePOStatus(id, status, approvedBy = null, additionalData = {}) {
         return await prisma.purchaseOrder.update({
             where: { id },
             data: {
                 status,
+                ...additionalData,
                 ...(approvedBy && { approvedBy, approvedAt: new Date() }),
             },
         });
@@ -413,57 +393,85 @@ class PurchaseOrderRepository {
      */
     async createReceipt(receiptData) {
         return await prisma.$transaction(async (tx) => {
+            const { storeId, supplierId, ...receiptRecord } = receiptData;
             const receipt = await tx.pOReceipt.create({
-                data: receiptData,
+                data: receiptRecord,
             });
 
-            // Update inventory for received items
-            const itemsReceived = receiptData.itemsReceived;
+            const po = await tx.purchaseOrder.findUnique({
+                where: { id: receiptData.poId },
+                include: { items: true },
+            });
+            if (!po) {
+                throw new Error('Purchase order not found');
+            }
 
-            for (const item of itemsReceived) {
-                // Create or update inventory batch
-                await tx.inventoryBatch.create({
+            // Create inventory batches, link movements to those batches, and update receipt totals atomically.
+            const receivedByPoItem = new Map();
+            const startingReceivedByPoItem = new Map(
+                po.items.map((item) => [item.id, item.receivedQty || 0])
+            );
+            for (const item of receiptData.itemsReceived) {
+                const poItem = po.items.find((candidate) =>
+                    candidate.drugId === item.drugId &&
+                    (!item.purchaseOrderItemId || candidate.id === item.purchaseOrderItemId) &&
+                    candidate.quantity - (startingReceivedByPoItem.get(candidate.id) || 0) -
+                        (receivedByPoItem.get(candidate.id) || 0) > 0
+                );
+                if (!poItem) {
+                    throw new Error(`Received item ${item.drugId} is not on this purchase order or is already fully received`);
+                }
+
+                const quantityRemaining = poItem.quantity - (startingReceivedByPoItem.get(poItem.id) || 0) -
+                    (receivedByPoItem.get(poItem.id) || 0);
+                if (item.quantityReceived > quantityRemaining) {
+                    throw new Error(`Received quantity for ${item.drugId} exceeds the remaining ordered quantity (${quantityRemaining})`);
+                }
+
+                const batch = await tx.inventoryBatch.create({
                     data: {
-                        storeId: receiptData.storeId,
+                        storeId,
                         drugId: item.drugId,
                         batchNumber: item.batchNumber,
                         expiryDate: item.expiryDate,
                         baseUnitQuantity: item.quantityReceived,
                         mrp: item.mrp,
                         purchasePrice: item.purchasePrice,
-                        supplierId: receiptData.supplierId,
+                        supplierId,
                     },
                 });
 
-                // Create stock movement
                 await tx.stockMovement.create({
                     data: {
-                        batchId: item.batchId,
+                        batchId: batch.id,
                         movementType: 'IN',
+                        baseUnitQuantity: item.quantityReceived,
                         quantity: item.quantityReceived,
                         reason: 'Purchase Order Receipt',
                         referenceType: 'purchase',
                         referenceId: receiptData.poId,
                     },
                 });
+
+                receivedByPoItem.set(
+                    poItem.id,
+                    (receivedByPoItem.get(poItem.id) || 0) + item.quantityReceived
+                );
+                const receivedQty = (startingReceivedByPoItem.get(poItem.id) || 0) +
+                    (receivedByPoItem.get(poItem.id) || 0);
+                await tx.purchaseOrderItem.update({
+                    where: { id: poItem.id },
+                    data: { receivedQty },
+                });
             }
 
-            // Update PO status
-            const po = await tx.purchaseOrder.findUnique({
-                where: { id: receiptData.poId },
-                include: { items: true },
-            });
-
-            const totalOrdered = po.items.reduce((sum, item) => sum + item.quantity, 0);
-            const totalReceived = itemsReceived.reduce((sum, item) => sum + item.quantityReceived, 0);
-
-            let newStatus = 'PARTIALLY_RECEIVED';
-            if (totalReceived >= totalOrdered) {
-                newStatus = 'RECEIVED';
-            }
+            const fullyReceived = po.items.every((item) =>
+                (startingReceivedByPoItem.get(item.id) || 0) + (receivedByPoItem.get(item.id) || 0) >= item.quantity
+            );
+            const newStatus = fullyReceived ? 'RECEIVED' : 'PARTIALLY_RECEIVED';
 
             await tx.purchaseOrder.update({
-                where: { id: receiptData.poId },
+                where: { id: po.id },
                 data: { status: newStatus },
             });
 
@@ -477,17 +485,30 @@ class PurchaseOrderRepository {
     async getPOStats(storeId) {
         const result = await prisma.$queryRaw`
       SELECT 
-        COUNT(*) as "totalPOs",
-        COUNT(CASE WHEN status = 'PENDING_APPROVAL' THEN 1 END) as "pendingApproval",
-        COUNT(CASE WHEN status = 'SENT' THEN 1 END) as "sent",
-        COUNT(CASE WHEN status = 'PARTIALLY_RECEIVED' THEN 1 END) as "partiallyReceived",
-        SUM(total) as "totalValue"
+        COUNT(*)::int as "totalPOs",
+        COUNT(CASE WHEN status = 'PENDING_APPROVAL' THEN 1 END)::int as "pendingApproval",
+        COUNT(CASE WHEN status IN ('DRAFT', 'PENDING_APPROVAL') THEN 1 END)::int as "pendingPOs",
+        COUNT(CASE WHEN status = 'APPROVED' THEN 1 END)::int as "approvedPOs",
+        COUNT(CASE WHEN status = 'SENT' THEN 1 END)::int as "sent",
+        COUNT(CASE WHEN status = 'PARTIALLY_RECEIVED' THEN 1 END)::int as "partiallyReceived",
+        COUNT(CASE WHEN status = 'RECEIVED' THEN 1 END)::int as "receivedPOs",
+        COALESCE(SUM(total), 0)::float as "totalValue"
       FROM "PurchaseOrder"
       WHERE "storeId" = ${storeId}
         AND "deletedAt" IS NULL
     `;
 
-        return result[0];
+        const row = result[0] || {};
+        return {
+            totalPOs: Number(row.totalPOs || 0),
+            pendingApproval: Number(row.pendingApproval || 0),
+            pendingPOs: Number(row.pendingPOs || 0),
+            approvedPOs: Number(row.approvedPOs || 0),
+            sent: Number(row.sent || 0),
+            partiallyReceived: Number(row.partiallyReceived || 0),
+            receivedPOs: Number(row.receivedPOs || 0),
+            totalValue: Number(row.totalValue || 0),
+        };
     }
 
     /**

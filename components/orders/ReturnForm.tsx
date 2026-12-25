@@ -15,11 +15,25 @@ export enum ReturnIntent {
     CUSTOMER_MIND_CHANGE = 'CUSTOMER_MIND_CHANGE'
 }
 
+export interface ReturnData {
+    originalSaleId?: string;
+    refundType: string;
+    items: Array<{
+        saleItemId: string;
+        quantity: number;
+        intent: ReturnIntent;
+        condition: string;
+        isResellable: boolean;
+        reason: string;
+    }>;
+    refundAmount: number;
+}
+
 interface ReturnFormProps {
-    saleId: string | undefined; // Passed from parent context
+    saleId?: string; // Passed from parent context
     invoiceNumber?: string; // Invoice number for display
-    saleItems: any[]; // List of items in the original sale
-    onSubmit: (returnData: any) => void;
+    saleItems?: any[]; // List of items in the original sale
+    onSubmit: (returnData: ReturnData) => void;
     onCancel: () => void;
     isOverlay?: boolean;
     isProcessing?: boolean;
@@ -28,7 +42,7 @@ interface ReturnFormProps {
     patientTotalDebt?: number; // Total outstanding on patient account
 }
 
-export default function ReturnForm({ saleId, invoiceNumber, saleItems, onSubmit, onCancel, isOverlay = false, isProcessing = false, customerName, saleBalance = 0, patientTotalDebt = 0 }: ReturnFormProps) {
+export default function ReturnForm({ saleId, invoiceNumber, saleItems = [], onSubmit, onCancel, isOverlay = false, isProcessing = false, customerName, saleBalance = 0, patientTotalDebt = 0 }: ReturnFormProps) {
     const [returnItems, setReturnItems] = useState<any[]>([]);
     const [refundAmount, setRefundAmount] = useState(0);
     const [refundType, setRefundType] = useState('CASH');

@@ -82,6 +82,19 @@ export const authApi = {
     },
 
     /**
+     * Instant Demo Try login (zero-wall seeded sandbox)
+     */
+    async demoLogin(): Promise<AuthResponse> {
+        const response = await apiClient.post('/auth/demo-login');
+
+        if (response.data?.accessToken) {
+            tokenManager.saveTokens(response.data.accessToken);
+        }
+
+        return response;
+    },
+
+    /**
      * Set logged in cookie (called after successful profile fetch)
      * Uses Secure and SameSite=None for production HTTPS to ensure cross-origin cookie persistence
      */

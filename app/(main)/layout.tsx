@@ -20,6 +20,7 @@ import { PremiumWelcome } from "@/components/welcome"
 import { KeyboardProvider } from "@/components/keyboard/KeyboardProvider"
 import KeyboardDebugger from "@/components/keyboard/KeyboardDebugger"
 import { useBillingState } from "@/lib/hooks/useBillingState"
+import { isDemoAllowedPath } from "@/lib/constants/demo-mode"
 
 export default function MainLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -31,9 +32,11 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     const { permissions, isAuthenticated, hasStore, isOnboardingComplete, isLoading, isLoggingOut, primaryStore } = useAuthStore()
     const { shouldShow, subscriptionData, markAsShown } = useWelcomeExperience();
     const { daysRemaining, isPaid } = useBillingState();
+    const isDemo = !!primaryStore?.isDemo;
+    const isDemoRouteBlocked = isDemo && pathname ? !isDemoAllowedPath(pathname) : false;
 
-    // An active paid subscription should NEVER show the expiry modal
-    const isExpired = !isPaid && daysRemaining <= 0;
+    // An active paid subscription or Demo Mode should NEVER show the expiry modal
+    const isExpired = !isDemo && !isPaid && daysRemaining <= 0;
     const isNotOnBillingPage = pathname ? !pathname.includes('/store/billing') : true;
     const showExpiryModal = isExpired && isNotOnBillingPage && !isLoading;
 
@@ -57,11 +60,17 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }, [])
 
     useEffect(() => {
-        if (!isLoading && isAuthenticated && !isOnboardingComplete) {
+        if (!isLoading && isAuthenticated && !isOnboardingComplete && !isDemo) {
             console.log('MainLayout: User authenticated but onboarding not complete. Redirecting...');
             router.push('/onboarding');
         }
-    }, [isLoading, isAuthenticated, isOnboardingComplete, router]);
+    }, [isLoading, isAuthenticated, isOnboardingComplete, isDemo, router]);
+
+    useEffect(() => {
+        if (!isLoading && isDemoRouteBlocked) {
+            router.replace('/dashboard/overview');
+        }
+    }, [isLoading, isDemoRouteBlocked, router]);
 
     // Show logging out screen during logout transition
     if (isLoggingOut) {
@@ -80,7 +89,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
 
     // CRITICAL: Block rendering of EVERYTHING (including Navbar/Sidebar) if user has no store.
     // This prevents API calls (alerts, insights) that cause 429 errors before redirect.
-    if (!isLoading && isAuthenticated && !isOnboardingComplete) {
+    if (!isLoading && isAuthenticated && !isOnboardingComplete && !isDemo) {
         // The redirects are handled in useEffects in the dashboard/layout or specific pages, 
         // but we must stop rendering HERE to prevent the "Too many requests" errors.
         return (
@@ -109,7 +118,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     }
 
     // Show premium welcome experience (fullscreen override)
-    if (shouldShow && subscriptionData) {
+    if (shouldShow && subscriptionData && !isDemo) {
         return (
             <PremiumWelcome
                 subscriptionData={subscriptionData}
@@ -125,26 +134,26 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                     <KeyboardProvider>
                         <KeyboardDebugger />
                         {/* Demo Banner - Fixed Full Width Above Everything */}
-                        <DemoModeBanner isDemo={!!primaryStore?.isDemo} />
+                        <DemoModeBanner isDemo={isDemo} />
 
-                        {/* Billing UI - Only show banners if not blocked by expiry modal */}
-                        {!showExpiryModal && (
+                        {/* Billing UI - Only show banners if not blocked by expiry modal and not in demo mode */}
+                        {!isDemo && !showExpiryModal && (
                             <>
                                 <TrialBanner />
                                 <PaymentOverdueBanner />
                                 <BillingAlerts />
                             </>
                         )}
-                        <SubscriptionExpiryModal />
+                        {!isDemo && <SubscriptionExpiryModal />}
 
                         {/* Product Tour - Only active in demo mode */}
-                        {primaryStore?.isDemo && <ProductTour />}
+                        {isDemo && <ProductTour />}
 
                         {/* Fullscreen Mobile Navigation */}
                         <MobileNav isOpen={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
 
                         {/* Main layout - fixed height accounting for demo banner */}
-                        <div className={`flex ${primaryStore?.isDemo ? 'h-[calc(100vh-52px)] mt-[52px]' : 'h-screen'} bg-gray-50 overflow-hidden`}>
+                        <div className={`flex ${isDemo ? 'h-[calc(100vh-52px)] mt-[52px]' : 'h-screen'} bg-gray-50 overflow-hidden`}>
                             {/* Desktop Sidebar - hidden on mobile */}
                             <div className="hidden md:flex h-full">
                                 <Sidebar
@@ -161,13 +170,23 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
                                     sidebarOpen={isMobile ? mobileNavOpen : sidebarOpen}
                                 />
                                 <main className="flex-1 overflow-y-auto overflow-x-hidden">
-                                    {children}
+                                    {isDemoRouteBlocked ? (
+                                        <div className="flex items-center justify-center min-h-[60vh] p-6">
+                                            <div className="text-center max-w-md bg-white rounded-2xl border border-amber-200 p-6 shadow-sm">
+                                                <p className="text-sm font-semibold text-amber-800 uppercase tracking-wider mb-1">Demo Sandbox</p>
+                                                <h2 className="text-lg font-bold text-gray-900 mb-2">Limited View Active</h2>
+                                                <p className="text-sm text-gray-600">Redirecting back to your permitted demo workspace...</p>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        children
+                                    )}
                                 </main>
                             </div>
                         </div>
 
                         {/* Tour Help Button - Floating button to restart tour */}
-                        {primaryStore?.isDemo && <TourButton />}
+                        {isDemo && <TourButton />}
                     </KeyboardProvider>
                 </AlertProvider>
             </BusinessTypeProvider>

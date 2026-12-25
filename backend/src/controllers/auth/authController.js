@@ -364,9 +364,47 @@ const getPermissions = asyncHandler(async (req, res) => {
     res.status(response.statusCode).json(response);
 });
 
+/**
+ * Instant Demo Login
+ */
+const demoLogin = asyncHandler(async (req, res) => {
+    const result = await authService.demoLogin();
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    res.cookie('refreshToken', result.refreshToken, {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: isProduction ? 'none' : 'lax',
+        partitioned: isProduction,
+        maxAge: 7 * 24 * 60 * 60 * 1000,
+        path: '/',
+    });
+
+    res.cookie('accessToken', result.accessToken, {
+        httpOnly: true,
+        secure: isProduction,
+        sameSite: isProduction ? 'none' : 'lax',
+        partitioned: isProduction,
+        maxAge: 15 * 60 * 1000,
+        path: '/',
+    });
+
+    const response = ApiResponse.success(
+        {
+            user: result.user,
+            accessToken: result.accessToken,
+            permissions: result.permissions,
+        },
+        'Demo session started successfully'
+    );
+
+    res.status(response.statusCode).json(response);
+});
+
 module.exports = {
     signup,
     login,
+    demoLogin,
     refresh,
     logout,
     getProfile,

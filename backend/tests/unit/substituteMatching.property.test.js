@@ -1,5 +1,6 @@
 const fc = require('fast-check');
 const substituteService = require('../../src/services/substituteService');
+const cacheService = require('../../src/services/cacheService');
 
 // Mock Prisma
 jest.mock('../../src/db/prisma', () => ({
@@ -14,6 +15,7 @@ const prisma = require('../../src/db/prisma');
 describe('Substitute Discovery Property Tests', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        cacheService.clear();
     });
 
     /**
@@ -27,18 +29,19 @@ describe('Substitute Discovery Property Tests', () => {
     test('Property: exact matches have identical salt composition', async () => {
         await fc.assert(
             fc.asyncProperty(
-                fc.array(
+                fc.uniqueArray(
                     fc.record({
                         saltId: fc.uuid(),
                         saltName: fc.string({ minLength: 3, maxLength: 20 }),
                         strengthValue: fc.integer({ min: 1, max: 1000 }),
                         strengthUnit: fc.constantFrom('mg', 'ml', 'g', 'mcg')
                     }),
-                    { minLength: 1, maxLength: 3 }
+                    { selector: (item) => item.saltName.toLowerCase(), minLength: 1, maxLength: 3 }
                 ),
                 async (saltComposition) => {
-                    // Clear mocks for this iteration
+                    // Clear mocks and cache for this iteration
                     jest.clearAllMocks();
+                    cacheService.clear();
 
                     const drugId = 'source-drug-123';
                     const storeId = 'store-456';
@@ -137,6 +140,7 @@ describe('Substitute Discovery Property Tests', () => {
                 async (sourceCount, candidateCount) => {
                     // Clear mocks
                     jest.clearAllMocks();
+                    cacheService.clear();
 
                     // Skip if counts are the same
                     if (sourceCount === candidateCount) {
@@ -213,6 +217,7 @@ describe('Substitute Discovery Property Tests', () => {
                 async (sourceStrength, candidateStrength) => {
                     // Clear mocks
                     jest.clearAllMocks();
+                    cacheService.clear();
 
                     // Skip if strengths are the same
                     if (sourceStrength === candidateStrength) {
@@ -284,6 +289,7 @@ describe('Substitute Discovery Property Tests', () => {
                 async (sourceUnit, candidateUnit) => {
                     // Clear mocks
                     jest.clearAllMocks();
+                    cacheService.clear();
 
                     // Skip if units are the same
                     if (sourceUnit === candidateUnit) {
@@ -355,6 +361,7 @@ describe('Substitute Discovery Property Tests', () => {
                 async (drugId, drugName) => {
                     // Clear mocks
                     jest.clearAllMocks();
+                    cacheService.clear();
 
                     const storeId = 'store-123';
                     const saltId = 'salt-123';
@@ -403,6 +410,7 @@ describe('Substitute Discovery Property Tests', () => {
                 async (candidateStatus) => {
                     // Clear mocks
                     jest.clearAllMocks();
+                    cacheService.clear();
 
                     const drugId = 'source-drug';
                     const storeId = 'store-123';

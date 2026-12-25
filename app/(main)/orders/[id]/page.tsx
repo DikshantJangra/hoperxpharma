@@ -2,6 +2,8 @@
 import { useState, useEffect } from 'react';
 import { purchaseOrderApi } from '@/lib/api/purchaseOrders';
 import { grnApi } from '@/lib/api/grn';
+import { getApiBaseUrl } from '@/lib/config/env';
+import { tokenManager } from '@/lib/api/client';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { usePremiumTheme } from '@/lib/hooks/usePremiumTheme';
@@ -132,52 +134,64 @@ export default function OrderDetailsPage() {
     };
 
     const handleGeneratePDF = async () => {
+        if (!order && grns.length === 0) return;
         setIsGeneratingPDF(true);
         try {
-            const endpoint = grns.length > 0 ? `/grn/${grns[0].id}/pdf` : `/purchase-orders/${order.id}/pdf`;
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'}${endpoint}`, {
+            const endpoint = grns.length > 0 ? `/grn/${grns[0].id}/pdf` : `/purchase-orders/${order!.id}/pdf`;
+            const token = tokenManager.getAccessToken();
+            const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
                 method: 'GET',
-                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` },
+                headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+                credentials: 'include',
             });
-            if (!response.ok) throw new Error('Failed to generate PDF');
+            if (!response.ok) {
+                const errJson = await response.json().catch(() => ({}));
+                throw new Error(errJson?.message || errJson?.error?.message || 'Failed to generate PDF');
+            }
             const blob = await response.blob();
             const url = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = `${grns.length > 0 ? `GRN-${grns[0].grnNumber}` : `PO-${order.poNumber}`}.pdf`;
+            a.download = `${grns.length > 0 ? `GRN-${grns[0].grnNumber}` : `PO-${order!.poNumber}`}.pdf`;
             document.body.appendChild(a);
             a.click();
             window.URL.revokeObjectURL(url);
             document.body.removeChild(a);
             toast.success('PDF downloaded successfully');
-        } catch (error) {
-            toast.error('Failed to generate PDF');
+        } catch (error: any) {
+            toast.error(error?.message || 'Failed to generate PDF');
         } finally {
             setIsGeneratingPDF(false);
         }
     };
 
     const handleSendEmail = async () => {
+        if (!order && grns.length === 0) return;
         if (!emailTo) {
             toast.error('Please enter an email address');
             return;
         }
         setIsSendingEmail(true);
         try {
-            const endpoint = grns.length > 0 ? `/grn/${grns[0].id}/email` : `/purchase-orders/${order.id}/send-email`;
-            const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api'}${endpoint}`, {
+            const endpoint = grns.length > 0 ? `/grn/${grns[0].id}/email` : `/purchase-orders/${order!.id}/send-email`;
+            const token = tokenManager.getAccessToken();
+            const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
                 method: 'POST',
                 headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`,
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {}),
                     'Content-Type': 'application/json',
                 },
-                body: JSON.stringify({ to: emailTo }),
+                credentials: 'include',
+                body: JSON.stringify(grns.length > 0 ? { to: emailTo } : { recipientEmail: emailTo }),
             });
-            if (!response.ok) throw new Error('Failed to send email');
+            if (!response.ok) {
+                const errJson = await response.json().catch(() => ({}));
+                throw new Error(errJson?.message || errJson?.error?.message || 'Failed to send email');
+            }
             toast.success(`Email sent to ${emailTo}`);
             setShowEmailPreview(false);
-        } catch (error) {
-            toast.error('Failed to send email');
+        } catch (error: any) {
+            toast.error(error?.message || 'Failed to send email');
         } finally {
             setIsSendingEmail(false);
         }

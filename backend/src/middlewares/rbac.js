@@ -1,6 +1,7 @@
 const ApiError = require('../utils/ApiError');
 const { USER_ROLES, MESSAGES } = require('../constants');
 const permissionService = require('../services/permissionService');
+const { demoGuard } = require('./demoGuard');
 
 /**
  * Role-based access control middleware
@@ -72,6 +73,7 @@ const requireStoreAccess = async (req, res, next) => {
                     id: su.store.id,
                     name: su.store.name,
                     isPrimary: su.isPrimary,
+                    isDemo: Boolean(su.store?.isDemo),
                 }));
             } else {
                 req.user.stores = [];
@@ -102,7 +104,11 @@ const requireStoreAccess = async (req, res, next) => {
         } else {
             req.storeId = storeId;
         }
-        return next();
+        const resolvedStore = req.user.stores.find(s => s.id === req.storeId);
+        if (resolvedStore && typeof resolvedStore.isDemo === 'boolean') {
+            req.isDemoStore = resolvedStore.isDemo;
+        }
+        return demoGuard(req, res, next);
     }
 
     // For Non-Admins:
@@ -126,7 +132,11 @@ const requireStoreAccess = async (req, res, next) => {
 
     // Attach storeId to request
     req.storeId = storeId;
-    next();
+    const resolvedStore = req.user.stores.find(s => s.id === req.storeId);
+    if (resolvedStore && typeof resolvedStore.isDemo === 'boolean') {
+        req.isDemoStore = resolvedStore.isDemo;
+    }
+    return demoGuard(req, res, next);
 };
 
 /**

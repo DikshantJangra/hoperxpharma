@@ -71,7 +71,10 @@ class DemoDataService {
             await this._seedSales(tx, store.id, patients, inventoryItems, userId);
 
             // 9. Seed Suppliers
-            await this._seedSuppliers(tx, store.id);
+            const suppliers = await this._seedSuppliers(tx, store.id);
+
+            // 10. Seed Purchase Orders
+            await this._seedPurchaseOrders(tx, store.id, suppliers, inventoryItems, userId);
 
             return store;
         }, {
@@ -157,11 +160,11 @@ class DemoDataService {
      */
     async _seedPatients(tx, storeId) {
         const patients = await Promise.all([
-            tx.patient.create({ data: { storeId, firstName: 'Rahul', lastName: 'Sharma', phoneNumber: '9800000001', dateOfBirth: new Date('1985-06-15'), gender: 'Male', addressLine1: 'Flat 101, Sunshine Apts', city: 'Mumbai', chronicConditions: ['Hypertension'] } }),
-            tx.patient.create({ data: { storeId, firstName: 'Priya', lastName: 'Sharma', phoneNumber: '9800000002', dateOfBirth: new Date('1992-09-20'), gender: 'Female', addressLine1: 'Flat 101, Sunshine Apts', city: 'Mumbai', allergies: ['Penicillin'] } }),
-            tx.patient.create({ data: { storeId, firstName: 'Amit', lastName: 'Verma', phoneNumber: '9800000003', dateOfBirth: new Date('1978-01-10'), gender: 'Male', addressLine1: 'Villa 45, Green Valley', city: 'Pune' } }),
-            tx.patient.create({ data: { storeId, firstName: 'Sneha', lastName: 'Reddy', phoneNumber: '9800000004', dateOfBirth: new Date('2000-11-05'), gender: 'Female', addressLine1: 'Room 12, Hostel Block A', city: 'Mumbai' } }),
-            tx.patient.create({ data: { storeId, firstName: 'Vikram', lastName: 'Singh', phoneNumber: '9800000005', dateOfBirth: new Date('1965-03-30'), gender: 'Male', addressLine1: '5th Avenue, High Street', city: 'Delhi', chronicConditions: ['Diabetes'] } }),
+            tx.patient.create({ data: { storeId, firstName: 'Rahul', lastName: 'Sharma', phoneNumber: '9800000001', dateOfBirth: new Date('1985-06-15'), gender: 'MALE', addressLine1: 'Flat 101, Sunshine Apts', city: 'Mumbai', chronicConditions: ['Hypertension'] } }),
+            tx.patient.create({ data: { storeId, firstName: 'Priya', lastName: 'Sharma', phoneNumber: '9800000002', dateOfBirth: new Date('1992-09-20'), gender: 'FEMALE', addressLine1: 'Flat 101, Sunshine Apts', city: 'Mumbai', allergies: ['Penicillin'] } }),
+            tx.patient.create({ data: { storeId, firstName: 'Amit', lastName: 'Verma', phoneNumber: '9800000003', dateOfBirth: new Date('1978-01-10'), gender: 'MALE', addressLine1: 'Villa 45, Green Valley', city: 'Pune' } }),
+            tx.patient.create({ data: { storeId, firstName: 'Sneha', lastName: 'Reddy', phoneNumber: '9800000004', dateOfBirth: new Date('2000-11-05'), gender: 'FEMALE', addressLine1: 'Room 12, Hostel Block A', city: 'Mumbai' } }),
+            tx.patient.create({ data: { storeId, firstName: 'Vikram', lastName: 'Singh', phoneNumber: '9800000005', dateOfBirth: new Date('1965-03-30'), gender: 'MALE', addressLine1: '5th Avenue, High Street', city: 'Delhi', chronicConditions: ['Diabetes'] } }),
         ]);
 
         // Create family connections
@@ -361,14 +364,113 @@ class DemoDataService {
             }
         ];
 
+        const createdSuppliers = [];
         for (const supplierData of suppliers) {
-            await tx.supplier.create({
+            const supplier = await tx.supplier.create({
                 data: {
                     storeId,
                     ...supplierData
                 }
             });
+            createdSuppliers.push(supplier);
         }
+
+        return createdSuppliers;
+    }
+
+    /**
+     * Seed Demo Purchase Orders (DRAFT, APPROVED, SENT)
+     */
+    async _seedPurchaseOrders(tx, storeId, suppliers, inventoryItems, userId) {
+        if (!suppliers?.length || !inventoryItems?.length) return [];
+
+        const now = Date.now();
+        const prefix = `PO-DEMO-${now.toString().slice(-5)}`;
+        const pickItems = (sliceStart, count, qty = 10) =>
+            inventoryItems.slice(sliceStart, sliceStart + count).map((entry) => {
+                const unitPrice = Number(entry.batch?.purchasePrice || entry.drug?.mrp || 50);
+                const gstPercent = 12;
+                const lineNet = qty * unitPrice;
+                const lineTotal = Math.round((lineNet + lineNet * (gstPercent / 100)) * 100) / 100;
+                return {
+                    drugId: entry.drug.id,
+                    quantity: qty,
+                    unitPrice,
+                    discountPercent: 0,
+                    gstPercent,
+                    packUnit: 'Strip',
+                    packSize: 10,
+                    isGstInclusive: false,
+                    lineTotal,
+                };
+            });
+
+        const poConfigs = [
+            {
+                poNumber: `${prefix}-01`,
+                supplierId: suppliers[0].id,
+                status: 'DRAFT',
+                expectedDeliveryDate: new Date(now + 4 * 24 * 60 * 60 * 1000),
+                paymentTerms: 'Net 30',
+                notes: 'Weekly restock draft for pain & fever essentials',
+                items: pickItems(0, 3, 15),
+            },
+            {
+                poNumber: `${prefix}-02`,
+                supplierId: suppliers[1 % suppliers.length].id,
+                status: 'APPROVED',
+                expectedDeliveryDate: new Date(now + 2 * 24 * 60 * 60 * 1000),
+                paymentTerms: 'Net 15',
+                approvedBy: userId,
+                approvedAt: new Date(),
+                notes: 'Approved chronic care replenishment order',
+                items: pickItems(3, 3, 20),
+            },
+            {
+                poNumber: `${prefix}-03`,
+                supplierId: suppliers[2 % suppliers.length].id,
+                status: 'SENT',
+                expectedDeliveryDate: new Date(now + 1 * 24 * 60 * 60 * 1000),
+                paymentTerms: 'Net 45',
+                approvedBy: userId,
+                approvedAt: new Date(now - 24 * 60 * 60 * 1000),
+                notes: 'Dispatched to supplier - awaiting GRN delivery',
+                items: pickItems(6, 2, 12),
+            },
+        ];
+
+        const createdPOs = [];
+        for (const cfg of poConfigs) {
+            if (!cfg.items.length) continue;
+            const subtotal = Math.round(cfg.items.reduce((s, it) => s + it.quantity * it.unitPrice, 0) * 100) / 100;
+            const taxAmount = Math.round(cfg.items.reduce((s, it) => s + (it.quantity * it.unitPrice * it.gstPercent) / 100, 0) * 100) / 100;
+            const total = Math.round((subtotal + taxAmount) * 100) / 100;
+
+            const po = await tx.purchaseOrder.create({
+                data: {
+                    storeId,
+                    supplierId: cfg.supplierId,
+                    poNumber: cfg.poNumber,
+                    status: cfg.status,
+                    expectedDeliveryDate: cfg.expectedDeliveryDate,
+                    paymentTerms: cfg.paymentTerms,
+                    subtotal,
+                    taxAmount,
+                    total,
+                    currency: 'INR',
+                    createdBy: userId,
+                    approvedBy: cfg.approvedBy || null,
+                    approvedAt: cfg.approvedAt || null,
+                    notes: cfg.notes,
+                    items: {
+                        create: cfg.items,
+                    },
+                },
+            });
+            createdPOs.push(po);
+        }
+
+        return createdPOs;
     }
 }
 

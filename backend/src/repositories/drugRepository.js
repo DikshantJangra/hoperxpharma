@@ -231,8 +231,8 @@ class DrugRepository {
                 -- Construct description for frontend compatibility
                 TRIM(CONCAT(d.name, ' ', COALESCE(d.strength, ''), ' ', COALESCE(d.form, ''))) as "description",
                 d.manufacturer,
-                COALESCE(d."lowStockThreshold", 10) as threshold,
-                COALESCE(ts.rate, 12) as "gstPercent",
+                COALESCE(d."lowStockThreshold", 10)::int as threshold,
+                COALESCE(ts.rate, 12)::float as "gstPercent",
                 d."defaultUnit" as "defaultUnit",
                 COALESCE(SUM(ib."baseUnitQuantity"), 0)::int as "currentStock",
                 (
@@ -262,21 +262,27 @@ class DrugRepository {
         `;
 
         // Format the results
-        return suggestions.map(item => ({
-            drugId: item.drugId,
-            name: item.name,
-            strength: item.strength,
-            form: item.form,
-            manufacturer: item.manufacturer,
-            description: item.description,
-            currentStock: item.currentStock,
-            threshold: item.threshold,
-            suggestedQty: Math.max(0, item.threshold - item.currentStock),
-            lastPurchasePrice: item.lastPurchasePrice,
-            gstPercent: item.gstPercent,
-            defaultUnit: item.defaultUnit,
-            reason: item.currentStock === 0 ? 'Out of stock' : 'Low stock'
-        }));
+        return suggestions.map(item => {
+            const currentStock = Number(item.currentStock || 0);
+            const threshold = Number(item.threshold || 10);
+            return {
+                drugId: item.drugId,
+                name: item.name,
+                strength: item.strength,
+                form: item.form,
+                manufacturer: item.manufacturer,
+                description: item.description,
+                currentStock,
+                threshold,
+                suggestedQty: Math.max(0, threshold - currentStock),
+                lastPurchasePrice: item.lastPurchasePrice !== null && item.lastPurchasePrice !== undefined
+                    ? Number(item.lastPurchasePrice)
+                    : null,
+                gstPercent: Number(item.gstPercent ?? 12),
+                defaultUnit: item.defaultUnit,
+                reason: currentStock === 0 ? 'Out of stock' : 'Low stock'
+            };
+        });
     }
 
     /**

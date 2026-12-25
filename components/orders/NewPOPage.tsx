@@ -112,7 +112,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
     setLoadingRecent(true);
     try {
       const result = await apiClient.get(`/purchase-orders?limit=10`);
-      setRecentPOs(result.data.data || []);
+      const list = Array.isArray(result) ? result : (Array.isArray(result?.data) ? result.data : (result?.data?.data || []));
+      setRecentPOs(list);
     } catch (error) {
       console.error('Failed to load recent POs:', error);
       toast.error('Failed to load recent POs');
@@ -134,7 +135,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
       }
       
       const result = await apiClient.get(`/drugs?${params.toString()}`);
-      setCatalogItems(result.data?.data || result.data || []);
+      const list = Array.isArray(result) ? result : (Array.isArray(result?.data) ? result.data : (result?.data?.data || []));
+      setCatalogItems(list);
     } catch (error) {
       console.error('Failed to load catalog:', error);
       // Silent fail for catalog
@@ -153,7 +155,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
       });
       
       const result = await apiClient.get(`/purchase-orders?${params.toString()}`);
-      setDraftPOs(result.data?.data || result.data || []);
+      const list = Array.isArray(result) ? result : (Array.isArray(result?.data) ? result.data : (result?.data?.data || []));
+      setDraftPOs(list);
     } catch (error) {
       console.error('Failed to load drafts:', error);
       toast.error('Failed to load draft POs');
@@ -177,7 +180,7 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
       }
       
       const result = await apiClient.get(`/inventory/drugs?${params.toString()}`);
-      const inventoryData = result.data?.data || result.data || [];
+      const inventoryData = Array.isArray(result) ? result : (Array.isArray(result?.data) ? result.data : (result?.data?.data || []));
       
       // Transform and enrich inventory data
       const enrichedInventory = inventoryData.map((drug: any) => {
@@ -602,8 +605,8 @@ export default function NewPOPage({ storeId, poId }: NewPOPageProps) {
             <div>
               <h3 className="text-sm font-medium text-red-800">Please fix the following errors:</h3>
               <ul className="mt-1 text-sm text-red-700 list-disc list-inside">
-                {validationResult.errors.map((error, i) => (
-                  <li key={i}>{error}</li>
+                {validationResult.errors.map((error: any, i) => (
+                  <li key={i}>{typeof error === 'string' ? error : error?.message || JSON.stringify(error)}</li>
                 ))}
               </ul>
             </div>

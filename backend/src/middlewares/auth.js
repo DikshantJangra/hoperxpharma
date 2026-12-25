@@ -2,6 +2,7 @@ const { verifyAccessToken } = require('../services/auth/tokenService');
 const userRepository = require('../repositories/userRepository');
 const ApiError = require('../utils/ApiError');
 const { MESSAGES } = require('../constants');
+const { demoGuard } = require('./demoGuard');
 
 /**
  * Authentication middleware
@@ -64,18 +65,21 @@ const authenticate = async (req, res, next) => {
                 id: primaryStoreUser.store.id,
                 name: primaryStoreUser.store.name,
                 businessType: primaryStoreUser.store.businessType,
+                isDemo: Boolean(primaryStoreUser.store.isDemo),
                 subscription: primaryStoreUser.store.subscription
             } : null,
             storeUsers: user.storeUsers?.map(su => ({
                 storeId: su.store?.id,
                 storeName: su.store?.name,
                 isPrimary: su.isPrimary,
+                isDemo: Boolean(su.store?.isDemo),
                 subscription: su.store?.subscription
             })) || [],
             stores: user.storeUsers?.map(su => ({
                 id: su.store?.id,
                 name: su.store?.name,
                 isPrimary: su.isPrimary,
+                isDemo: Boolean(su.store?.isDemo),
                 subscription: su.store?.subscription
             })) || [],
             storeId: primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id,
@@ -87,9 +91,10 @@ const authenticate = async (req, res, next) => {
 
         // Also set storeId directly for convenience (from primary store or first store)
         req.storeId = primaryStoreUser?.store?.id || user.storeUsers?.[0]?.store?.id;
+        req.isDemoStore = Boolean(primaryStoreUser?.store?.isDemo ?? user.storeUsers?.[0]?.store?.isDemo);
         // console.log('[Auth] Assigned req.storeId:', req.storeId);
 
-        next();
+        return demoGuard(req, res, next);
     } catch (error) {
         console.error('[Auth] Error:', error);
         if (error instanceof ApiError) {

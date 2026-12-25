@@ -59,7 +59,7 @@ export default function WorkbenchPage() {
         setPanelOpen(true);
     };
 
-    const handleStatusUpdate = async (dispenseId: string, newStatus: DispenseStatus) => {
+    const handleStatusUpdate = async (dispenseId: string, newStatus: string) => {
         try {
             await baseFetch(`/api/v1/dispenses/${dispenseId}/status`, {
                 method: 'PATCH',
@@ -82,7 +82,7 @@ export default function WorkbenchPage() {
 
     const totalDispenses = Object.values(dispenses).reduce((sum, arr) => sum + arr.length, 0);
     const urgentCount = Object.values(dispenses).reduce(
-        (sum, arr) => sum + arr.filter(d => d.priority === 'URGENT').length,
+        (sum, arr) => sum + arr.filter((d: any) => d.priority === 'URGENT').length,
         0
     );
 

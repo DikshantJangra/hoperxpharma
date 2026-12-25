@@ -50,7 +50,6 @@ export default function AdvancedCamera({ onCapture, onClose, title = 'Capture Im
         streamRef.current.getTracks().forEach(track => track.stop());
       }
 
-      // @ts-ignore - Advanced camera features not in standard types
       const constraints: MediaStreamConstraints = {
         video: {
           facingMode,

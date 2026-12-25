@@ -174,17 +174,23 @@ export function useEfficientPOComposer(storeId: string, poId?: string) {
                 method: 'PUT',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${tokenManager.getAccessToken()}`
+                    ...(tokenManager.getAccessToken() ? { 'Authorization': `Bearer ${tokenManager.getAccessToken()}` } : {})
                 },
                 credentials: 'include',
                 body: JSON.stringify({
                     supplierId: po.supplier?.id,
                     items: po.lines.map(line => ({
                         drugId: line.drugId,
+                        description: line.description || line.drugId,
                         qty: line.qty,
+                        quantity: line.qty,
                         pricePerUnit: line.pricePerUnit,
+                        unitPrice: line.pricePerUnit,
                         discountPercent: line.discountPercent || 0,
                         gstPercent: line.gstPercent,
+                        packUnit: line.packUnit || 'Strip',
+                        packSize: line.packSize || 10,
+                        isGstInclusive: line.isGstInclusive || false,
                         lineNet: POCalculationEngine.calculateLine(line)
                     })),
                     subtotal: po.subtotal,
@@ -312,13 +318,24 @@ export function useEfficientPOComposer(storeId: string, poId?: string) {
     }, []);
 
     const addLine = useCallback((item: Partial<POLine>) => {
-        const newLine: POLine = {
-            lineId: `L${Date.now()}`,
+        const baseLine: POLine = {
+            lineId: `L${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             drugId: item.drugId || '',
+            description: item.description || '',
+            packUnit: item.packUnit || 'Strip',
+            packSize: item.packSize || 10,
+            unit: item.unit || 'strip',
             qty: item.qty || 1,
             pricePerUnit: item.pricePerUnit || 0,
             discountPercent: item.discountPercent || 0,
-            gstPercent: normalizeGSTRate(item.gstPercent || 5)
+            gstPercent: normalizeGSTRate(item.gstPercent || 5),
+            isGstInclusive: item.isGstInclusive || false,
+        };
+        const newLine: POLine = {
+            ...baseLine,
+            ...item,
+            gstPercent: normalizeGSTRate(item.gstPercent ?? baseLine.gstPercent),
+            lineNet: item.lineNet ?? POCalculationEngine.calculateLine(baseLine),
         };
 
         setPO(prev => ({
@@ -353,22 +370,28 @@ export function useEfficientPOComposer(storeId: string, poId?: string) {
                 ? `${getApiBaseUrl()}/purchase-orders/${po.poId}`
                 : `${getApiBaseUrl()}/purchase-orders`;
 
+            const token = tokenManager.getAccessToken();
             const response = await fetch(url, {
                 method,
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${tokenManager.getAccessToken()}`
+                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
                 },
                 credentials: 'include',
                 body: JSON.stringify({
                     supplierId: po.supplier?.id,
                     items: po.lines.map(line => ({
                         drugId: line.drugId,
-                        description: line.drugId, // TODO: Get from drug data
+                        description: line.description || line.drugId,
                         qty: line.qty,
+                        quantity: line.qty,
                         pricePerUnit: line.pricePerUnit,
+                        unitPrice: line.pricePerUnit,
                         discountPercent: line.discountPercent || 0,
                         gstPercent: line.gstPercent,
+                        packUnit: line.packUnit || 'Strip',
+                        packSize: line.packSize || 10,
+                        isGstInclusive: line.isGstInclusive || false,
                         lineNet: POCalculationEngine.calculateLine(line)
                     })),
                     subtotal: po.subtotal,
@@ -381,7 +404,8 @@ export function useEfficientPOComposer(storeId: string, poId?: string) {
             });
 
             if (!response.ok) {
-                throw new Error('Failed to save draft');
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData?.error?.message || errorData?.message || 'Failed to save draft');
             }
 
             const result = await response.json();

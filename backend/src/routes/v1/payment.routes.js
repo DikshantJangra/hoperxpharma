@@ -1,6 +1,7 @@
 const express = require('express');
 const paymentController = require('../../controllers/paymentController');
 const { authenticate } = require('../../middlewares/auth');
+const { requireAdmin } = require('../../middlewares/rbac');
 const { paymentValidation } = require('../../middlewares/payment.validation');
 const {
     paymentCreationLimiter,
@@ -94,7 +95,7 @@ router.post(
     '/reconcile/:paymentId',
     generalPaymentLimiter,
     authenticate,
-    // TODO: Add admin role middleware
+    requireAdmin,
     paymentController.reconcilePayment
 );
 

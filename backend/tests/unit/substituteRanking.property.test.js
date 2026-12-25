@@ -23,7 +23,7 @@ describe('Substitute Ranking Property Tests', () => {
                         name: fc.string({ minLength: 3, maxLength: 30 }),
                         manufacturer: fc.string({ minLength: 3, maxLength: 20 }),
                         form: fc.constantFrom('Tablet', 'Capsule', 'Syrup'),
-                        mrp: fc.float({ min: 1, max: 1000 }),
+                        mrp: fc.float({ min: 1, max: 1000, noNaN: true }),
                         availableStock: fc.integer({ min: 0, max: 100 }),
                         matchType: fc.constantFrom('EXACT', 'PARTIAL'),
                         matchScore: fc.integer({ min: 50, max: 100 }),
@@ -65,7 +65,7 @@ describe('Substitute Ranking Property Tests', () => {
                         name: fc.string({ minLength: 3, maxLength: 30 }),
                         manufacturer: fc.string({ minLength: 3, maxLength: 20 }),
                         form: fc.constantFrom('Tablet', 'Capsule'),
-                        mrp: fc.float({ min: 1, max: 1000 }),
+                        mrp: fc.float({ min: 1, max: 1000, noNaN: true }),
                         availableStock: fc.integer({ min: 0, max: 100 }),
                         matchType: fc.constantFrom('EXACT', 'PARTIAL'),
                         matchScore: fc.integer({ min: 50, max: 100 }),
@@ -102,7 +102,7 @@ describe('Substitute Ranking Property Tests', () => {
                         name: fc.string({ minLength: 3, maxLength: 30 }),
                         manufacturer: fc.string({ minLength: 3, maxLength: 20 }),
                         form: fc.constantFrom('Tablet', 'Capsule'),
-                        mrp: fc.float({ min: 1, max: 1000 }),
+                        mrp: fc.float({ min: 1, max: 1000, noNaN: true }),
                         availableStock: fc.integer({ min: 10, max: 100 }), // All in stock
                         matchScore: fc.integer({ min: 50, max: 100 }),
                         salts: fc.constant([])
@@ -135,7 +135,7 @@ describe('Substitute Ranking Property Tests', () => {
                         name: fc.string({ minLength: 3, maxLength: 30 }),
                         manufacturer: fc.string({ minLength: 3, maxLength: 20 }),
                         form: fc.constantFrom('Tablet', 'Capsule'),
-                        mrp: fc.float({ min: 1, max: 1000 }),
+                        mrp: fc.float({ min: 1, max: 1000, noNaN: true }),
                         availableStock: fc.integer({ min: 0, max: 100 }),
                         matchType: fc.constant('EXACT'), // Same match type
                         matchScore: fc.constant(100), // Same score
@@ -171,7 +171,7 @@ describe('Substitute Ranking Property Tests', () => {
                         name: fc.string({ minLength: 3, maxLength: 30 }),
                         manufacturer: fc.string({ minLength: 3, maxLength: 20 }),
                         form: fc.constantFrom('Tablet', 'Capsule'),
-                        mrp: fc.float({ min: 1, max: 1000 }),
+                        mrp: fc.float({ min: 1, max: 1000, noNaN: true }),
                         availableStock: fc.integer({ min: 1, max: 100 }), // All in stock
                         matchType: fc.constant('EXACT'),
                         matchScore: fc.constant(100),
@@ -202,7 +202,7 @@ describe('Substitute Ranking Property Tests', () => {
                         name: fc.string({ minLength: 3, maxLength: 30 }),
                         manufacturer: fc.string({ minLength: 3, maxLength: 20 }),
                         form: fc.constantFrom('Tablet', 'Capsule'),
-                        mrp: fc.float({ min: 1, max: 1000 }),
+                        mrp: fc.float({ min: 1, max: 1000, noNaN: true }),
                         availableStock: fc.constant(10), // Same stock
                         matchType: fc.constant('EXACT'),
                         matchScore: fc.constant(100),

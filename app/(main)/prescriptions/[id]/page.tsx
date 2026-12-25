@@ -19,15 +19,16 @@ import DocumentsTab from '../components/detail-tabs/DocumentsTab';
 import { baseFetch } from '@/lib/api-client';
 
 export default function PrescriptionDetailPage() {
-    const params = useParams();
+    const params = useParams<{ id: string }>();
     const router = useRouter();
-    const prescriptionId = params.id as string;
+    const prescriptionId = params?.id ?? '';
 
     const [prescription, setPrescription] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [activeTab, setActiveTab] = useState('overview');
 
     useEffect(() => {
+        if (!prescriptionId) return;
         fetchPrescription();
     }, [prescriptionId]);
 

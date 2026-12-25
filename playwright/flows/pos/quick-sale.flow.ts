@@ -137,7 +137,7 @@ export async function performQuickSale(
     } catch (error) {
         return {
             success: false,
-            error: error.message,
+            error: error instanceof Error ? error.message : String(error),
         };
     }
 }
@@ -196,7 +196,7 @@ export async function verifyInventoryDeduction(
         orderBy: { expiryDate: 'asc' },
     });
 
-    const totalQuantity = batches.reduce((sum, b) => sum + b.quantity, 0);
+    const totalQuantity = batches.reduce((sum: number, b: { quantity: number }) => sum + b.quantity, 0);
     const expectedTotal = initialQuantity - expectedQuantityDeducted;
 
     if (totalQuantity !== expectedTotal) {

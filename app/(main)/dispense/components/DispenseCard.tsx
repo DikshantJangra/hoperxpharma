@@ -2,7 +2,8 @@
 
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { FiUser, FiPill, FiAlertCircle } from 'react-icons/fi';
+import { FiUser, FiAlertCircle } from 'react-icons/fi';
+import { FaPills } from 'react-icons/fa';
 
 interface DispenseCardProps {
     dispense: any;
@@ -40,7 +41,7 @@ export default function DispenseCard({ dispense, onClick }: DispenseCardProps) {
 
                 {/* Medication Count */}
                 <div className="flex items-center gap-2 text-sm text-muted-foreground mb-2">
-                    <FiPill className="h-4 w-4" />
+                    <FaPills className="h-4 w-4" />
                     <span>{medications.length} medication{medications.length !== 1 ? 's' : ''}</span>
                 </div>
 

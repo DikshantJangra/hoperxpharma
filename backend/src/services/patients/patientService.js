@@ -446,7 +446,7 @@ class PatientService {
             },
             creditUsage: {
                 currentBalance: Number(patient.currentBalance || 0),
-                creditLimit: Number(policy.maxCreditIdentified || 0), // Default limit for insights
+                creditLimit: Number(patient.creditLimit || policy.maxCreditIdentified || 0),
                 creditEnabled: patient.creditEnabled,
                 creditSuspendedAt: patient.creditSuspendedAt,
                 recentCreditSales: creditMetrics.recentCreditSales,
@@ -476,7 +476,7 @@ class PatientService {
         if (lifecycleStage === 'TRUSTED') stageMax = Number(policy.maxCreditTrusted);
         if (lifecycleStage === 'CREDIT_ELIGIBLE') stageMax = Number(policy.maxCreditTrusted);
 
-        const customerLimit = 0; // No individual credit limit on patient anymore
+        const customerLimit = Number(patient.creditLimit || 0);
         const effectiveLimit = Math.max(customerLimit, stageMax || 0);
         const currentBalance = Number(patient.currentBalance || 0);
 
@@ -704,11 +704,15 @@ class PatientService {
     /**
      * Create patient insurance
      */
-    async createInsurance(insuranceData) {
+    async createInsurance(insuranceData, storeId) {
         const patient = await patientRepository.findById(insuranceData.patientId);
 
         if (!patient) {
             throw ApiError.notFound('Patient not found');
+        }
+
+        if (storeId && patient.storeId !== storeId) {
+            throw ApiError.forbidden('Access to add insurance for this patient is denied');
         }
 
         const insurance = await patientRepository.createInsurance(insuranceData);
