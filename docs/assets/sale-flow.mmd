@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant C as Cashier
+    participant W as Web app
+    participant API as Express API
+    participant DB as PostgreSQL
+    C->>W: Scan barcode
+    W->>API: Look up medicine and batches
+    API-->>W: Recommended batch (FEFO)
+    C->>W: Collect payment
+    W->>API: Create sale
+    API->>DB: Transaction: sale, items, stock movements
+    DB-->>API: Committed
+    API-->>W: Invoice

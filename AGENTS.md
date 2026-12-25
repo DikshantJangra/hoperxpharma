@@ -166,14 +166,27 @@ describe('Feature', () => {
 
 ## Project Structure
 
-```
+```text
 hoperxpharma/
-├── app/                    # Next.js App Router
-├── lib/                   # Shared utilities (api/, store/, hooks/, utils/)
-├── backend/               # Express backend (controllers/, services/, middleware/, prisma/, tests/)
-└── public/               # Static assets
+├── app/                    # Next.js App Router routes, layouts, and API routes
+├── backend/                # Express API, Prisma schema, migrations, tests, and manual diagnostics
+├── components/             # React UI grouped by product area
+├── contexts/               # React context providers
+├── data/                   # Checked-in application data
+├── docs/                   # Maintained guides, architecture, exports, and archive
+├── hooks/                  # Reusable React hooks
+├── lib/                    # Frontend APIs, state, services, types, and utilities
+├── pages/                  # Pages Router compatibility entry points
+├── playwright/             # Browser tests, fixtures, configuration, and artifacts
+├── public/                 # Static assets
+├── scripts/                # Maintained project and data utilities
+├── src/                    # Legacy JavaScript components and services
+├── tests/                  # frontend E2E and load checks
+├── types/                  # Shared TypeScript declarations
+└── utils/                  # Shared utility modules
 ```
 
+Keep Next.js-required entry points and framework configuration at the repository root. Historical implementation reports belong in `docs/archive/implementation-notes/`; one-off repair scripts belong in `scripts/maintenance/legacy-fixes/`; manual diagnostics belong in `tests/manual/`.
 ---
 
 ## Environment Variables

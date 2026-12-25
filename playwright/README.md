@@ -69,7 +69,7 @@ npx playwright test --project=webkit
 
 ### Show HTML Report
 ```bash
-npx playwright show-report
+npx playwright show-report playwright/artifacts/current/report
 ```
 
 ### Debug Mode
@@ -161,10 +161,10 @@ npx playwright test --debug
 ```
 
 ### Screenshots on Failure
-Screenshots are automatically captured and saved to `test-results/` on failure.
+Screenshots are automatically captured and saved to `playwright/artifacts/current/test-results/` on failure.
 
 ### Video Recording
-Videos are recorded only on first retry and saved to `test-results/`.
+Videos are recorded only on first retry and saved to `playwright/artifacts/current/test-results/`.
 
 ## CI Integration
 

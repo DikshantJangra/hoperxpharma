@@ -28,20 +28,20 @@ Is it intermittent (flaky)?
 
 ### View Failed Test Screenshot
 ```bash
-# Screenshots are in test-results/
-open test-results/[test-name]/test-failed-1.png
+# Screenshots are in playwright/artifacts/current/test-results/
+open playwright/artifacts/current/test-results/[test-name]/test-failed-1.png
 ```
 
 ### Watch Failure Video
 ```bash
 # Videos retained on failure
-open test-results/[test-name]/video.webm
+open playwright/artifacts/current/test-results/[test-name]/video.webm
 ```
 
 ### Generate Trace
 Best for detailed debugging:
 ```bash
-npx playwright show-trace test-results/[test-name]/trace.zip
+npx playwright show-trace playwright/artifacts/current/test-results/[test-name]/trace.zip
 ```
 
 **Trace includes:**
@@ -389,7 +389,7 @@ This captures:
 ### Access CI Artifacts
 
 1. Go to GitHub Actions run
-2. Download `playwright-report` artifact
+2. Download `playwright/artifacts/current/report` artifact
 3. Extract and open `index.html`
 4. View traces for failed tests
 

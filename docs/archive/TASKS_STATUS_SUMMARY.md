@@ -2,7 +2,7 @@
 
 **Generated:** 2024-02-21  
 **Schema Review Date:** 2024-02-21  
-**Sources:** Database Schema Review Checklist.docx, db_audit.docx
+**Sources:** [database schema review checklist](../architecture/database-schema-review-checklist.docx), db_audit.docx
 
 ---
 
@@ -63,7 +63,7 @@ All migrations are ready for staging deployment:
 ## 📋 Document Coverage
 
 This summary consolidates tasks from:
-1. **Database Schema Review Checklist.docx** - Comprehensive schema audit
+1. **[database schema review checklist](../architecture/database-schema-review-checklist.docx)** - Comprehensive schema audit
 2. **db_audit.docx** - Additional audit findings
 3. Previous refactoring work and migration scripts
 

@@ -1,187 +1,325 @@
-# HopeRxPharma
+<div align="center">
 
-### *Streamline Pharmacy Operations with Confidence*
+<img src="docs/assets/banner.svg" alt="HopeRxPharma: the operating system for modern pharmacies" width="100%">
 
----
+<br>
 
-## Overview
+![Status](https://img.shields.io/badge/status-production_ready-10b981?style=flat-square)
+[![Stars](https://img.shields.io/github/stars/DikshantJangra/hoperxpharma?style=flat-square&color=10b981)](https://github.com/DikshantJangra/hoperxpharma/stargazers)
+[![Forks](https://img.shields.io/github/forks/DikshantJangra/hoperxpharma?style=flat-square&color=10b981)](https://github.com/DikshantJangra/hoperxpharma/forks)
+[![Issues](https://img.shields.io/github/issues/DikshantJangra/hoperxpharma?style=flat-square&color=10b981)](https://github.com/DikshantJangra/hoperxpharma/issues)
+[![Last commit](https://img.shields.io/github/last-commit/DikshantJangra/hoperxpharma?style=flat-square&color=10b981)](https://github.com/DikshantJangra/hoperxpharma/commits/main)
+![Repo size](https://img.shields.io/github/repo-size/DikshantJangra/hoperxpharma?style=flat-square&color=10b981)
+![Top language](https://img.shields.io/github/languages/top/DikshantJangra/hoperxpharma?style=flat-square&color=10b981)
+![License](https://img.shields.io/badge/license-all_rights_reserved-6b7280?style=flat-square)
 
-**HopeRxPharma** is a comprehensive **Pharmacy Management Software** designed to digitize and simplify pharmacy operations — from inventory tracking to billing, prescriptions, supplier management, and patient engagement.
+**Billing, batch-level inventory, procurement, prescriptions, GST and patient messaging in one platform, built for Indian retail pharmacy.**
 
-Whether you run a **local retail pharmacy**, a **multi-store chain**, or an **online drug outlet**, HopeRxPharma empowers pharmacists, owners, and staff to manage their business **efficiently, compliantly, and intelligently**.
+<br>
 
----
+[![Live App](https://img.shields.io/badge/Live_App-hoperxpharma.vercel.app-10b981?style=for-the-badge&logo=vercel&logoColor=white)](https://hoperxpharma.vercel.app)
+[![API Health](https://img.shields.io/badge/API-Health_Check-047857?style=for-the-badge&logo=render&logoColor=white)](https://hoperxpharma.onrender.com/api/v1/health)
 
-## Vision
+![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-18-149eca?logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+![Express](https://img.shields.io/badge/Express-5-404d59?logo=express&logoColor=white)
+![Prisma](https://img.shields.io/badge/Prisma-6-2d3748?logo=prisma&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169e1?logo=postgresql&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-3-06b6d4?logo=tailwindcss&logoColor=white)
+![Typesense](https://img.shields.io/badge/Typesense-27-d91e63)
+![Playwright](https://img.shields.io/badge/Playwright-E2E-2ead33?logo=playwright&logoColor=white)
 
-> To revolutionize the pharmacy ecosystem by building a unified, AI-powered, and accessible digital platform that transforms how pharmacies operate, connect, and serve their communities.
+[Features](#features) &nbsp;|&nbsp; [Screenshots](#screenshots) &nbsp;|&nbsp; [Architecture](#architecture) &nbsp;|&nbsp; [Engineering](#engineering) &nbsp;|&nbsp; [Quick Start](#quick-start) &nbsp;|&nbsp; [Docs](docs/README.md)
 
-HopeRxPharma helps bring **healthcare accessibility** and **business intelligence** together under one clean, modern, and secure interface.
+<br>
 
----
+<img src="public/screenshots/dashboard.png" alt="Dashboard with revenue, prescription queue, stock and expiry alerts" width="92%">
 
-## Core Features
+</div>
 
-### Pharmacy Operations
-
-* Inventory & Stock Management
-* Batch Tracking & Expiry Alerts
-* Supplier & Purchase Order Management
-* Low Stock Notifications
-
-### Billing & Finance
-
-* Fast Point-of-Sale (POS) System
-* GST & Tax Integration
-* Automated Invoicing & Receipts
-* Daily/Monthly Financial Reports
-
-### Prescription & Patient Management
-
-* Digital Prescription Uploads (OCR support)
-* E-Prescription Integration
-* Patient Profiles & History
-* Automated Refill Reminders
-
-### Analytics & Intelligence
-
-* Sales, Profit, and Expense Dashboards
-* AI-based Demand Forecasting
-* Real-time Store Performance Metrics
-
-### Customer Experience
-
-* Loyalty & Rewards Programs
-* SMS/Email Notifications
-* Online Ordering Portal (optional module)
-
-### Compliance & Security
-
-* HIPAA / GDPR / CDSCO Ready
-* Encrypted Data Storage
-* Audit Trails & Role-Based Access Control (RBAC)
+> [!NOTE]
+> **Production ready.** Want it for your pharmacy, or want to work with the developer? [contact@dikshantjangra.me](mailto:contact@dikshantjangra.me)
 
 ---
 
-## Tech Stack
+## Why HopeRxPharma
 
-| Layer            | Technology          | Description                               |
-| ---------------- | ------------------- | ----------------------------------------- |
-| Frontend         | React.js / Next.js  | Dynamic, responsive UI                    |
-| Backend          | FastAPI (Python)    | High-performance, API-driven architecture |
-| Database         | PostgreSQL          | Reliable relational + JSON hybrid support |
-| Mobile           | React Native        | Cross-platform pharmacy and patient app   |
-| Cloud            | AWS or Render       | Scalable, secure, and cost-efficient      |
-| Containerization | Docker & Kubernetes | Easy deployment and scaling               |
-| Authentication   | JWT + OAuth2        | Secure access and session control         |
+A pharmacy is not a generic shop. Stock expires by batch, one strip is sold as single tablets, every invoice has tax rules, and patient data is sensitive. HopeRxPharma models those rules in the data layer instead of bolting them onto a general retail tool.
 
----
+<div align="center">
+
+| **158** | **500+** | **180** | **500+** | **48** |
+|:---:|:---:|:---:|:---:|:---:|
+| database models | API route handlers | app pages | React components | test files |
+
+</div>
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Point of Sale
+- Barcode scanning with the device camera
+- Keyboard-first billing flow
+- Split payments: cash, card, UPI, wallet
+- Sale drafts, refunds and credit notes
+- PDF invoices with UPI QR codes
+
+</td>
+<td width="50%" valign="top">
+
+### Inventory
+- Batch and expiry tracking
+- FEFO recommendations with deviation tracking
+- Unit conversion for partial packs
+- Low stock and expiry alerts
+- Stock movements and adjustments
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Procurement
+- Purchase orders with templates and attachments
+- Goods receipt with discrepancy tracking
+- Supplier invoices and consolidated invoices
+- Supplier returns, payments and licences
+
+</td>
+<td valign="top">
+
+### Prescriptions and Patients
+- Prescription upload with in-browser OCR
+- Versioned prescriptions and dispense workflow
+- Patient profiles, consents and refills
+- Prescriber directory
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### GST and Reporting
+- HSN codes, tax slabs and GSTIN validation
+- GST ledger, returns and reconciliation
+- Sales, purchase, inventory and profit reports
+- Margin ledger
+
+</td>
+<td valign="top">
+
+### Engagement
+- WhatsApp Business (Cloud API) inbox and templates
+- Email through per-store Gmail OAuth
+- Loyalty programme
+- Customer portal
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### Medicine Intelligence
+- Master medicine catalogue with store overlays
+- Salt composition mapping and substitutes
+- Typo-tolerant search
+- Gemini-powered assistance
+
+</td>
+<td valign="top">
+
+### Administration
+- Role-based access control and admin PIN
+- Email and password, magic link and Google sign-in
+- Activity, access and audit logs
+- Razorpay subscriptions
+
+</td>
+</tr>
+</table>
+
+### On the roadmap
+
+Some screens exist in the UI but are not yet backed by a complete API: insurance and supplier claims, demand forecasting and insights, multi-store transfers, campaigns and coupons, and the regulatory dashboards.
+
+## Screenshots
+
+<sub>Shown with sample data.</sub>
+
+<table>
+<tr>
+<td width="50%" align="center"><img src="public/screenshots/pos.png" alt="Point of sale"><br><b>Point of Sale</b></td>
+<td width="50%" align="center"><img src="public/screenshots/inventory.png" alt="Inventory"><br><b>Inventory</b></td>
+</tr>
+<tr>
+<td align="center"><img src="public/screenshots/prescriptions.png" alt="Prescription verification"><br><b>Prescriptions</b></td>
+<td align="center"><img src="public/screenshots/suppliers.png" alt="Supplier overview"><br><b>Suppliers</b></td>
+</tr>
+<tr>
+<td colspan="2" align="center"><img src="public/screenshots/whatsapp.png" alt="WhatsApp inbox" width="50%"><br><b>WhatsApp Inbox</b></td>
+</tr>
+</table>
 
 ## Architecture
 
-HopeRxPharma follows a **modular, microservices-based** architecture:
+<img src="docs/assets/architecture.svg" alt="Architecture: Next.js web app, Express API, services, repositories, PostgreSQL, Typesense, jobs and integrations" width="100%">
 
-Frontend (React)
-↓
-API Gateway (FastAPI)
-↓
-Services: Auth | Inventory | Billing | Reports | Notifications
-↓
-Database Layer (PostgreSQL)
-↓
-Cloud Infrastructure (AWS / Render / Docker)
+A sale, end to end:
 
-This ensures **scalability**, **data integrity**, and **ease of integration** with third-party systems like **telemedicine platforms**, **supplier APIs**, or **hospital EHRs**.
+<img src="docs/assets/sale-flow.svg" alt="Sale flow: scan barcode, FEFO batch recommendation, payment, database transaction, invoice" width="100%">
 
----
+## Engineering
 
-## Business Model
+| Area | What is in the code |
+|---|---|
+| **Layering** | Routes, controllers, services and repositories, with a domain layer for sales, inventory and prescriptions |
+| **Data integrity** | Prisma transactions for multi-step writes, idempotency handling in payment and goods-receipt paths |
+| **Security** | Helmet with CSP and HSTS, strict origin allow-list, global and per-user rate limits, request inspection for SQL injection |
+| **Secrets** | AES-256-GCM authenticated encryption for stored credentials |
+| **Sessions** | JWT access and refresh tokens, session timeout |
+| **Webhooks** | Signature verification for Meta WhatsApp events |
+| **Observability** | Winston logging with rotation, correlation IDs, health endpoint |
+| **Background work** | Scheduled expiry, low-stock and payment reconciliation jobs, retry workers |
+| **Testing** | Jest unit, integration and property-based tests (fast-check), Playwright end-to-end flows |
+| **Delivery** | Web on Vercel, API on Render, Dockerfile bundling the API with Typesense |
 
-HopeRxPharma is designed as a **SaaS platform** for pharmacies:
+## Tech Stack
 
-* Essential Plan: Core management modules (Inventory + Billing + Reporting)
-* Professional Plan: Adds CRM, Analytics, and Multi-store Support
-* Enterprise Plan: Includes AI, API integrations, and advanced analytics
+| Layer | Technology |
+|---|---|
+| **Frontend** | Next.js 15, React 18, TypeScript, Tailwind CSS, Zustand, TanStack Query, React Hook Form, Zod |
+| **Backend** | Node.js, Express 5, Joi, express-validator, Passport, node-cron |
+| **Data** | PostgreSQL, Prisma 6, Typesense, Cloudflare R2 |
+| **Integrations** | Razorpay, WhatsApp Cloud API, Gmail API, Google Gemini |
 
-Affordable, flexible pricing for small retailers to large pharmacy chains.
+## Quick Start
 
----
-
-## Roadmap
-
-| Phase   | Focus             | Description                                       |
-| ------- | ----------------- | ------------------------------------------------- |
-| Phase 1 | MVP Development   | Inventory, Billing, and Prescription modules      |
-| Phase 2 | AI & Analytics    | Forecasting, insights, and dashboards             |
-| Phase 3 | Mobile App        | Android & iOS pharmacy companion app              |
-| Phase 4 | Integrations      | Telemedicine, supplier APIs, and payment gateways |
-| Phase 5 | Scale & Globalize | Multi-language, region-specific compliance        |
-
----
-
-## Compliance Focus
-
-HopeRxPharma aligns with:
-
-* India: Digital Personal Data Protection Act (DPDPA 2023)
-* US: HIPAA compliance for patient data
-* EU: GDPR for privacy and data handling
-* Pharma: CDSCO / FDA norms for prescription management software
-
----
-
-## Developers & Contributors
-
-We welcome developers, pharmacists, and health-tech innovators to collaborate on **HopeRxPharma**.
-
-### Contribution Guidelines
-
-1. Fork the repository
-2. Create a new branch (`feature/your-feature-name`)
-3. Commit your changes
-4. Submit a Pull Request for review
-
-### Setup Instructions (for developers)
+**You need** Node.js 20 or newer, PostgreSQL, and Google OAuth credentials. Typesense is optional.
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/HopeRxPharma.git
+git clone https://github.com/DikshantJangra/hoperxpharma.git
+cd hoperxpharma
 
-# Navigate into the project
-cd HopeRxPharma
-
-# Install dependencies
-npm install   # or pip install -r requirements.txt (for backend)
-
-# Run development server
-npm run dev
+npm install
+cd backend && npm install
 ```
 
+Create `backend/.env`:
+
+```bash
+PORT=8000
+DATABASE_URL="postgresql://user:password@localhost:5432/hoperx"
+DIRECT_URL="postgresql://user:password@localhost:5432/hoperx"
+JWT_SECRET="at-least-32-random-characters-here"
+JWT_REFRESH_SECRET="another-32-random-characters-here"
+GOOGLE_CLIENT_ID="your-client-id"
+GOOGLE_CLIENT_SECRET="your-client-secret"
+FRONTEND_URL="http://localhost:3000"
+```
+
+Create `.env.local` in the project root:
+
+```bash
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
+Set up the database and start both apps:
+
+```bash
+# in backend/
+npx prisma db push      # local development database only
+npm run seed
+npm run dev             # API on http://localhost:8000
+
+# in a second terminal, from the project root
+npm run dev             # web on http://localhost:3000
+```
+
+> [!WARNING]
+> `npm run build` inside `backend/` runs `prisma db push --accept-data-loss`. Never run it against a database you care about.
+
+<details>
+<summary><b>Optional integrations</b></summary>
+
+<br>
+
+| Feature | Variables |
+|---|---|
+| Search | `TYPESENSE_HOST`, `TYPESENSE_PORT`, `TYPESENSE_PROTOCOL`, `TYPESENSE_API_KEY` |
+| Payments | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` |
+| File storage | `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_PUBLIC_URL` |
+| WhatsApp | `WHATSAPP_ENCRYPTION_KEY`, `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, `FB_APP_SECRET` |
+| Email | `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REDIRECT_URI`, `SMTP_ENCRYPTION_KEY` |
+| AI | `GEMINI_API_KEY` |
+
+</details>
+
+<details>
+<summary><b>Commands</b></summary>
+
+<br>
+
+| Where | Command | Purpose |
+|---|---|---|
+| root | `npm run dev` | Start the web app |
+| root | `npm run build` | Production build |
+| root | `npm run lint` | ESLint |
+| root | `npx playwright test` | End-to-end tests |
+| backend | `npm run dev` | Start the API with reload |
+| backend | `npm test` | Jest tests |
+| backend | `npm run test:coverage` | Coverage report |
+| backend | `npm run migrate` | Deploy migrations |
+
+</details>
+
+## Project Structure
+
+```text
+hoperxpharma/
+├── app/                    Next.js routes, layouts, and API routes
+├── backend/                Express API, Prisma, tests, and manual diagnostics
+├── components/             UI grouped by product area
+├── contexts/               Client context providers
+├── data/                   Checked-in application data
+├── docs/                   Guides, architecture, exports, and archived notes
+├── hooks/                  Reusable React hooks
+├── lib/                    API clients, stores, services, types, and utilities
+├── pages/                  Pages Router compatibility entry points
+├── playwright/             Browser tests, fixtures, and run artifacts
+├── public/                 Static assets
+├── scripts/                Project and data utilities
+├── src/                    Legacy JavaScript components and services
+├── tests/                  Frontend E2E and load checks
+├── types/                  Shared TypeScript declarations
+└── utils/                  Shared utility modules
+```
+
+Root-level framework configuration stays beside the Next.js entry points. Historical implementation notes are in `docs/archive/implementation-notes/`; one-off source repair scripts are in `scripts/maintenance/legacy-fixes/`. See [the docs index](docs/README.md) for maintained guidance.
+
+## Contributing
+
+1. Fork and create a branch: `git checkout -b feature/your-feature`
+2. Follow the conventions in [AGENTS.md](AGENTS.md)
+3. Run the tests
+4. Open a pull request
+
+## License
+
+All rights reserved. For licensing, [get in touch](mailto:contact@dikshantjangra.me).
+
 ---
 
-## Community & Support
+<div align="center">
 
-Join our community of pharmacists and developers working to make healthcare more connected.
+<img src="docs/assets/logo.svg" alt="" width="56">
 
-* Email: [support@hoperxpharma.com](mailto:support@hoperxpharma.com)
-* Website: [www.hoperxpharma.com](http://www.hoperxpharma.com)
-* Docs: /docs folder for API & setup guides
+**HopeRxPharma**<br>
+<sub>Designed and built by <a href="https://github.com/DikshantJangra">Dikshant Jangra</a> &nbsp;|&nbsp; <a href="mailto:contact@dikshantjangra.me">contact@dikshantjangra.me</a></sub>
 
----
+[Back to top](#why-hoperxpharma)
 
-## Acknowledgements
-
-* Pharmacy professionals who inspired this project
-* Open-source contributors and frameworks powering our stack
-* Healthcare innovators shaping a smarter pharma ecosystem
-
----
-
-## About HopeRxPharma
-
-Empowering pharmacies to operate smarter, faster, and more securely — one prescription at a time.
-
-
-Github Link - https://github.com/DikshantJangra/hoperxpharma.git
-Render Link - https://hoperxpharma.onrender.com/
-Vercel Link - https://hoperxpharma.vercel.app/
+</div>

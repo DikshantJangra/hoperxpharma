@@ -2,7 +2,8 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 
-const outputDir = path.join('/Users/dikshantjangra/Desktop/hoperxpharma/output/pdf');
+const outputDir = path.join(__dirname, '..', 'docs', 'exports');
+fs.mkdirSync(outputDir, { recursive: true });
 const outputFile = path.join(outputDir, 'hoperxpharma-app-overview.pdf');
 
 const doc = new PDFDocument({

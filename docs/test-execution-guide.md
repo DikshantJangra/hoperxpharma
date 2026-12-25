@@ -131,7 +131,7 @@ npx playwright test --update-snapshots
 ### HTML Report
 After test run, open the report:
 ```bash
-npx playwright show-report
+npx playwright show-report playwright/artifacts/current/report
 ```
 
 The report includes:
@@ -143,7 +143,7 @@ The report includes:
 - Trace files
 
 ### JSON Report
-Located at `playwright-report/results.json` for CI integration.
+Located at `playwright/artifacts/current/report/results.json` for CI integration.
 
 ### Traces
 View detailed trace for failed tests:
@@ -277,7 +277,7 @@ npx playwright test tests/auth.spec.ts tests/pos.spec.ts
 | `npx playwright test --headed` | Run with visible browser |
 | `npx playwright test --debug` | Debug mode |
 | `npx playwright test --ui` | Interactive UI mode |
-| `npx playwright show-report` | View HTML report |
+| `npx playwright show-report playwright/artifacts/current/report` | View HTML report |
 | `npx playwright codegen` | Generate test code |
 | `npx playwright test --list` | List all tests |
 | `npx playwright test --project=chromium` | Single browser |
@@ -288,6 +288,6 @@ npx playwright test tests/auth.spec.ts tests/pos.spec.ts
 
 For issues:
 1. Check test output and traces
-2. Review `playwright-report/` folder
+2. Review `playwright/artifacts/current/report/` folder
 3. Check server logs (backend/frontend)
 4. Consult debugging procedures document

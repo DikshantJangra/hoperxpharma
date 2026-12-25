@@ -1,0 +1,10 @@
+flowchart LR
+    U([Pharmacy staff]) --> W["Next.js 15 App Router<br/>Zustand, React Query, Dexie"]
+    W -- "/api/* rewrite" --> A["Express 5 API<br/>auth, RBAC, rate limits"]
+    A --> S["Services and domain layer"]
+    S --> R["Repositories"]
+    R --> P[("PostgreSQL<br/>Prisma")]
+    S --> T[("Typesense")]
+    S --> E{{Event bus}} --> AL["Alerts"]
+    J["Cron jobs and workers"] --> S
+    S --> X["WhatsApp, Gmail, Razorpay,<br/>Gemini, Cloudflare R2"]

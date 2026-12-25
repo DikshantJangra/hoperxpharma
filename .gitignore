@@ -44,3 +44,6 @@ certificates
 
 # Backup files
 backend/src/services/margin/marginService_old.js
+
+# Playwright output (historical artifacts are retained in playwright/artifacts/previous-run)
+/playwright/artifacts/current/

@@ -1,8 +1,8 @@
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const jwt = require('jsonwebtoken');
-require('dotenv').config({ path: './backend/.env' });
-const fetch = require('node-fetch');
 
 async function testApi() {
     const user = await prisma.user.findFirst();

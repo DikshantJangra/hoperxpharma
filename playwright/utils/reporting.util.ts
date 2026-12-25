@@ -210,7 +210,7 @@ export interface TestExecutionSummary {
 export async function saveTestSummary(
     testInfo: TestInfo,
     summary: TestExecutionSummary,
-    outputDir: string = 'test-results'
+    outputDir: string = 'playwright/artifacts/current/test-results'
 ): Promise<void> {
     const fileName = `${testInfo.title.replace(/\s+/g, '-')}-summary.json`;
     const filePath = path.join(outputDir, fileName);

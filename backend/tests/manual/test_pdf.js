@@ -1,6 +1,7 @@
-require('dotenv').config({ path: './backend/.env' });
-const grnService = require('./backend/src/services/grn/grnService');
-const pdfService = require('./backend/src/services/pdf/pdfService');
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../.env') });
+const grnService = require('../../src/services/grn/grnService');
+const pdfService = require('../../src/services/pdf/pdfService');
 
 async function test() {
     try {

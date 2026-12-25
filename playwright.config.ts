@@ -13,6 +13,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
     testDir: './playwright/tests',
+    outputDir: './playwright/artifacts/current/test-results',
 
     // Test timeout: 60 seconds per test
     timeout: 60 * 1000,
@@ -42,8 +43,8 @@ export default defineConfig({
 
     // Reporter configuration
     reporter: [
-        ['html', { outputFolder: 'playwright-report', open: 'never' }],
-        ['json', { outputFile: 'playwright-report/results.json' }],
+        ['html', { outputFolder: 'playwright/artifacts/current/report', open: 'never' }],
+        ['json', { outputFile: 'playwright/artifacts/current/report/results.json' }],
         ['list'],
         ...(process.env.CI ? [['github'] as ['github']] : []),
     ],
