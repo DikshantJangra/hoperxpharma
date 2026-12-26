@@ -1,10 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FiSend, FiPaperclip, FiCheckCircle } from "react-icons/fi";
 
 type FeedbackType = "bug" | "feature" | "enhancement" | "ux" | "performance";
 type Priority = "low" | "medium" | "high";
+type ClientMetadata = {
+    browser: string;
+    device: string;
+    currentPage: string;
+    timestamp: string;
+};
 
 export default function FeedbackPage() {
     const [feedbackType, setFeedbackType] = useState<FeedbackType>("bug");
@@ -12,6 +18,17 @@ export default function FeedbackPage() {
     const [description, setDescription] = useState("");
     const [priority, setPriority] = useState<Priority>("medium");
     const [submitted, setSubmitted] = useState(false);
+    const [clientMetadata, setClientMetadata] = useState<ClientMetadata | null>(null);
+
+    useEffect(() => {
+        const userAgent = navigator.userAgent;
+        setClientMetadata({
+            browser: userAgent.split(" ").slice(-2).join(" "),
+            device: /Mobile/.test(userAgent) ? "Mobile" : "Desktop",
+            currentPage: window.location.pathname,
+            timestamp: new Date().toLocaleString(),
+        });
+    }, []);
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -171,10 +188,10 @@ export default function FeedbackPage() {
                         <div className="mb-6 p-4 bg-[#f8fafc] border border-[#e2e8f0] rounded-lg">
                             <h4 className="text-sm font-semibold text-[#0f172a] mb-2">Automatically Included</h4>
                             <div className="text-xs text-[#64748b] space-y-1">
-                                <div>• Browser: {navigator.userAgent.split(" ").slice(-2).join(" ")}</div>
-                                <div>• Device: {/Mobile/.test(navigator.userAgent) ? "Mobile" : "Desktop"}</div>
-                                <div>• Current Page: {typeof window !== "undefined" ? window.location.pathname : "N/A"}</div>
-                                <div>• Timestamp: {new Date().toLocaleString()}</div>
+                                <div>• Browser: {clientMetadata?.browser ?? "Detecting..."}</div>
+                                <div>• Device: {clientMetadata?.device ?? "Detecting..."}</div>
+                                <div>• Current Page: {clientMetadata?.currentPage ?? "N/A"}</div>
+                                <div>• Timestamp: {clientMetadata?.timestamp ?? "N/A"}</div>
                             </div>
                         </div>
 
