@@ -130,27 +130,28 @@ test.describe('Prescription - Create & Manage', () => {
         });
         testData.prescriptionIds.push(prescription.id);
 
-        // Navigate to prescription detail
-        await page.goto(`/prescriptions/${prescription.id}`);
+        // Open the prescriptions list and select this draft.
+        await page.goto('/prescriptions/all-prescriptions');
         await page.waitForLoadState('networkidle');
 
-        // Verify prescription shows
-        await expect(page.locator(`text=${drug.name}`)).toBeVisible({ timeout: 5000 });
+        const prescriptionNumber = page.getByText(prescription.prescriptionNumber, { exact: true });
+        await expect(prescriptionNumber).toBeVisible({ timeout: 10000 });
+        await prescriptionNumber.click();
 
-        // Click verify button
-        const verifyBtn = page.locator('button:has-text("Verify")').first();
-        if (await verifyBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await verifyBtn.click();
+        // The medication is on the detail page's Medications tab.
+        await page.getByRole('tab', { name: /Medications/ }).click();
+        await expect(page.getByText(drug.name, { exact: true })).toBeVisible();
 
-            // VERIFY: Status updated to VERIFIED
-            const updatedRx = await db.prescription.findUnique({
-                where: { id: prescription.id },
-            });
+        // Verify from the list detail panel and confirm the app routes to the POS.
+        await Promise.all([
+            page.waitForURL(new RegExp(`/pos/new-sale\\?importRx=${prescription.id}`)),
+            page.getByRole('button', { name: 'Verify', exact: true }).click(),
+        ]);
 
-            if (updatedRx?.status === 'VERIFIED') {
-                console.log('✅ Prescription verified successfully');
-            }
-        }
+        const updatedRx = await db.prescription.findUnique({
+            where: { id: prescription.id },
+        });
+        expect(updatedRx?.status).toBe('VERIFIED');
     });
 });
 

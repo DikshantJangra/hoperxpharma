@@ -9,7 +9,6 @@
  */
 
 import { test, expect } from '../fixtures/auth.fixture';
-import { performQuickSale, verifySaleInDatabase, verifyInventoryDeduction } from '../flows/pos/quick-sale.flow';
 import { createTestDrug, createTestBatch, createTestPatient } from '../data/factories';
 
 test.describe('POS - Quick Sale', () => {
@@ -54,38 +53,22 @@ test.describe('POS - Quick Sale', () => {
         await expect(drugResult).toBeVisible({ timeout: 5000 });
         await drugResult.click();
 
-        // Set quantity to 10
-        const qtyInput = page.locator('input[type="number"], input[name="quantity"]').first();
-        if (await qtyInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await qtyInput.fill('10');
-        }
-
-        // Add to cart
-        const addBtn = page.locator('button:has-text("Add")').first();
-        if (await addBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await addBtn.click();
-        }
+        // Product selection adds it directly to the basket; set the basket quantity.
+        const qtyInput = page.locator('[data-tour="pos-cart"] input[type="number"]').first();
+        await expect(qtyInput).toBeVisible();
+        await qtyInput.fill('10');
 
         // Verify in cart
-        await expect(page.locator(`text=${drug.name}`)).toBeVisible();
+        await expect(page.locator('[data-tour="pos-cart"]').getByText(drug.name)).toBeVisible();
 
-        // Complete checkout (implementation depends on actual UI)
-        // This is a simplified version
-        const checkoutBtn = page.locator('button:has-text("Checkout"), button:has-text("Pay"), button:has-text("Proceed")').first();
-        await checkoutBtn.click();
+        // Cash is selected by default. Collect opens the sale confirmation modal.
+        await page.getByRole('button', { name: /^Collect/ }).click();
+        await expect(page.getByRole('heading', { name: 'Confirm Sale' })).toBeVisible();
 
-        // Select cash payment
-        const cashOption = page.locator('text=Cash, button:has-text("Cash"), [data-payment="CASH"]').first();
-        if (await cashOption.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await cashOption.click();
-        }
-
-        // Complete sale
-        const completeBtn = page.locator('button:has-text("Complete"), button:has-text("Done"), button:has-text("Finish")').first();
-        await completeBtn.click();
+        await page.getByRole('button', { name: 'Complete Sale', exact: true }).click();
 
         // Wait for success indicator
-        await expect(page.locator('text=/success|completed|invoice/i')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByRole('heading', { name: 'Payment Successful' })).toBeVisible({ timeout: 10000 });
 
         // BACKEND VERIFICATION: Check inventory was deducted
         const updatedBatch = await db.inventoryBatch.findUnique({
@@ -180,29 +163,24 @@ test.describe('POS - Customer Sales', () => {
         await createTestBatch(db, storeId, drug.id, { quantity: 50, mrp: 100.00 });
 
         // Navigate to POS
-        await page.goto('/pos');
+        await page.goto('/pos/new-sale');
 
         // Select customer
-        const customerSearch = page.locator('input[placeholder*="Customer"]').first();
-        if (await customerSearch.isVisible({ timeout: 2000 }).catch(() => false)) {
-            await customerSearch.fill(patient.firstName);
-            await page.waitForTimeout(500);
-
-            const customerOption = page.locator(`text=${patient.firstName}`).first();
-            if (await customerOption.isVisible({ timeout: 2000 }).catch(() => false)) {
-                await customerOption.click();
-            }
-        }
+        await page.getByText('Walk-in Customer', { exact: true }).click();
+        const customerSearch = page.getByPlaceholder('Search customer by name or phone...');
+        await customerSearch.fill(patient.firstName);
+        const customerOption = page.getByText(`${patient.firstName} ${patient.lastName}`, { exact: true });
+        await expect(customerOption).toBeVisible();
+        await customerOption.click();
 
         // Add drug to cart
-        await page.fill('input[placeholder*="Search"]', drug.name);
-        await page.waitForTimeout(500);
+        await page.fill('input[placeholder*="search product" i]', drug.name);
 
         const drugResult = page.locator(`text=${drug.name}`).first();
-        if (await drugResult.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await drugResult.click();
-        }
+        await expect(drugResult).toBeVisible();
+        await drugResult.click();
+        await expect(page.locator('[data-tour="pos-cart"]').getByText(drug.name)).toBeVisible();
 
-        console.log('✅ Customer sale flow initiated');
+        console.log('✅ Customer selected and drug added to the POS basket');
     });
 });
