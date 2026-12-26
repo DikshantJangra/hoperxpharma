@@ -42,11 +42,11 @@ test.describe('POS - Quick Sale', () => {
         testData.inventoryBatchIds.push(batch.id);
 
         // Navigate to POS and perform sale
-        await page.goto('/pos');
+        await page.goto('/pos/new-sale');
         await page.waitForLoadState('networkidle');
 
         // Search for drug
-        await page.fill('input[placeholder*="Search"], input[name="search"]', drug.name);
+        await page.fill('input[placeholder*="search product" i]', drug.name);
         await page.waitForTimeout(500);
 
         // Click on the drug result
@@ -123,8 +123,8 @@ test.describe('POS - Quick Sale', () => {
         });
 
         // Try to purchase 10 units
-        await page.goto('/pos');
-        await page.fill('input[placeholder*="Search"]', drug.name);
+        await page.goto('/pos/new-sale');
+        await page.fill('input[placeholder*="search product" i]', drug.name);
         await page.waitForTimeout(500);
 
         const drugResult = page.locator(`text=${drug.name}`).first();

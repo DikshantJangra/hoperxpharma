@@ -141,6 +141,8 @@ test.describe('Authentication Flows', () => {
     });
 
     test('should show error on invalid credentials', async ({ page, context }) => {
+        const env = getEnvironment();
+
         // Clear any existing auth
         await clearAuthTokens(context);
 
@@ -153,14 +155,14 @@ test.describe('Authentication Flows', () => {
         }
 
         // Enter invalid credentials
-        await page.fill('input[name="email"]', 'invalid@test.com');
+        await page.fill('input[name="email"]', env.auth.testUser.email);
         await page.fill('input[name="password"]', 'WrongPassword123!');
 
         // Submit
         await page.click('button[type="submit"]');
 
         // Should see error message (adjust selector based on UI)
-        await expect(page.locator('text=/Invalid (credentials|email or password)/i').first()).toBeVisible({ timeout: 5000 });
+        await expect(page.getByText('Invalid email or password', { exact: true }).first()).toBeVisible({ timeout: 5000 });
 
         // Should still be on login page
         await expect(page).toHaveURL(/\/login/);

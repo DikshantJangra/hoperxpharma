@@ -8,7 +8,7 @@ class AccessLogRepository {
      * Create access log entry
      */
     async createAccessLog(accessData) {
-        const { geolocation, loginMethod, ...validData } = accessData;
+        const { geolocation, ...validData } = accessData;
         return await prisma.accessLog.create({
             data: validData,
             include: {

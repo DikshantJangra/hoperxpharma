@@ -55,8 +55,8 @@ test.describe('Inventory - FIFO/FEFO', () => {
         testData.inventoryBatchIds.push(batch3.id);
 
         // Perform a sale
-        await page.goto('/pos');
-        await page.fill('input[placeholder*="Search"]', drug.name);
+        await page.goto('/pos/new-sale');
+        await page.fill('input[placeholder*="search product" i]', drug.name);
         await page.waitForTimeout(500);
 
         const drugResult = page.locator(`text=${drug.name}`).first();
@@ -125,8 +125,7 @@ test.describe('Inventory - Stock Alerts', () => {
 
         // Should see alerts related to low stock
         // Note: Alert generation may be async, so this tests the UI view
-        const alertsList = page.locator('[data-testid="alerts-list"], .alerts-container');
-        await expect(alertsList).toBeVisible({ timeout: 5000 });
+        await expect(page.getByRole('heading', { name: 'Notifications & Alerts' })).toBeVisible({ timeout: 5000 });
 
         // Check database for low stock alert
         const alert = await db.alert.findFirst({

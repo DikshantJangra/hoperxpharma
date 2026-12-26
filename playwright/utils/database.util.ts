@@ -173,6 +173,11 @@ export async function cleanupTestData(email: string): Promise<void> {
         });
 
         if (user) {
+            // Access logs have a required relation to the user, so remove them first.
+            await db.accessLog.deleteMany({
+                where: { userId: user.id },
+            });
+
             // Delete store links
             await db.storeUser.deleteMany({
                 where: { userId: user.id }
