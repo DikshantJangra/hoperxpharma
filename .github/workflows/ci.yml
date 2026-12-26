@@ -28,7 +28,9 @@ jobs:
           npm --prefix backend ci
 
       - name: Generate Prisma client for root
-        run: npm run generate:client
+        run: |
+          npm run generate:client
+          cp -R backend/node_modules/.prisma/. node_modules/.prisma/
 
       - name: Frontend TypeScript check
         run: npm run typecheck
