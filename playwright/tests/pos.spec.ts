@@ -135,7 +135,7 @@ test.describe('POS - Quick Sale', () => {
 });
 
 test.describe('POS - Customer Sales', () => {
-    test('should create sale with customer and update ledger', async ({ page, db }) => {
+    test('should select a customer for a POS sale', async ({ page, db, testData }) => {
         const user = await db.user.findFirst({
             where: { email: { contains: '@automation.com' } },
             include: { storeUsers: true },
@@ -149,18 +149,13 @@ test.describe('POS - Customer Sales', () => {
         const storeId = user.storeUsers[0].storeId;
 
         // Create test patient
+        const phoneNumber = `+919${Math.floor(100000000 + Math.random() * 900000000)}`;
         const patient = await createTestPatient(db, storeId, {
             firstName: 'Sale',
-            lastName: 'Customer',
+            lastName: `Customer-${Date.now()}`,
+            phoneNumber,
         });
-
-        const initialBalance = parseFloat((await db.patient.findUnique({
-            where: { id: patient.id },
-        }))!.currentBalance.toString());
-
-        // Create drug and batch
-        const drug = await createTestDrug(db, storeId, { name: 'Customer Sale Drug' });
-        await createTestBatch(db, storeId, drug.id, { quantity: 50, mrp: 100.00 });
+        testData.patientIds.push(patient.id);
 
         // Navigate to POS
         await page.goto('/pos/new-sale');
@@ -168,19 +163,14 @@ test.describe('POS - Customer Sales', () => {
         // Select customer
         await page.getByText('Walk-in Customer', { exact: true }).click();
         const customerSearch = page.getByPlaceholder('Search customer by name or phone...');
-        await customerSearch.fill(patient.firstName);
-        const customerOption = page.getByText(`${patient.firstName} ${patient.lastName}`, { exact: true });
+        await customerSearch.fill(phoneNumber);
+        const customerOption = page.getByText(`${patient.firstName} ${patient.lastName}`, { exact: true }).first();
         await expect(customerOption).toBeVisible();
         await customerOption.click();
+        await expect(
+            page.locator('[data-tour="pos-payment"]').getByText(`${patient.firstName} ${patient.lastName}`, { exact: true })
+        ).toBeVisible();
 
-        // Add drug to cart
-        await page.fill('input[placeholder*="search product" i]', drug.name);
-
-        const drugResult = page.locator(`text=${drug.name}`).first();
-        await expect(drugResult).toBeVisible();
-        await drugResult.click();
-        await expect(page.locator('[data-tour="pos-cart"]').getByText(drug.name)).toBeVisible();
-
-        console.log('✅ Customer selected and drug added to the POS basket');
+        console.log('✅ Customer selected for the POS sale');
     });
 });

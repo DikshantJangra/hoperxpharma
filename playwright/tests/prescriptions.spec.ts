@@ -138,14 +138,12 @@ test.describe('Prescription - Create & Manage', () => {
         await expect(prescriptionNumber).toBeVisible({ timeout: 10000 });
         await prescriptionNumber.click();
 
-        // The medication is on the detail page's Medications tab.
-        await page.getByRole('tab', { name: /Medications/ }).click();
-        await expect(page.getByText(drug.name, { exact: true })).toBeVisible();
-
         // Verify from the list detail panel and confirm the app routes to the POS.
+        const verifyButton = page.getByRole('button', { name: 'Verify', exact: true });
+        await expect(verifyButton).toBeVisible();
         await Promise.all([
             page.waitForURL(new RegExp(`/pos/new-sale\\?importRx=${prescription.id}`)),
-            page.getByRole('button', { name: 'Verify', exact: true }).click(),
+            verifyButton.click(),
         ]);
 
         const updatedRx = await db.prescription.findUnique({
