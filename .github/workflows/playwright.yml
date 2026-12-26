@@ -9,8 +9,8 @@ on:
 
 jobs:
   test:
-    timeout-minutes: 60
-    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    runs-on: ubuntu-24.04
     
     services:
       postgres:
@@ -42,28 +42,24 @@ jobs:
           cd backend && npm ci
 
       - name: Install Playwright Browsers
-        run: npx playwright install --with-deps
+        run: npx playwright install chromium --with-deps
 
       - name: Setup database
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
         run: |
+          npm run generate:client
+          # The schema is under backend/, so Prisma generates beside the backend package.
+          # Playwright helpers import @prisma/client from the root package.
+          cp -R backend/node_modules/.prisma/. node_modules/.prisma/
           cd backend
-          npm install
           npx --package=prisma@6.18.0 prisma generate
           npx --package=prisma@6.18.0 prisma db push --accept-data-loss --skip-generate
-          cd ..
-          # Manually copy generated client from backend to root to ensure compatibility
-          # This mimics the local fix that resolved the "did not initialize" error
-          rm -rf node_modules/.prisma
-          cp -r backend/node_modules/.prisma node_modules/
-          rm -rf node_modules/@prisma/client
-          cp -r backend/node_modules/@prisma/client node_modules/@prisma/
 
       - name: Build application
         env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
         run: |
@@ -76,6 +72,8 @@ jobs:
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
           NODE_ENV: test
           PORT: 8000
+          CORS_ORIGIN: http://localhost:3000
+          ENABLE_WORKERS: 'false'
           JWT_SECRET: test-jwt-secret-key-for-ci-with-32-chars-minimum
           JWT_REFRESH_SECRET: test-jwt-refresh-secret-for-ci-32-chars-min
           GOOGLE_CLIENT_ID: test-google-client-id-for-ci
@@ -89,9 +87,7 @@ jobs:
           node src/server.js > /tmp/backend.log 2>&1 &
           BACKEND_PID=$!
           echo "Backend started with PID: $BACKEND_PID"
-          
-          # Wait for backend to be ready (retry up to 30 seconds)
-          # Wait for backend to be ready (retry up to 30 seconds)
+
           for i in {1..30}; do
             if curl -f http://127.0.0.1:8000/api/v1/health 2>/dev/null; then
               echo "✅ Backend is healthy"
@@ -106,38 +102,43 @@ jobs:
 
       - name: Start frontend server
         env:
-          NEXT_PUBLIC_API_URL: http://localhost:8000
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
         run: |
-          npm run dev &
+          npm run start > /tmp/frontend.log 2>&1 &
           FRONTEND_PID=$!
           echo "Frontend started with PID: $FRONTEND_PID"
-          
-          # Wait for frontend to be ready
+
           for i in {1..30}; do
             if curl -f http://localhost:3000 2>/dev/null; then
               echo "✅ Frontend is ready"
-              break
+              exit 0
             fi
             echo "Waiting for frontend... ($i/30)"
             sleep 1
           done
+          echo "❌ Frontend failed to start. Logs:"
+          cat /tmp/frontend.log || true
+          exit 1
 
       - name: Run Playwright tests
         env:
           CI: true
+          TEST_ENV: development
           PLAYWRIGHT_BASE_URL: http://localhost:3000
-          PLAYWRIGHT_API_URL: http://localhost:8000
+          PLAYWRIGHT_API_URL: http://127.0.0.1:8000
+          NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
           DIRECT_URL: postgresql://postgres:postgres@localhost:5432/hoperx_test
         run: |
-          npx playwright test || (echo "❌ Tests failed. Backend logs:" && cat /tmp/backend.log)
+          npx playwright test --project=chromium || (echo "❌ Tests failed. Backend logs:" && cat /tmp/backend.log && echo "Frontend logs:" && cat /tmp/frontend.log && exit 1)
 
       - name: Upload test results
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: playwright-report
-          path: playwright-report/
+          path: playwright/artifacts/current/report/
           retention-days: 30
 
       - name: Upload test videos
@@ -145,7 +146,7 @@ jobs:
         if: failure()
         with:
           name: test-videos
-          path: test-results/
+          path: playwright/artifacts/current/test-results/
           retention-days: 7
 
       # Test results are available in the HTML report artifact
@@ -155,7 +156,7 @@ jobs:
         uses: daun/playwright-report-comment@v3
         if: github.event_name == 'pull_request'
         with:
-          report-folder: playwright-report
+          report-folder: playwright/artifacts/current/report
 
       # - name: Slack notification on failure
       #   if: failure() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')

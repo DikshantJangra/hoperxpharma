@@ -414,6 +414,8 @@ function UserMenu({ show, setShow, isPremium, tokens }: any) {
     return (
         <div className="relative ml-2" ref={userMenuRef}>
             <button
+                type="button"
+                aria-label="User menu"
                 onClick={() => setShow(!show)}
                 className={`flex items-center gap-2 p-1.5 ${isPremium ? 'hover:bg-white/10' : 'hover:bg-gray-100'} rounded-lg transition-colors`}
             >

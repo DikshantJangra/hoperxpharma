@@ -49,4 +49,5 @@ jobs:
           NODE_ENV: test
           JWT_SECRET: ci-test-jwt-secret-key-minimum-32-chars
           JWT_REFRESH_SECRET: ci-test-jwt-refresh-secret-minimum-32-chars
+          API_KEY: ci-test-gemini-api-key
         run: npm run test:backend

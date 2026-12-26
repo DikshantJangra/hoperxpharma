@@ -170,20 +170,9 @@ export async function cleanupTestData(email: string): Promise<void> {
         // Find user
         const user = await db.user.findUnique({
             where: { email },
-            include: { stores: true }
         });
 
         if (user) {
-            // Delete stores created by this user
-            // Check for stores linked via StoreUser
-            const storeUsers = await db.storeUser.findMany({
-                where: { userId: user.id }
-            });
-
-            // We might want to be careful about deleting shared stores, but for test isolation 
-            // the test user likely created the "Test Pharmacy"
-            // For now, let's rely on wiping the user and assuming cascading deletes (or manually deleting if needed)
-
             // Delete store links
             await db.storeUser.deleteMany({
                 where: { userId: user.id }

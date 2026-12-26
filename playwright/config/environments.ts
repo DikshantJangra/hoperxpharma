@@ -96,7 +96,7 @@ const environments: Record<string, Environment> = {
  * Get the current environment configuration
  */
 export function getEnvironment(): Environment {
-    const envName = process.env.TEST_ENV || process.env.NODE_ENV || 'development';
+    const envName = process.env.TEST_ENV || (process.env.NODE_ENV && environments[process.env.NODE_ENV] ? process.env.NODE_ENV : 'development');
     const env = environments[envName];
 
     if (!env) {

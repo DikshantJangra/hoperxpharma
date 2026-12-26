@@ -12,6 +12,7 @@ process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || 'test-jwt-ref
 process.env.GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || 'test-google-client-id';
 process.env.GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || 'test-google-client-secret';
 process.env.API_BASE_URL = process.env.API_BASE_URL || 'http://127.0.0.1:8000';
+process.env.API_KEY = process.env.API_KEY || 'test-gemini-api-key';
 process.env.ENABLE_WORKERS = 'false';
 
 jest.mock('../../src/services/auth/tokenService', () => ({

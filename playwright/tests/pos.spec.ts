@@ -93,7 +93,7 @@ test.describe('POS - Quick Sale', () => {
         });
 
         expect(updatedBatch).toBeDefined();
-        expect(updatedBatch!.quantity).toBe(90); // 100 - 10
+        expect(Number(updatedBatch!.baseUnitQuantity)).toBe(90); // 100 - 10 base units
 
         console.log('✅ Quick sale completed, inventory deducted: 100 → 90');
     });

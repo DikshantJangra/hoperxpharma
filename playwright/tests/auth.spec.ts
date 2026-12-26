@@ -30,6 +30,11 @@ test.describe('Authentication Flows', () => {
         await page.goto('/login');
         await expect(page).toHaveURL(/\/login/);
 
+        const usePasswordBtn = page.locator('button:has-text("Use a password instead")');
+        if (await usePasswordBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+            await usePasswordBtn.click();
+        }
+
         // Fill credentials
         await page.fill('input[name="email"]', env.auth.testUser.email);
         await page.fill('input[name="password"]', env.auth.testUser.password);
@@ -38,7 +43,7 @@ test.describe('Authentication Flows', () => {
         await page.click('button[type="submit"]');
 
         // Should redirect to dashboard or onboarding
-        await page.waitForURL(/\/(dashboard|onboarding)/, { timeout: 10000 });
+        await page.waitForURL(/\/(dashboard|onboarding)/, { timeout: 15000 });
 
         // Verify authentication
         const authenticated = await isAuthenticated(page);
@@ -72,7 +77,7 @@ test.describe('Authentication Flows', () => {
         // Note: This test uses the authenticated state from setup
 
         // Navigate to dashboard
-        await page.goto('/dashboard');
+        await page.goto('/dashboard/overview');
         await expect(page).toHaveURL(/\/dashboard/);
 
         // Reload page
@@ -93,22 +98,25 @@ test.describe('Authentication Flows', () => {
         const env = getEnvironment();
 
         // Navigate to dashboard (should be authenticated from storage state)
-        await page.goto('/dashboard');
+        await page.goto('/dashboard/overview');
 
         // Verify we're authenticated
         let authenticated = await isAuthenticated(page);
         expect(authenticated).toBe(true);
 
-        // Find and click logout button
-        // Note: Adjust selector based on actual UI
-        await page.click('button:has-text("Logout"), [aria-label="Logout"]');
+        // Open user menu and click logout
+        const userMenuBtn = page.locator('[aria-label="User menu"]');
+        if (await userMenuBtn.isVisible({ timeout: 5000 }).catch(() => false)) {
+            await userMenuBtn.click();
+        }
+        await page.click('text=Logout');
 
         // Should redirect to login
-        await page.waitForURL(/\/login/, { timeout: 10000 });
+        await page.waitForURL(/\/login/, { timeout: 15000 });
 
         // Verify tokens are cleared
         const tokens = await getAuthTokens(context);
-        // Tokens might still exist but we should be on login page
+        expect(tokens).toBeNull();
 
         // Verify not authenticated
         authenticated = await isAuthenticated(page);
@@ -139,6 +147,11 @@ test.describe('Authentication Flows', () => {
         // Navigate to login
         await page.goto('/login');
 
+        const usePasswordBtn = page.locator('button:has-text("Use a password instead")');
+        if (await usePasswordBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+            await usePasswordBtn.click();
+        }
+
         // Enter invalid credentials
         await page.fill('input[name="email"]', 'invalid@test.com');
         await page.fill('input[name="password"]', 'WrongPassword123!');
@@ -147,7 +160,7 @@ test.describe('Authentication Flows', () => {
         await page.click('button[type="submit"]');
 
         // Should see error message (adjust selector based on UI)
-        await expect(page.locator('text=/Invalid (credentials|email or password)/i')).toBeVisible({ timeout: 5000 });
+        await expect(page.locator('text=/Invalid (credentials|email or password)/i').first()).toBeVisible({ timeout: 5000 });
 
         // Should still be on login page
         await expect(page).toHaveURL(/\/login/);

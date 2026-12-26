@@ -41,6 +41,7 @@ setup('authenticate as test user', async ({ page, context }) => {
                 lastName: 'User',
                 role: 'ADMIN',
                 isActive: true,
+                isEmailVerified: true,
             },
         });
 
@@ -49,10 +50,29 @@ setup('authenticate as test user', async ({ page, context }) => {
         console.log(`✅ Test user found: ${testUser.id}`);
     }
 
+    // Ensure onboarding is marked complete so login lands directly on /dashboard
+    await db.onboardingProgress.upsert({
+        where: { userId: testUser.id },
+        update: {
+            currentStep: 9,
+            completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            isComplete: true,
+        },
+        create: {
+            userId: testUser.id,
+            currentStep: 9,
+            completedSteps: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+            data: {},
+            isComplete: true,
+        },
+    });
+
     // Create default test store if user has no stores
     const existingStore = await db.storeUser.findFirst({
         where: { userId: testUser.id },
     });
+
+    let storeId = existingStore?.storeId;
 
     if (!existingStore) {
         console.log('🏪 Creating test store...');
@@ -80,11 +100,39 @@ setup('authenticate as test user', async ({ page, context }) => {
             },
         });
 
+        storeId = store.id;
         console.log(`✅ Test store created: ${store.id}`);
+    }
+
+    if (storeId) {
+        const now = new Date();
+        const nextMonth = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+        await db.subscription.upsert({
+            where: { storeId },
+            update: {
+                status: 'ACTIVE',
+                currentPeriodStart: now,
+                currentPeriodEnd: nextMonth,
+                welcomeShown: true,
+            },
+            create: {
+                storeId,
+                status: 'ACTIVE',
+                currentPeriodStart: now,
+                currentPeriodEnd: nextMonth,
+                welcomeShown: true,
+                activeVerticals: ['retail-pharmacy'],
+            },
+        });
     }
 
     // Perform login via UI
     await page.goto('/login');
+
+    const usePasswordBtn = page.locator('button:has-text("Use a password instead")');
+    if (await usePasswordBtn.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await usePasswordBtn.click();
+    }
 
     // Fill login form
     await page.fill('input[name="email"]', env.auth.testUser.email);
@@ -94,7 +142,7 @@ setup('authenticate as test user', async ({ page, context }) => {
     await page.click('button[type="submit"]');
 
     // Wait for navigation to dashboard or onboarding
-    await page.waitForURL(/\/(dashboard|onboarding)/, { timeout: 10000 });
+    await page.waitForURL(/\/(dashboard|onboarding)/, { timeout: 15000 });
 
     // Verify we have auth tokens
     const tokens = await waitForAuthTokens(page, 5000);

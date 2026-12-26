@@ -8,12 +8,16 @@ const logger = require('../../config/logger');
  */
 class GeminiService {
     constructor() {
-        this.apiKey = process.env.API_KEY;
+        this.apiKey = process.env.API_KEY || '';
         this.apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+    }
 
-        if (!this.apiKey) {
+    _getApiKey() {
+        const apiKey = this.apiKey || process.env.API_KEY;
+        if (!apiKey) {
             throw new Error('API_KEY environment variable is required for Gemini service');
         }
+        return apiKey;
     }
 
     /**
@@ -127,8 +131,10 @@ RESPONSE STYLE:
 
             logger.info(`[Gemini] Sending chat request for session ${sessionId}`);
 
+            const apiKey = this._getApiKey();
+
             // Call Gemini API
-            const response = await fetch(`${this.apiUrl}?key=${this.apiKey}`, {
+            const response = await fetch(`${this.apiUrl}?key=${apiKey}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(requestBody),
@@ -283,8 +289,10 @@ RESPONSE STYLE:
 
             logger.info(`[Gemini] Sending function results for session ${sessionId}`);
 
+            const apiKey = this._getApiKey();
+
             // Call Gemini API again with function results
-            const response = await fetch(`${this.apiUrl}?key=${this.apiKey}`, {
+            const response = await fetch(`${this.apiUrl}?key=${apiKey}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(requestBody),

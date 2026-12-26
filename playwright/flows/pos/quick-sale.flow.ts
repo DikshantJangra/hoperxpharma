@@ -196,7 +196,10 @@ export async function verifyInventoryDeduction(
         orderBy: { expiryDate: 'asc' },
     });
 
-    const totalQuantity = batches.reduce((sum: number, b: { quantity: number }) => sum + b.quantity, 0);
+    const totalQuantity = batches.reduce(
+        (sum, batch) => sum + Number(batch.baseUnitQuantity ?? batch.quantityInStock ?? 0),
+        0
+    );
     const expectedTotal = initialQuantity - expectedQuantityDeducted;
 
     if (totalQuantity !== expectedTotal) {
