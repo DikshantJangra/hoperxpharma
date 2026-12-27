@@ -75,7 +75,9 @@ router.get('/', async (req, res) => {
     };
 
     if (heapUsagePercent >= 90) {
-        health.status = 'warning';
+        if (health.status === 'healthy') {
+            health.status = 'warning';
+        }
         logger.warn('High memory usage detected', { heapUsagePercent });
     }
 
