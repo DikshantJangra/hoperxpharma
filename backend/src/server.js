@@ -30,6 +30,8 @@ try {
 
 const PORT = validatedEnv.PORT;
 const DATABASE_RETRY_DELAY_MS = 30 * 1000;
+const backgroundWorkersEnabled = process.env.ENABLE_WORKERS === 'true'
+    || (validatedEnv.NODE_ENV !== 'production' && process.env.ENABLE_WORKERS !== 'false');
 let databaseRetryTimer = null;
 let databaseServicesInitialized = false;
 let isShuttingDown = false;
@@ -41,7 +43,7 @@ const initializeDatabaseServices = () => {
     logger.info('✅ Alert event system initialized');
 
     // Initialize Scheduler (only if not disabled)
-    if (process.env.DISABLE_SCHEDULER !== 'true') {
+    if (backgroundWorkersEnabled && process.env.DISABLE_SCHEDULER !== 'true') {
         const schedulerService = require('./services/schedulerService');
         schedulerService.init();
         logger.info('✅ Scheduler service initialized');
@@ -50,7 +52,7 @@ const initializeDatabaseServices = () => {
     }
 
     // Initialize Payment Background Jobs (only if not disabled)
-    if (process.env.DISABLE_PAYMENT_JOBS !== 'true') {
+    if (backgroundWorkersEnabled && process.env.DISABLE_PAYMENT_JOBS !== 'true') {
         const { initializeJobs } = require('./jobs');
         initializeJobs();
         logger.info('✅ Payment background jobs initialized');
@@ -59,7 +61,7 @@ const initializeDatabaseServices = () => {
     }
 
     // Initialize Indian Pharmacy System Background Jobs (only if not disabled)
-    if (process.env.DISABLE_BEHAVIORAL_JOBS !== 'true') {
+    if (backgroundWorkersEnabled && process.env.DISABLE_BEHAVIORAL_JOBS !== 'true') {
         const { startDailyBehavioralScoringJob } = require('./jobs/dailyBehavioralScoringJob');
         startDailyBehavioralScoringJob();
         logger.info('✅ Indian Pharmacy behavioral jobs scheduled');
