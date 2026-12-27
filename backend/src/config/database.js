@@ -49,13 +49,8 @@ class Database {
     }
 
     async connect() {
-        try {
-            await this.prisma.$connect();
-            logger.info('✅ Database connected successfully');
-        } catch (error) {
-            logger.error('❌ Database connection failed:', error);
-            process.exit(1);
-        }
+        await this.prisma.$connect();
+        logger.info('✅ Database connected successfully');
     }
 
     async disconnect() {

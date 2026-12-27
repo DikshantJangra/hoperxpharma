@@ -29,11 +29,12 @@ try {
 }
 
 const PORT = validatedEnv.PORT;
+const DATABASE_RETRY_DELAY_MS = 30 * 1000;
+let databaseRetryTimer = null;
+let databaseServicesInitialized = false;
+let isShuttingDown = false;
 
-// Connect to database
-database.connect().then(() => {
-    console.log('✅ Database connected');
-
+const initializeDatabaseServices = () => {
     // Initialize Alert Event Listener (connects events to alerts)
     const alertEventListener = require('./events/alertEventListener');
     alertEventListener.initialize();
@@ -61,7 +62,7 @@ database.connect().then(() => {
     if (process.env.DISABLE_BEHAVIORAL_JOBS !== 'true') {
         const { startDailyBehavioralScoringJob } = require('./jobs/dailyBehavioralScoringJob');
         startDailyBehavioralScoringJob();
-        logger.info('✅ Indian Pharmacy behavioral scoring job scheduled');
+        logger.info('✅ Indian Pharmacy behavioral jobs scheduled');
     } else {
         logger.info('⏸️  Behavioral jobs disabled');
     }
@@ -69,8 +70,7 @@ database.connect().then(() => {
     // Initialize Typesense Keep-Alive (Production Only)
     if (validatedEnv.NODE_ENV === 'production' && validatedEnv.TYPESENSE_HOST && process.env.ENABLE_TYPESENSE_KEEPALIVE === 'true') {
         const { checkTypesenseHealth } = require('./lib/typesense/client');
-        
-        // Ping Typesense every 10 minutes to prevent spin-down on free tier
+
         setInterval(async () => {
             try {
                 const isHealthy = await checkTypesenseHealth();
@@ -82,64 +82,80 @@ database.connect().then(() => {
             } catch (error) {
                 logger.warn('⚠️ Typesense keep-alive ping failed:', error.message);
             }
-        }, 10 * 60 * 1000); // Every 10 minutes
-        
+        }, 10 * 60 * 1000);
+
         logger.info('✅ Typesense keep-alive initialized (10-minute interval)');
     }
+};
 
-    // Start server
-    const server = app.listen(PORT, '0.0.0.0', () => {
-        logger.info(`Server is running on port http://localhost:${PORT}`);
-        logger.info(`API Documentation: /api-docs`);
-        logger.info(`Health Check: /api/v1/health`);
-    });
-
-    // Graceful shutdown
-    const gracefulShutdown = async (signal) => {
-        logger.info(`${signal} received. Starting graceful shutdown...`);
-
-        server.close(async () => {
-            logger.info('HTTP server closed');
-
-            await database.disconnect();
-            logger.info('Database connection closed');
-
-            process.exit(0);
+const connectDatabase = async () => {
+    try {
+        await database.connect();
+        logger.info('✅ Database connected');
+    } catch (error) {
+        logger.error('Database is unavailable; API remains online and will retry.', {
+            error: error.message,
         });
 
-        // Force shutdown after 10 seconds
-        setTimeout(() => {
-            logger.error('Forced shutdown after timeout');
-            process.exit(1);
-        }, 10000);
-    };
+        if (!isShuttingDown) {
+            databaseRetryTimer = setTimeout(() => {
+                databaseRetryTimer = null;
+                void connectDatabase();
+            }, DATABASE_RETRY_DELAY_MS);
+        }
+        return;
+    }
 
-    // Handle shutdown signals
-    process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-    process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+    if (!databaseServicesInitialized) {
+        initializeDatabaseServices();
+        databaseServicesInitialized = true;
+    }
+};
 
-    // Handle Nodemon restart signal
-    process.once('SIGUSR2', () => {
-        logger.info('SIGUSR2 received (Nodemon restart). Closing database...');
-        database.disconnect().then(() => {
-            process.kill(process.pid, 'SIGUSR2');
-        });
+// Keep HTTP health and liveness endpoints available while the database is recovering.
+const server = app.listen(PORT, '0.0.0.0', () => {
+    logger.info(`Server is running on port http://localhost:${PORT}`);
+    logger.info('API Documentation: /api-docs');
+    logger.info('Health Check: /api/v1/health');
+});
+
+const gracefulShutdown = async (signal) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    if (databaseRetryTimer) clearTimeout(databaseRetryTimer);
+    logger.info(`${signal} received. Starting graceful shutdown...`);
+
+    server.close(async () => {
+        logger.info('HTTP server closed');
+        await database.disconnect();
+        logger.info('Database connection closed');
+        process.exit(0);
     });
 
-    // Handle uncaught exceptions
-    process.on('uncaughtException', (error) => {
-        logger.error('Uncaught Exception:', error);
-        gracefulShutdown('uncaughtException');
-    });
+    setTimeout(() => {
+        logger.error('Forced shutdown after timeout');
+        process.exit(1);
+    }, 10000);
+};
 
-    // Handle unhandled promise rejections
-    process.on('unhandledRejection', (reason, promise) => {
-        logger.error('Unhandled Rejection at:', promise, 'reason:', reason);
-        gracefulShutdown('unhandledRejection');
-    });
-}).catch((error) => {
-    console.error('Failed to start server:', error.message);
-    console.error(error.stack);
-    if (logger) logger.error('Failed to start server:', error);
-    process.exit(1);
-});// restart nodemon Mon Feb 23 00:59:55 IST 2026
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+process.once('SIGUSR2', () => {
+    logger.info('SIGUSR2 received (Nodemon restart). Closing database...');
+    isShuttingDown = true;
+    if (databaseRetryTimer) clearTimeout(databaseRetryTimer);
+    database.disconnect().then(() => process.kill(process.pid, 'SIGUSR2'));
+});
+
+process.on('uncaughtException', (error) => {
+    logger.error('Uncaught Exception:', error);
+    gracefulShutdown('uncaughtException');
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+    logger.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    gracefulShutdown('unhandledRejection');
+});
+
+void connectDatabase();
