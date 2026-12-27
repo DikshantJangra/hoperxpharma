@@ -37,7 +37,7 @@ npm run test                   # Run Jest tests
 npm run test:watch            # Run Jest in watch mode
 npm run test:coverage         # Run with coverage
 npm run type-check            # TypeScript check
-npm run build                 # Prisma generate + db push
+npm run build                 # Generate Prisma client (no database access)
 npm run migrate               # Deploy migrations
 npm run seed                  # Run database seeder
 ```

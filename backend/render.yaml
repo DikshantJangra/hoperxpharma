@@ -2,7 +2,7 @@ services:
   - type: web
     name: hoperxpharma-backend
     env: node
-    region: oregon
+    region: singapore
     plan: free
     buildCommand: npm install && npm run build
     startCommand: npm start
@@ -25,4 +25,4 @@ services:
       - key: ENABLE_TYPESENSE_KEEPALIVE
         value: false
       # Database and other secrets should be added via Render dashboard
-    healthCheckPath: /api/v1/health
+    healthCheckPath: /api/v1/health/ping

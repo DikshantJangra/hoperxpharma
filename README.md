@@ -239,8 +239,7 @@ npm run dev             # API on http://localhost:8000
 npm run dev             # web on http://localhost:3000
 ```
 
-> [!WARNING]
-> `npm run build` inside `backend/` runs `prisma db push --accept-data-loss`. Never run it against a database you care about.
+The backend build only generates the Prisma client and does not connect to or change a database. Apply committed production schema changes with `cd backend && npm run migrate`; keep `prisma db push` for local development.
 
 <details>
 <summary><b>Optional integrations</b></summary>
